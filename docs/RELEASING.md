@@ -113,3 +113,6 @@ with remapped paths, and set `NETCAP_RELEASE_HYGIENE=1` for Try.
   so a timing harness waits forever.
 - GoReleaser names the release `vX.Y.Z`; `release-title` renames it from the
   first `RELEASE_NOTES.md` heading.
+- A `YARA_X_PREFIX` built before `build-yara-x.sh` remapped paths fails the
+  macOS bundle hygiene hook (`libyara_x_capi.dylib: embedded build paths:
+  /private/var/folders/`); rebuild the prefix with the script.
