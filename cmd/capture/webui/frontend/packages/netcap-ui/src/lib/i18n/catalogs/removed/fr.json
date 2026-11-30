@@ -1999,5 +1999,8 @@
   "graph.machine.truncated": "({kept} à haut risque conservés ; {count, plural, one {# autre via des transformations individuelles} other {# autres via des transformations individuelles}})",
   "machine.genericName": "Machine d’analyse",
   "m_d3b4cb02d877962af33e": "Inspecter les signatures de protocole en lecture seule, les éléments de preuve sources et la couverture de capture.",
-  "m_d012860c82f9f9df433c": "Ouvrez les fichiers de capture avec le sélecteur de fichiers natif sur macOS, Windows et Linux. Le glisser-déposer sous Linux utilise désormais les chemins de fichiers natifs, avec des indications claires sur les fichiers acceptés et refusés."
+  "m_d012860c82f9f9df433c": "Ouvrez les fichiers de capture avec le sélecteur de fichiers natif sur macOS, Windows et Linux. Le glisser-déposer sous Linux utilise désormais les chemins de fichiers natifs, avec des indications claires sur les fichiers acceptés et refusés.",
+  "pro.wireshark.notInstalled": "Wireshark est introuvable. Installez Wireshark pour y ouvrir ce trafic.",
+  "pro.wireshark.noCapture": "Aucun fichier de capture n'est chargé.",
+  "pro.wireshark.openedPackets": "{count, plural, one {# paquet ouvert dans Wireshark} other {# paquets ouverts dans Wireshark}}"
 }

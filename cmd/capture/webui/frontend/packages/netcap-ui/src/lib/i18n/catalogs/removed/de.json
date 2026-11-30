@@ -1999,5 +1999,8 @@
   "graph.machine.truncated": "({kept} mit höchstem Risiko beibehalten; {count, plural, one {# weiteres über individuelle Transformationen} other {# weitere über individuelle Transformationen}})",
   "machine.genericName": "Maschine",
   "m_d3b4cb02d877962af33e": "Untersuchen Sie schreibgeschützte Protokollsignaturen, Quellbelege und Aufzeichnungsabdeckung.",
-  "m_d012860c82f9f9df433c": "Öffnen Sie Mitschnittdateien mit der nativen Dateiauswahl unter macOS, Windows und Linux. Unter Linux verwendet Drag-and-drop jetzt native Dateipfade und gibt klare Rückmeldung zu akzeptierten und abgelehnten Dateien."
+  "m_d012860c82f9f9df433c": "Öffnen Sie Mitschnittdateien mit der nativen Dateiauswahl unter macOS, Windows und Linux. Unter Linux verwendet Drag-and-drop jetzt native Dateipfade und gibt klare Rückmeldung zu akzeptierten und abgelehnten Dateien.",
+  "pro.wireshark.notInstalled": "Wireshark wurde nicht gefunden. Installieren Sie Wireshark, um diesen Datenverkehr darin zu öffnen.",
+  "pro.wireshark.noCapture": "Es ist keine Aufzeichnungsdatei geladen.",
+  "pro.wireshark.openedPackets": "{count, plural, one {# Paket in Wireshark geöffnet} other {# Pakete in Wireshark geöffnet}}"
 }

@@ -1999,5 +1999,8 @@
   "graph.machine.truncated": "(se mantuvo el de mayor riesgo {kept}; {count, plural, one {# más mediante transformaciones individuales} other {# más mediante transformaciones individuales}})",
   "machine.genericName": "Máquina",
   "m_d3b4cb02d877962af33e": "Inspeccionar firmas de protocolo de solo lectura, evidencias de origen y cobertura de captura.",
-  "m_d012860c82f9f9df433c": "Abra archivos de captura con el selector de archivos nativo en macOS, Windows y Linux. Ahora, arrastrar y soltar en Linux utiliza rutas de archivo nativas, con información clara sobre los archivos aceptados y rechazados."
+  "m_d012860c82f9f9df433c": "Abra archivos de captura con el selector de archivos nativo en macOS, Windows y Linux. Ahora, arrastrar y soltar en Linux utiliza rutas de archivo nativas, con información clara sobre los archivos aceptados y rechazados.",
+  "pro.wireshark.notInstalled": "No se encontró Wireshark. Instale Wireshark para abrir este tráfico en él.",
+  "pro.wireshark.noCapture": "No hay ningún archivo de captura cargado.",
+  "pro.wireshark.openedPackets": "{count, plural, one {Se abrió # paquete en Wireshark} other {Se abrieron # paquetes en Wireshark}}"
 }

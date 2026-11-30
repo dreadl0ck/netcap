@@ -38,4 +38,13 @@ describe('chart frame appearance', () => {
     fireEvent.load(iframe);
     expect(post).toHaveBeenLastCalledWith({ type: 'netcap:presentation', theme: 'light', locale: 'zh-Hans' }, '*');
   });
+  it('stays transparent over the canvas colour until the chart document has loaded', () => {
+    const { container } = render(<ThemeProvider theme={createTheme({ palette: { mode: 'dark' } })}><ChartFrame title="Capture chart" src="/api/chart?record=DNS" /></ThemeProvider>);
+    const iframe = container.querySelector('iframe')!;
+    expect(iframe.style.opacity).toBe('0');
+    expect(iframe.style.backgroundColor).not.toBe('');
+    fireEvent.load(iframe);
+    expect(iframe.style.opacity).toBe('1');
+    expect(iframe.dataset.loaded).toBe('true');
+  });
 });

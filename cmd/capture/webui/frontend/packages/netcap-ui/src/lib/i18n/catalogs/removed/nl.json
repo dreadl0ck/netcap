@@ -1999,5 +1999,8 @@
   "graph.machine.truncated": "(hield de hoogste risico {kept} over; {count, plural, one {nog # via individuele transformaties} other {nog # via individuele transformaties}})",
   "machine.genericName": "Analysemachine",
   "m_d3b4cb02d877962af33e": "Inspecteer alleen-lezen protocolvingerafdrukken, bronbewijsmateriaal en de dekking van de opname.",
-  "m_d012860c82f9f9df433c": "Open opnamebestanden met de systeemeigen bestandskiezer op macOS, Windows en Linux. Slepen en neerzetten op Linux gebruikt nu systeemeigen bestandspaden, met duidelijke feedback over geaccepteerde en geweigerde bestanden."
+  "m_d012860c82f9f9df433c": "Open opnamebestanden met de systeemeigen bestandskiezer op macOS, Windows en Linux. Slepen en neerzetten op Linux gebruikt nu systeemeigen bestandspaden, met duidelijke feedback over geaccepteerde en geweigerde bestanden.",
+  "pro.wireshark.notInstalled": "Wireshark is niet gevonden. Installeer Wireshark om dit verkeer erin te openen.",
+  "pro.wireshark.noCapture": "Er is geen opnamebestand geladen.",
+  "pro.wireshark.openedPackets": "{count, plural, one {# pakket geopend in Wireshark} other {# pakketten geopend in Wireshark}}"
 }

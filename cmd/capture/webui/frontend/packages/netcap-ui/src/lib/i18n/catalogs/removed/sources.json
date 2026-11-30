@@ -1859,5 +1859,8 @@
   "graph.machine.truncated": "(kept the highest-risk {kept}; {count, plural, one {# more via individual transforms} other {# more via individual transforms}})",
   "machine.genericName": "Machine",
   "m_d3b4cb02d877962af33e": "Inspect read-only protocol signatures, source evidence and capture coverage.",
-  "m_d012860c82f9f9df433c": "Open capture files with the native file chooser on macOS, Windows and Linux. Linux drag and drop now uses native file paths, with clear feedback for accepted and rejected files."
+  "m_d012860c82f9f9df433c": "Open capture files with the native file chooser on macOS, Windows and Linux. Linux drag and drop now uses native file paths, with clear feedback for accepted and rejected files.",
+  "pro.wireshark.notInstalled": "Wireshark was not found. Install Wireshark to open this traffic in it.",
+  "pro.wireshark.noCapture": "No capture file is loaded.",
+  "pro.wireshark.openedPackets": "{count, plural, one {Opened # packet in Wireshark} other {Opened # packets in Wireshark}}"
 }

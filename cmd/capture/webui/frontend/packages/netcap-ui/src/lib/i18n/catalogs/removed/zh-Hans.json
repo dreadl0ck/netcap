@@ -1999,5 +1999,8 @@
   "graph.machine.truncated": "(保留了风险最高的 {kept} 项；{count, plural, other {另有 # 项通过单个转换获得}})",
   "machine.genericName": "分析机",
   "m_d3b4cb02d877962af33e": "检查只读协议特征、来源证据和捕获覆盖范围。",
-  "m_d012860c82f9f9df433c": "在 macOS、Windows 和 Linux 上使用原生文件选择器打开捕获文件。Linux 上的拖放现使用原生文件路径，并清楚反馈哪些文件已接受、哪些已拒绝。"
+  "m_d012860c82f9f9df433c": "在 macOS、Windows 和 Linux 上使用原生文件选择器打开捕获文件。Linux 上的拖放现使用原生文件路径，并清楚反馈哪些文件已接受、哪些已拒绝。",
+  "pro.wireshark.notInstalled": "未找到 Wireshark。请安装 Wireshark 以在其中打开此流量。",
+  "pro.wireshark.noCapture": "未加载任何捕获文件。",
+  "pro.wireshark.openedPackets": "{count, plural, other {已在 Wireshark 中打开 # 个数据包}}"
 }

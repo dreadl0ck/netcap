@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type IframeHTMLAttributes } from 'react';
+import { useEffect, useMemo, useRef, useState, type IframeHTMLAttributes } from 'react';
 import { useTheme } from '@mui/material/styles';
 import { appearanceTokens, type AppearanceMode } from '../lib/appearance';
 import { getLocale, useLocale, type Locale } from '../lib/i18n';
@@ -68,12 +68,17 @@ export function ChartFrame({ style, src, onLoad, ...props }: ChartFrameProps) {
   const present = () => frame.current?.contentWindow?.postMessage({ type: 'netcap:presentation', theme: mode, locale }, '*');
   useEffect(present, [mode, locale, requestURL]);
   const colors = appearanceTokens(mode);
+  // Until its document has painted, a frame shows the browser's default white
+  // canvas. Keep it transparent over the canvas colour until it has loaded.
+  const [loadedURL, setLoadedURL] = useState<string | undefined>(undefined);
+  const loaded = loadedURL === requestURL;
   return (
     <iframe {...props}
       ref={frame}
       src={requestURL}
-      onLoad={event => { present(); onLoad?.(event); }}
-      style={{ backgroundColor: colors.canvas, colorScheme: mode, ...style }}
+      data-loaded={loaded ? 'true' : 'false'}
+      onLoad={event => { setLoadedURL(requestURL); present(); onLoad?.(event); }}
+      style={{ backgroundColor: colors.canvas, colorScheme: mode, opacity: loaded ? 1 : 0, transition: 'opacity 120ms ease-out', ...style }}
       sandbox={CHART_SANDBOX} />
   );
 }

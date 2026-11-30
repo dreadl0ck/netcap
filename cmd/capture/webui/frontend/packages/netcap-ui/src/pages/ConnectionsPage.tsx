@@ -37,6 +37,8 @@ import {
   Typography,
   Alert,
   Collapse,
+  Tab,
+  Tabs,
   ToggleButtonGroup,
   ToggleButton,
 } from '@mui/material';
@@ -166,6 +168,22 @@ interface SecretsResponse {
 type ConnectionSortField = 'endpoints' | 'protocol' | 'packets' | 'bytes' | 'duration';
 type SortOrder = 'asc' | 'desc';
 
+export type ConnectionDetailTab = 'overview' | 'traffic' | 'applications' | 'hosts' | 'evidence';
+
+/** Hides tabs that would render nothing for this connection. */
+export function detailTabAvailable(conn: Pick<ConnectionSummary, 'applications' | 'dnsResolutionState' | 'srcIP' | 'dstIP' | 'observationId' | 'bytesClientToServer' | 'bytesServerToClient'>, tab: ConnectionDetailTab): boolean {
+  switch (tab) {
+    case 'applications': return (conn.applications || []).length > 0 || !!conn.dnsResolutionState;
+    case 'hosts': return !!(conn.srcIP || conn.dstIP);
+    case 'evidence': return !!conn.observationId || conn.bytesClientToServer > 0 || conn.bytesServerToClient > 0;
+    default: return true;
+  }
+}
+
+function visibleDetailTab(conn: Parameters<typeof detailTabAvailable>[0], tab: ConnectionDetailTab): ConnectionDetailTab {
+  return detailTabAvailable(conn, tab) ? tab : 'overview';
+}
+
 export interface ConnectionsPageProps {
   /** Custom row actions to render in the expanded row details */
   rowActions?: (row: ConnectionSummary) => React.ReactNode;
@@ -180,6 +198,8 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<ConnectionDetailTab>('overview');
+  useEffect(() => { setDetailTab('overview'); }, [expandedRow]);
   const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<ConnectionSortField>('bytes');
@@ -1015,167 +1035,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                                   color="info"
                                   sx={{ fontSize: '0.7rem', height: 20 }}
                                   data-learn={i18nText("ui:m_3295144aac96b469a4b5")} />
-                              )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_053a27d7212c4a232703")}>{conn.srcIP && <BehaviorAssetContext asset={conn.srcIP} />}{conn.dstIP && <BehaviorAssetContext asset={conn.dstIP} />}<Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_4d5b7908dabae92d8fae")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_15d5e1f7d677437722bf", { arg0: formatTimestamp(conn.timestampFirst, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_0f8d6be8cc3baa6c1c17", { arg0: formatTimestamp(conn.timestampLast, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_e9cb34b07e56d86b4152", { arg0: i18nNumber((conn.duration / 1e9), { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false }) })}
-                                    </Typography></Grid>{/* Link Layer */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_cac8e5f36916ae416e13")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_a6650874cb35a85bf637", { arg0: conn.linkProto })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_9cdb79d7b3672124a63c", { arg0: conn.srcMAC })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_f453d517b088f97d2700", { arg0: conn.dstMAC })}
-                                    </Typography></Grid>{/* Network & Transport Layer */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_ace55e647b8e63d4f939")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_8d3b23ecd6da12087208", { arg0: conn.networkProto })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_329f7e78e6b4b9b7dde2", { arg0: conn.transportProto })}
-                                    </Typography>{conn.applicationProto && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_ab321066e521c1ff6721", { arg0: conn.applicationProto })}
-                                      </Typography>
-                                    )}</Grid>{/* Protocol Detection */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_0f85b3805ad82735621e")}
-                                    </Typography>{conn.serverPortName && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_509f15265a1b33cfac7c", { arg0: conn.serverPortName })}
-                                      </Typography>
-                                    )}{conn.detectedProtocolName && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_b737f984d41010cf2530", { arg0: conn.detectedProtocolName })}
-                                      </Typography>
-                                    )}{conn.sni && (
-                                      <Typography variant="body2" color="text.secondary" data-learn={i18nText("ui:m_0907da9d1b4b52e9af8f")}>
-                                        {i18nRichText("ui:m_3177e7ec2023a0031933", { arg0: conn.sni, tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ fontFamily: 'monospace', color: 'success.main', fontWeight: 'medium' }}>{chunks}</Box> })}
-                                      </Typography>
-                                    )}{!conn.serverPortName && !conn.detectedProtocolName && !conn.sni && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nText("ui:m_94ac75a9c8861f596043")}
-                                      </Typography>
-                                    )}</Grid>{/* Community ID for Cross-Tool Correlation */}{conn.communityId && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_6520556565357b546291")}>
-                                        {i18nText("ui:m_05fb20693d84c7cd3199")}
-                                      </Typography><CommunityIDChip communityId={conn.communityId} mode="text" /></Grid>
-                                  )}{conn.observationId && (
-                                    <Grid item xs={12}><RelatedEvidence selector={{ observationId: conn.observationId }} inputFile={evidenceInputFile || undefined} /></Grid>
-                                  )}{conn.dnsResolutionState && <Grid item xs={12}><Typography variant="subtitle2">{i18nText("ui:m_a9e08002f11817e777a6")}</Typography><Typography variant="body2" color="text.secondary">{conn.dnsResolutionState === 'resolved' ? i18nText("ui:m_e7bef36cde640c08ffb5", { arg0: conn.dnsResolvedName, arg1: conn.dnsResolvedAtNs }) : i18nText("ui:m_94878c933e87ed00f80a")}</Typography></Grid>}{/* Traffic Statistics */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_3bc8db0bbdf6894658d0")}
-                                    </Typography><DirectionalTraffic client={conn.bytesClientToServer} server={conn.bytesServerToClient} /><Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                                      {i18nRichText("ui:m_7cc3d81e820d86bf7152", { arg0: conn.numPackets, arg1: formatBytes(conn.appPayloadSize), arg2: formatBytes(conn.totalSize) })}
-                                    </Typography><ProducerConsumerEvidence produced={conn.bytesClientToServer} consumed={conn.bytesServerToClient} /></Grid>{/* Connection Indicators */}{(conn.isExternal || conn.isBroadcast || conn.isMulticast) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_d814f324cb17485c70c2")}>
-                                        {i18nText("ui:m_87236b71a5653c110639")}
-                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{conn.isExternal && (
-                                          <Chip label={i18nText("ui:m_c711a1ab4dd36a7ab798")} 
-                                            size="small" 
-                                            color="warning"
-                                            sx={{ fontSize: '0.75rem' }}
-                                            data-learn={i18nText("ui:m_ba12459c3165c83f1252")} />
-                                        )}{conn.isBroadcast && (
-                                          <Chip label={i18nText("ui:m_f5d97648864306b44e41")} 
-                                            size="small" 
-                                            color="info"
-                                            sx={{ fontSize: '0.75rem' }}
-                                            data-learn={i18nText("ui:m_5b92d678d66ce7a8c6f9")} />
-                                        )}{conn.isMulticast && (
-                                          <Chip label={i18nText("ui:m_f041ad44f559ef861b34")} 
-                                            size="small" 
-                                            color="secondary"
-                                            sx={{ fontSize: '0.75rem' }}
-                                            data-learn={i18nText("ui:m_13bae004766d740fe4fa")} />
-                                        )}</Box></Grid>
-                                  )}{/* Security Behavioral Analysis */}{(conn.packetsClientToServer > 0 || conn.packetsServerToClient > 0) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nText("ui:m_cf3c421f43031ebc70ae")}
-                                      </Typography><Table size="small" aria-label={i18nText("ui:m_bbb18eb2d6e3e6325253")} sx={{ '& td, & th': { px: 1, py: 0.5 }, fontVariantNumeric: 'tabular-nums' }}><TableHead><TableRow><TableCell>{i18nText("ui:m_5f5b47ae9f5f9a2f3aee")}</TableCell><TableCell align="right">{i18nText("ui:m_3ef016cb00567258ba22")}</TableCell><TableCell align="right">{i18nText("ui:m_5c679d5f4ef56da5ae74")}</TableCell></TableRow></TableHead><TableBody><TableRow><TableCell>{i18nText("ui:m_ebe2f7ca86cd1049725b")}</TableCell><TableCell align="right">{conn.packetsClientToServer?.toLocaleString(getUILocale()) || 0}</TableCell><TableCell align="right">{conn.packetsServerToClient?.toLocaleString(getUILocale()) || 0}</TableCell></TableRow><TableRow><TableCell>{i18nText("ui:m_f0d76dd07919d693cf38")}</TableCell><TableCell align="right">{conn.avgPacketSizeClientToServer > 0 ? `${conn.avgPacketSizeClientToServer} B` : '—'}</TableCell><TableCell align="right">{conn.avgPacketSizeServerToClient > 0 ? `${conn.avgPacketSizeServerToClient} B` : '—'}</TableCell></TableRow></TableBody></Table><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>{conn.byteRatio > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}><Typography variant="body2" color="text.secondary">
-                                            {i18nText("ui:m_9de546895e7f21ee021c")}
-                                          </Typography><Chip label={i18nNumber(conn.byteRatio, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })} 
-                                            size="small" 
-                                            color="default"
-                                            variant="outlined"
-                                            sx={{ fontSize: '0.7rem' }}
-                                            data-learn={i18nText("ui:m_4aabd60e7d4272603c06")} /></Box>
-                                      )}{conn.packetRatio > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}><Typography variant="body2" color="text.secondary">
-                                            {i18nText("ui:m_f6b742362978911a4eb9")}
-                                          </Typography><Chip label={i18nNumber(conn.packetRatio, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })} 
-                                            size="small" 
-                                            color="default"
-                                            variant="outlined"
-                                            sx={{ fontSize: '0.7rem' }}
-                                            data-learn={i18nText("ui:m_057cf421b252cc96874c")} /></Box>
-                                      )}</Box></Grid>
-                                  )}{/* TCP Flags */}{conn.transportProto === 'TCP' && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nText("ui:m_904071fc7fd409dfe1b3")}
-                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{conn.numSYNFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_6b899f6e285801b1a603", { arg0: conn.numSYNFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numACKFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_d12d9ba57b77e31ea07e", { arg0: conn.numACKFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numFINFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_c83ca6a2a11eab3c5cf7", { arg0: conn.numFINFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numRSTFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_67daab369c25884411b5", { arg0: conn.numRSTFlags })} size="small" variant="outlined" color="error" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numPSHFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_70df64fbb69194f4469f", { arg0: conn.numPSHFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numURGFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_915864e8e0d126c5e262", { arg0: conn.numURGFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numECEFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_348dc079f478f24ac5de", { arg0: conn.numECEFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numCWRFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_a943d30313a84497fcb5", { arg0: conn.numCWRFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}{conn.numNSFlags > 0 && (
-                                          <Chip label={i18nText("ui:m_06a35cb0d1bb4f056f49", { arg0: conn.numNSFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
-                                        )}<Chip label={i18nText("ui:m_732f36eee91119ff4eae", { arg0: conn.meanWindowSize })} size="small" variant="outlined" color="info" sx={{ fontSize: '0.75rem' }} /></Box></Grid>
-                                  )}{/* JA4L Latency Fingerprints */}{conn.transportProto === 'TCP' && (conn.ja4lClient || conn.ja4lServer) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_8b160858da38795ee53a")}>
-                                        {i18nText("ui:m_8a498eafeba77742227e")}
-                                      </Typography>{conn.ja4lClient && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Typography variant="body2" color="text.secondary" sx={{ minWidth: '80px' }}>
-                                            {i18nText("ui:m_6dec8751e83eb066c39e")}
-                                          </Typography><Chip label={conn.ja4lClient} 
-                                            size="small" 
-                                            color="warning"
-                                            variant="outlined"
-                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
-                                            data-learn={i18nText("ui:m_3507fadff6618eccdf3e")} /><Typography variant="caption" color="text.secondary">
-                                            {i18nRichText("ui:m_b58aaf7f569450b43590", { arg0: i18nNumber((conn.tcpRttNanos / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                          </Typography></Box>
-                                      )}{conn.ja4lServer && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Typography variant="body2" color="text.secondary" sx={{ minWidth: '80px' }}>
-                                            {i18nText("ui:m_ff17783619f47f66e343")}
-                                          </Typography><Chip label={conn.ja4lServer} 
-                                            size="small" 
-                                            color="success"
-                                            variant="outlined"
-                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
-                                            data-learn={i18nText("ui:m_2572ebe85d0fdaa0a8b5")} /><Typography variant="caption" color="text.secondary">
-                                            {i18nRichText("ui:m_eccb397c1516acbdd1eb", { arg0: i18nNumber((conn.tlsHandshakeNanos / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                          </Typography></Box>
-                                      )}{conn.synTtl > 0 && (
-                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                                          {i18nRichText("ui:m_cf42f738d2155e773b27", { arg0: conn.synTtl, arg1: 256 - conn.synTtl })}
-                                        </Typography>
-                                      )}</Grid>
-                                  )}{/* All Applications */}{(conn.applications || []).length > 0 && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nRichText("ui:m_7977662d224aa0eaa0ec", { arg0: (conn.applications || []).length })}
-                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(conn.applications || []).map((app) => (
-                                          <Chip key={`${rowKey}-app-detail-${app}`}
-                                            label={app}
-                                            size="small"
-                                            color="info"
-                                            sx={{ fontSize: '0.75rem' }} />
-                                        ))}</Box></Grid>
-                                  )}{/* Action Buttons */}<Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{/* Show Secrets - only show when credentials exist for this connection */}{hasSecrets(conn) && (
+                              )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_053a27d7212c4a232703")}>{/* Actions stay above the tabs so they are visible whichever tab is open */}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }} data-testid="connection-actions">{/* Show Secrets - only show when credentials exist for this connection */}{hasSecrets(conn) && (
                                         <Button data-learn={i18nText("ui:m_14531c1ee0e0abac10b4")}
                                           variant="contained"
                                           color="warning"
@@ -1276,7 +1136,167 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                                           size="small">
                                           {i18nText("ui:m_e1d47e59dd85d4abaa0f")}
                                         </Button>
-                                      )}{/* Custom row actions from parent */}{rowActions && rowActions(conn)}</Box></Grid></Grid></Box></Collapse></TableCell></TableRow></>
+                                      )}{/* Custom row actions from parent */}{rowActions && rowActions(conn)}</Box><Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}><Tabs value={visibleDetailTab(conn, detailTab)} onChange={(_, value) => setDetailTab(value)} variant="scrollable" scrollButtons="auto" aria-label={i18nText("ui:m_0e07624e3854b301c0e2")}><Tab value="overview" label={i18nText("ui:m_c8c10677c3bba11b7d62")} /><Tab value="traffic" label={i18nText("ui:m_4b02733bf3a2a3647925")} />{detailTabAvailable(conn, 'applications') && <Tab value="applications" label={i18nText("ui:m_22e33af3cdbf3a8a93d6")} />}{detailTabAvailable(conn, 'hosts') && <Tab value="hosts" label={i18nText("ui:m_74ae2e341e215c830a8f")} />}{detailTabAvailable(conn, 'evidence') && <Tab value="evidence" label={i18nText("ui:m_8d89db0e0238614d3569")} />}</Tabs></Box>{visibleDetailTab(conn, detailTab) === 'overview' && <Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                                      {i18nText("ui:m_4d5b7908dabae92d8fae")}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_15d5e1f7d677437722bf", { arg0: formatTimestamp(conn.timestampFirst, 'nanoseconds') })}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_0f8d6be8cc3baa6c1c17", { arg0: formatTimestamp(conn.timestampLast, 'nanoseconds') })}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_e9cb34b07e56d86b4152", { arg0: i18nNumber((conn.duration / 1e9), { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false }) })}
+                                    </Typography></Grid>{/* Link Layer */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                                      {i18nText("ui:m_cac8e5f36916ae416e13")}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_a6650874cb35a85bf637", { arg0: conn.linkProto })}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_9cdb79d7b3672124a63c", { arg0: conn.srcMAC })}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_f453d517b088f97d2700", { arg0: conn.dstMAC })}
+                                    </Typography></Grid>{/* Network & Transport Layer */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                                      {i18nText("ui:m_ace55e647b8e63d4f939")}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_8d3b23ecd6da12087208", { arg0: conn.networkProto })}
+                                    </Typography><Typography variant="body2" color="text.secondary">
+                                      {i18nRichText("ui:m_329f7e78e6b4b9b7dde2", { arg0: conn.transportProto })}
+                                    </Typography>{conn.applicationProto && (
+                                      <Typography variant="body2" color="text.secondary">
+                                        {i18nRichText("ui:m_ab321066e521c1ff6721", { arg0: conn.applicationProto })}
+                                      </Typography>
+                                    )}</Grid>{/* Protocol Detection */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                                      {i18nText("ui:m_0f85b3805ad82735621e")}
+                                    </Typography>{conn.serverPortName && (
+                                      <Typography variant="body2" color="text.secondary">
+                                        {i18nRichText("ui:m_509f15265a1b33cfac7c", { arg0: conn.serverPortName })}
+                                      </Typography>
+                                    )}{conn.detectedProtocolName && (
+                                      <Typography variant="body2" color="text.secondary">
+                                        {i18nRichText("ui:m_b737f984d41010cf2530", { arg0: conn.detectedProtocolName })}
+                                      </Typography>
+                                    )}{conn.sni && (
+                                      <Typography variant="body2" color="text.secondary" data-learn={i18nText("ui:m_0907da9d1b4b52e9af8f")}>
+                                        {i18nRichText("ui:m_3177e7ec2023a0031933", { arg0: conn.sni, tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ fontFamily: 'monospace', color: 'success.main', fontWeight: 'medium' }}>{chunks}</Box> })}
+                                      </Typography>
+                                    )}{!conn.serverPortName && !conn.detectedProtocolName && !conn.sni && (
+                                      <Typography variant="body2" color="text.secondary">
+                                        {i18nText("ui:m_94ac75a9c8861f596043")}
+                                      </Typography>
+                                    )}</Grid>{/* Community ID for Cross-Tool Correlation */}{conn.communityId && (
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_6520556565357b546291")}>
+                                        {i18nText("ui:m_05fb20693d84c7cd3199")}
+                                      </Typography><CommunityIDChip communityId={conn.communityId} mode="text" /></Grid>
+                                  )}{/* Connection Indicators */}{(conn.isExternal || conn.isBroadcast || conn.isMulticast) && (
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_d814f324cb17485c70c2")}>
+                                        {i18nText("ui:m_87236b71a5653c110639")}
+                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{conn.isExternal && (
+                                          <Chip label={i18nText("ui:m_c711a1ab4dd36a7ab798")} 
+                                            size="small" 
+                                            color="warning"
+                                            sx={{ fontSize: '0.75rem' }}
+                                            data-learn={i18nText("ui:m_ba12459c3165c83f1252")} />
+                                        )}{conn.isBroadcast && (
+                                          <Chip label={i18nText("ui:m_f5d97648864306b44e41")} 
+                                            size="small" 
+                                            color="info"
+                                            sx={{ fontSize: '0.75rem' }}
+                                            data-learn={i18nText("ui:m_5b92d678d66ce7a8c6f9")} />
+                                        )}{conn.isMulticast && (
+                                          <Chip label={i18nText("ui:m_f041ad44f559ef861b34")} 
+                                            size="small" 
+                                            color="secondary"
+                                            sx={{ fontSize: '0.75rem' }}
+                                            data-learn={i18nText("ui:m_13bae004766d740fe4fa")} />
+                                        )}</Box></Grid>
+                                  )}</Grid>}{visibleDetailTab(conn, detailTab) === 'traffic' && <Grid container spacing={2}>{/* Traffic Statistics */}<Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
+                                      {i18nText("ui:m_3bc8db0bbdf6894658d0")}
+                                    </Typography><DirectionalTraffic client={conn.bytesClientToServer} server={conn.bytesServerToClient} /><Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                                      {i18nRichText("ui:m_7cc3d81e820d86bf7152", { arg0: conn.numPackets, arg1: formatBytes(conn.appPayloadSize), arg2: formatBytes(conn.totalSize) })}
+                                    </Typography></Grid>{/* Security Behavioral Analysis */}{(conn.packetsClientToServer > 0 || conn.packetsServerToClient > 0) && (
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                                        {i18nText("ui:m_cf3c421f43031ebc70ae")}
+                                      </Typography><Table size="small" aria-label={i18nText("ui:m_bbb18eb2d6e3e6325253")} sx={{ '& td, & th': { px: 1, py: 0.5 }, fontVariantNumeric: 'tabular-nums' }}><TableHead><TableRow><TableCell>{i18nText("ui:m_5f5b47ae9f5f9a2f3aee")}</TableCell><TableCell align="right">{i18nText("ui:m_3ef016cb00567258ba22")}</TableCell><TableCell align="right">{i18nText("ui:m_5c679d5f4ef56da5ae74")}</TableCell></TableRow></TableHead><TableBody><TableRow><TableCell>{i18nText("ui:m_ebe2f7ca86cd1049725b")}</TableCell><TableCell align="right">{conn.packetsClientToServer?.toLocaleString(getUILocale()) || 0}</TableCell><TableCell align="right">{conn.packetsServerToClient?.toLocaleString(getUILocale()) || 0}</TableCell></TableRow><TableRow><TableCell>{i18nText("ui:m_f0d76dd07919d693cf38")}</TableCell><TableCell align="right">{conn.avgPacketSizeClientToServer > 0 ? `${conn.avgPacketSizeClientToServer} B` : '—'}</TableCell><TableCell align="right">{conn.avgPacketSizeServerToClient > 0 ? `${conn.avgPacketSizeServerToClient} B` : '—'}</TableCell></TableRow></TableBody></Table><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>{conn.byteRatio > 0 && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}><Typography variant="body2" color="text.secondary">
+                                            {i18nText("ui:m_9de546895e7f21ee021c")}
+                                          </Typography><Chip label={i18nNumber(conn.byteRatio, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })} 
+                                            size="small" 
+                                            color="default"
+                                            variant="outlined"
+                                            sx={{ fontSize: '0.7rem' }}
+                                            data-learn={i18nText("ui:m_4aabd60e7d4272603c06")} /></Box>
+                                      )}{conn.packetRatio > 0 && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}><Typography variant="body2" color="text.secondary">
+                                            {i18nText("ui:m_f6b742362978911a4eb9")}
+                                          </Typography><Chip label={i18nNumber(conn.packetRatio, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })} 
+                                            size="small" 
+                                            color="default"
+                                            variant="outlined"
+                                            sx={{ fontSize: '0.7rem' }}
+                                            data-learn={i18nText("ui:m_057cf421b252cc96874c")} /></Box>
+                                      )}</Box></Grid>
+                                  )}{/* TCP Flags */}{conn.transportProto === 'TCP' && (
+                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
+                                        {i18nText("ui:m_904071fc7fd409dfe1b3")}
+                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{conn.numSYNFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_6b899f6e285801b1a603", { arg0: conn.numSYNFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numACKFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_d12d9ba57b77e31ea07e", { arg0: conn.numACKFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numFINFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_c83ca6a2a11eab3c5cf7", { arg0: conn.numFINFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numRSTFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_67daab369c25884411b5", { arg0: conn.numRSTFlags })} size="small" variant="outlined" color="error" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numPSHFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_70df64fbb69194f4469f", { arg0: conn.numPSHFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numURGFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_915864e8e0d126c5e262", { arg0: conn.numURGFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numECEFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_348dc079f478f24ac5de", { arg0: conn.numECEFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numCWRFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_a943d30313a84497fcb5", { arg0: conn.numCWRFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}{conn.numNSFlags > 0 && (
+                                          <Chip label={i18nText("ui:m_06a35cb0d1bb4f056f49", { arg0: conn.numNSFlags })} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} />
+                                        )}<Chip label={i18nText("ui:m_732f36eee91119ff4eae", { arg0: conn.meanWindowSize })} size="small" variant="outlined" color="info" sx={{ fontSize: '0.75rem' }} /></Box></Grid>
+                                  )}{/* JA4L Latency Fingerprints */}{conn.transportProto === 'TCP' && (conn.ja4lClient || conn.ja4lServer) && (
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_8b160858da38795ee53a")}>
+                                        {i18nText("ui:m_8a498eafeba77742227e")}
+                                      </Typography>{conn.ja4lClient && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Typography variant="body2" color="text.secondary" sx={{ minWidth: '80px' }}>
+                                            {i18nText("ui:m_6dec8751e83eb066c39e")}
+                                          </Typography><Chip label={conn.ja4lClient} 
+                                            size="small" 
+                                            color="warning"
+                                            variant="outlined"
+                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
+                                            data-learn={i18nText("ui:m_3507fadff6618eccdf3e")} /><Typography variant="caption" color="text.secondary">
+                                            {i18nRichText("ui:m_b58aaf7f569450b43590", { arg0: i18nNumber((conn.tcpRttNanos / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
+                                          </Typography></Box>
+                                      )}{conn.ja4lServer && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Typography variant="body2" color="text.secondary" sx={{ minWidth: '80px' }}>
+                                            {i18nText("ui:m_ff17783619f47f66e343")}
+                                          </Typography><Chip label={conn.ja4lServer} 
+                                            size="small" 
+                                            color="success"
+                                            variant="outlined"
+                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
+                                            data-learn={i18nText("ui:m_2572ebe85d0fdaa0a8b5")} /><Typography variant="caption" color="text.secondary">
+                                            {i18nRichText("ui:m_eccb397c1516acbdd1eb", { arg0: i18nNumber((conn.tlsHandshakeNanos / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
+                                          </Typography></Box>
+                                      )}{conn.synTtl > 0 && (
+                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                                          {i18nRichText("ui:m_cf42f738d2155e773b27", { arg0: conn.synTtl, arg1: 256 - conn.synTtl })}
+                                        </Typography>
+                                      )}</Grid>
+                                  )}</Grid>}{visibleDetailTab(conn, detailTab) === 'applications' && <Grid container spacing={2}>{/* All Applications */}{(conn.applications || []).length > 0 && (
+                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
+                                        {i18nRichText("ui:m_7977662d224aa0eaa0ec", { arg0: (conn.applications || []).length })}
+                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(conn.applications || []).map((app) => (
+                                          <Chip key={`${rowKey}-app-detail-${app}`}
+                                            label={app}
+                                            size="small"
+                                            color="info"
+                                            sx={{ fontSize: '0.75rem' }} />
+                                        ))}</Box></Grid>
+                                  )}{conn.dnsResolutionState && <Grid item xs={12}><Typography variant="subtitle2">{i18nText("ui:m_a9e08002f11817e777a6")}</Typography><Typography variant="body2" color="text.secondary">{conn.dnsResolutionState === 'resolved' ? i18nText("ui:m_e7bef36cde640c08ffb5", { arg0: conn.dnsResolvedName, arg1: conn.dnsResolvedAtNs }) : i18nText("ui:m_94878c933e87ed00f80a")}</Typography></Grid>}</Grid>}{visibleDetailTab(conn, detailTab) === 'hosts' && <Box>{conn.srcIP && <BehaviorAssetContext asset={conn.srcIP} />}{conn.dstIP && <BehaviorAssetContext asset={conn.dstIP} />}</Box>}{visibleDetailTab(conn, detailTab) === 'evidence' && <Grid container spacing={2}>{conn.observationId && (
+                                    <Grid item xs={12}><RelatedEvidence selector={{ observationId: conn.observationId }} inputFile={evidenceInputFile || undefined} /></Grid>
+                                  )}{(conn.bytesClientToServer > 0 || conn.bytesServerToClient > 0) && <Grid item xs={12}><ProducerConsumerEvidence produced={conn.bytesClientToServer} consumed={conn.bytesServerToClient} /></Grid>}</Grid>}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

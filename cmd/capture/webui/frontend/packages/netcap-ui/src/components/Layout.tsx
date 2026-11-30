@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useIsMobile } from '../hooks/useIsMobile';
 import AppBar from '@mui/material/AppBar';
 import Badge from '@mui/material/Badge';
@@ -178,6 +178,31 @@ const SECTION_LABEL_SX = {
   textTransform: 'uppercase',
 };
 
+/** Routes rendered inside the Data submenu; items hosts add with a data-* placement count too. */
+export const DATA_ROUTES = ['/records', '/explore', '/visualize', '/hosts', '/devices', '/connections', '/investigation-evidence', '/http', '/certificates',
+  '/secrets', '/services', '/domains', '/fingerprints', '/software', '/vulnerabilities', '/behavior', '/alerts', '/files', '/logs'] as const;
+
+export function isDataPath(pathname: string, navigationItems: readonly NavigationItem[] = []): boolean {
+  const routes = [...DATA_ROUTES, ...navigationItems.filter(item => item.placement?.startsWith('data-')).map(item => item.path)];
+  return routes.some(route => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+const DATA_MENU_KEY = 'netcap.nav.dataMenuOpen';
+// Survive the per-page Layout remount; sessionStorage also survives a reload.
+let dataMenuPreference: boolean | undefined;
+let navScrollTop = 0;
+
+function readDataMenuPreference(): boolean {
+  if (dataMenuPreference !== undefined) return dataMenuPreference;
+  try { dataMenuPreference = sessionStorage.getItem(DATA_MENU_KEY) === '1'; } catch { dataMenuPreference = false; }
+  return dataMenuPreference;
+}
+
+function writeDataMenuPreference(open: boolean) {
+  dataMenuPreference = open;
+  try { sessionStorage.setItem(DATA_MENU_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ }
+}
+
 export interface LayoutProps {
   children: React.ReactNode;
   title: string;
@@ -202,12 +227,22 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   // Get community ID filter state
   const { selectedCommunityIDs, isFilterActive } = useCommunityIDFilter();
   
-  // Initialize dataMenuOpen based on current route
-  const [dataMenuOpen, setDataMenuOpen] = useState(() => {
-    const dataRoutes = ['/investigation-evidence', '/records', '/explore', '/visualize', '/hosts', '/devices', '/connections', '/http', '/certificates', '/secrets',
-                        '/services', '/domains', '/fingerprints', '/software', '/vulnerabilities', '/alerts', '/files', '/logs'];
-    return dataRoutes.some(route => router.pathname.startsWith(route));
-  });
+  const isDataRoute = isDataPath(router.pathname, navigationItems);
+  const [dataMenuOpen, setDataMenuOpenState] = useState(() => isDataRoute || readDataMenuPreference());
+  const setDataMenuOpen = (open: boolean) => {
+    writeDataMenuPreference(open);
+    setDataMenuOpenState(open);
+  };
+  // Every page renders its own Layout, so the drawer scroll offset is restored on mount.
+  const navListRef = useRef<HTMLUListElement | null>(null);
+  useLayoutEffect(() => {
+    const list = navListRef.current;
+    if (!list) return;
+    list.scrollTop = navScrollTop;
+    const remember = () => { navScrollTop = list.scrollTop; };
+    list.addEventListener('scroll', remember, { passive: true });
+    return () => list.removeEventListener('scroll', remember);
+  }, [mobileOpen, isMobile]);
 
   // Fetch version information
   const { data: version } = useSWR('version', () => api.getVersion(), {
@@ -283,16 +318,13 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
     }
   };
 
-  // Auto-expand Data menu when navigating to data routes
+  // Staying within Data keeps the submenu open.
   useEffect(() => {
-    const dataRoutes = ['/investigation-evidence', '/records', '/explore', '/visualize', '/hosts', '/devices', '/connections', '/http', '/certificates', '/secrets',
-                        '/services', '/domains', '/fingerprints', '/software', '/vulnerabilities', '/alerts', '/files', '/logs'];
-    const isDataRoute = dataRoutes.some(route => router.pathname.startsWith(route));
-    
     if (isDataRoute) {
-      setDataMenuOpen(true);
+      writeDataMenuPreference(true);
+      setDataMenuOpenState(true);
     }
-  }, [router.pathname]);
+  }, [isDataRoute]);
 
   // Listen for directory-changed events
   useEffect(() => {
@@ -416,7 +448,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </Box>
         </Link>
       </Toolbar>
-      <List sx={{ flexGrow: 1, pt: 0, pb: 2, overflowY: 'auto', overflowX: 'hidden' }}>
+      <List ref={navListRef} sx={{ flexGrow: 1, pt: 0, pb: 2, overflowY: 'auto', overflowX: 'hidden' }}>
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('Workspace')}</Typography>
         <Link href="/" passHref style={LINK_STYLE}>
           <ListItemButton

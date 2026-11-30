@@ -72,15 +72,19 @@ func presentChartHTML(document []byte, p chartPresentation) []byte {
 		annotation := `<aside role="note" data-netcap-coverage="v1" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre-wrap">` + html.EscapeString(p.Coverage[p.Locale]) + `</aside>`
 		document = bytes.Replace(document, []byte("</body>"), []byte(annotation+"</body>"), 1)
 	}
+	// First paint must already use the canvas colour: the full stylesheet sits
+	// behind the blocking echarts script and font link, and the frame flashes
+	// white until it applies.
+	early := `<style id="netcap-first-paint">html,body{background:` + palette.Background + `;color-scheme:` + p.Theme + `}</style>`
 	if bytes.Contains(document, []byte("<head>")) {
-		document = bytes.Replace(document, []byte("<head>"), []byte("<head>"+script), 1)
+		document = bytes.Replace(document, []byte("<head>"), []byte("<head>"+early+script), 1)
 		if bytes.Contains(document, []byte("</head>")) {
 			document = bytes.Replace(document, []byte("</head>"), []byte(css+"</head>"), 1)
 		} else {
 			document = bytes.Replace(document, []byte("<head>"), []byte("<head>"+css), 1)
 		}
 	} else {
-		document = append([]byte(css+script), document...)
+		document = append([]byte(early+css+script), document...)
 	}
 	return document
 }
