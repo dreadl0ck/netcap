@@ -40,6 +40,7 @@ export type { SecretSummary, SecretsPageProps } from './SecretsPage';
 export { default as DbsPage } from './DbsPage';
 export { default as DecodersPage } from './DecodersPage';
 export { default as DevicesPage } from './DevicesPage';
+export type { DeviceProfileSummary, DevicesPageProps } from './DevicesPage';
 export { default as DomainsPage } from './DomainsPage';
 export type { DomainSummary, DomainsPageProps } from './DomainsPage';
 export { default as DpiPage } from './DpiPage';

@@ -75,7 +75,7 @@ import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
-interface DeviceProfileSummary {
+export interface DeviceProfileSummary {
   macAddr: string;
   deviceManufacturer: string;
   numDeviceIPs: number;
@@ -101,7 +101,12 @@ interface DevicesResponse {
 type DeviceSortField = 'macAddr' | 'manufacturer' | 'packets' | 'bytes' | 'ips' | 'contacts';
 type SortOrder = 'asc' | 'desc';
 
-export default function DevicesPage() {
+export interface DevicesPageProps {
+  /** Custom row actions to render in the expanded row details */
+  rowActions?: (row: DeviceProfileSummary) => React.ReactNode;
+}
+
+export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
@@ -453,7 +458,7 @@ export default function DevicesPage() {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><BehaviorAssetContext asset={device.macAddr} /><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(device.macAddr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button><Box sx={{ py: 2 }}><Grid container spacing={2}>{/* Time Info */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><BehaviorAssetContext asset={device.macAddr} /><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-testid="device-actions"><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(device.macAddr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button>{/* Custom row actions from parent */}{rowActions && rowActions(device)}</Box><Box sx={{ py: 2 }}><Grid container spacing={2}>{/* Time Info */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                     {i18nText("ui:m_e7368473dd089d37c0a2")}
                                   </Typography><Typography variant="body2" color="text.secondary">{formatTimestamp(device.timestamp, 'nanoseconds')}</Typography></Grid>{/* Statistics */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                     {i18nText("ui:m_893be24c31571dda650e")}
