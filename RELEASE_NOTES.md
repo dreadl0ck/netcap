@@ -1,3 +1,15 @@
+## v0.16.17 — tabbed connection details and steadier navigation
+
+| Area | Change |
+| --- | --- |
+| Connections | Expanded connections show Overview, Traffic, Applications, Hosts and Evidence tabs. Actions stay visible above the tabs, and Traffic Statistics spans the full width. |
+| Services | The endpoint card uses the full width when no identity details sit beside it; long binary banners no longer widen it. |
+| Navigation | The Data menu stays open while moving between Data pages, including Behavior and pages added by host applications. |
+| Charts | Charts no longer flash white while loading: frames stay hidden over the page background until ready, and chart documents paint the theme background first. |
+| netcap-ui 0.14.3 | Devices gains a row-actions slot, matching Connections, Hosts and Services. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.16...v0.16.17
+
 ## v0.16.16 — restore the WebUI dashboard and capture views
 
 | Area | Change |
