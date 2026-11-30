@@ -18,6 +18,8 @@ it('gives the endpoint panel the full width when there is no identity panel besi
     cleanup();
     return own;
   };
-  expect(columns(service)).not.toContain('minmax(0, 1fr) minmax(0, 1fr)');
+  // minmax(0, …) lets a long unbroken banner shrink instead of widening the card past its row.
+  expect(columns({ ...service, banner: 'x'.repeat(4000) })).not.toContain('minmax(0, 1fr) minmax(0, 1fr)');
+  expect(columns(service)).not.toMatch(/grid-template-columns:\s*1fr/);
   expect(columns({ ...service, product: 'nginx' })).toContain('minmax(0, 1fr) minmax(0, 1fr)');
 });
