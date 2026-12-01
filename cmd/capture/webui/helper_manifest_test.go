@@ -198,8 +198,27 @@ func TestPackagedHelperLayouts(t *testing.T) {
 	for _, tc := range []struct{ executable, platform, want string }{
 		{"/Applications/NETCAP.app/Contents/MacOS/netcap-pro", "darwin", "/Applications/NETCAP.app/Contents/Resources/bin/net"},
 		{"/usr/local/bin/netcap-pro", "linux", "/usr/lib/netcap-pro/net"},
+		{"/usr/bin/netcap-pro", "linux", "/usr/lib/netcap-pro/net"},
+		// dpkg-deb -x into a QA directory keeps the package layout below a prefix.
+		{"/tmp/qa/deb/usr/local/bin/netcap-pro", "linux", "/tmp/qa/deb/usr/lib/netcap-pro/net"},
+		{"/tmp/qa/deb/usr/bin/netcap-pro", "linux", "/tmp/qa/deb/usr/lib/netcap-pro/net"},
+		// Other packagings (portable, AppImage, go build) ship the helper beside the app.
 		{"/tmp/dev/netcap-pro", "linux", "/tmp/dev/net"},
+		{"/opt/netcap-pro/netcap-pro", "linux", "/opt/netcap-pro/net"},
+		{`C:\Program Files\NETCAP Pro\netcap-pro.exe`, "windows", `C:\Program Files\NETCAP Pro\net.exe`},
+		// Near misses are not the deb layout.
+		{"/tmp/qa/usr/sbin/netcap-pro", "linux", "/tmp/qa/usr/sbin/net"},
+		{"/tmp/qa/local/bin/netcap-pro", "linux", "/tmp/qa/local/bin/net"},
+		{"/tmp/qa/opt/bin/netcap-pro", "linux", "/tmp/qa/opt/bin/net"},
+		{"/usr/local/local/bin/netcap-pro", "linux", "/usr/local/local/bin/net"},
+		{"/tmp/qa/usr/local/bin/netcap-pro", "darwin", "/tmp/qa/usr/local/bin/net"},
 	} {
+		if tc.platform == "windows" && runtime.GOOS != "windows" {
+			continue
+		}
+		if tc.platform != "windows" && runtime.GOOS == "windows" {
+			continue
+		}
 		if got := packagedHelperPath(tc.executable, tc.platform); got != tc.want {
 			t.Errorf("got %s, want %s", got, tc.want)
 		}

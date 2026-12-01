@@ -64,18 +64,36 @@ type helperManifest struct {
 
 // packagedHelperPath selects one layout, never a search list.
 func packagedHelperPath(executable, platform string) string {
-	dir := filepath.Dir(executable)
+	dir := filepath.Dir(filepath.Clean(executable))
 	if platform == "darwin" && filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
 		return filepath.Join(dir, "..", "Resources", "bin", "net")
 	}
-	if platform == "linux" && (dir == "/usr/bin" || dir == "/usr/local/bin") {
-		return "/usr/lib/netcap-pro/net"
+	if platform == "linux" {
+		if usr, ok := debUsrDir(dir); ok {
+			return filepath.Join(usr, "lib", "netcap-pro", "net")
+		}
 	}
 	name := "net"
 	if platform == "windows" {
 		name = "net.exe"
 	}
 	return filepath.Join(dir, name)
+}
+
+// debUsrDir returns <prefix>/usr for a <prefix>/usr/bin or <prefix>/usr/local/bin
+// directory, so an extracted .deb resolves like an installed one.
+func debUsrDir(dir string) (string, bool) {
+	if filepath.Base(dir) != "bin" {
+		return "", false
+	}
+	usr := filepath.Dir(dir)
+	if filepath.Base(usr) == "local" {
+		usr = filepath.Dir(usr)
+	}
+	if filepath.Base(usr) != "usr" {
+		return "", false
+	}
+	return usr, true
 }
 
 func verifyPackagedHelper(path, version, revision string) error {
@@ -233,6 +251,11 @@ func resolveHelperExecutable() string {
 	if productionPro {
 		executable, err := os.Executable()
 		if err != nil {
+			return ""
+		}
+		// The layout is decided by the real file, not a symlink pointing at it.
+		if executable, err = filepath.EvalSymlinks(executable); err != nil {
+			log.Printf("[Service] Cannot resolve executable path: %v; reinstall Netcap Pro", err)
 			return ""
 		}
 		path := packagedHelperPath(executable, runtime.GOOS)
