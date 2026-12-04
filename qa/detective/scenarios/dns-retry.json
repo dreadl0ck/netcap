@@ -1,0 +1,11 @@
+{
+  "id":"dns-retry","name":"Explain a slow DNS lookup","group":"advanced","severity":"medium","platforms":["web"],
+  "goal":"Inspect the staged offline dns-retries.pcap records. Compare the answered printer.packetlab.test and updates.packetlab.test lookups for transmissions and printer response time.",
+  "expected":"The record shows an answered lookup with two query transmissions and a 20 ms RTT; updates.packetlab.test shows one transmission.",
+  "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{
+    "profile":"loopback_fixture","fixture_url":"http://127.0.0.1:42250/login/dns-retry","login":{"path":"/session","email":"email","password":"password"},
+    "identity":{"path":"/identity","email_field":"email","tenant_field":"tenant","tenant":"catalogue","role_field":"role","role":"reader"},
+    "pages":["/records"],"assets":["/assets/","/static/fonts/noto-sans-sc/","/logo.png"],
+    "reads":[{"path":"/api/alerts/stats","query":["locale"]},{"path":"/api/files/input","query":["locale"]},{"path":"/api/menu-counts","query":["locale"]},{"path":"/api/status","query":["locale"]},{"path":"/api/version","query":["locale"]},{"path":"/api/files/audit","query":["locale"]},{"path":"/api/audit/DNS/fields","query":["locale"]},{"path":"/api/audit/DNS/values","query":["locale"]},{"path":"/api/audit/DNS/stream","query":["offset","limit","locale"]}],"capture":"masked"
+  }}}
+}

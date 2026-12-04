@@ -1,0 +1,12 @@
+{
+  "id":"signature-index","name":"Find the service-signature catalogue controls","group":"basic","severity":"high","platforms":["web"],
+  "goal":"Locate the catalogue search and its refresh control without starting an analysis.",
+  "expected":"The signature search field and the catalogue refresh button are both visible.",
+  "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{
+    "profile":"loopback_fixture","fixture_url":"http://127.0.0.1:42250/login",
+    "login":{"path":"/session","email":"email","password":"password"},
+    "identity":{"path":"/identity","email_field":"email","tenant_field":"tenant","tenant":"catalogue","role_field":"role","role":"reader"},
+    "pages":["/service-signatures"],"assets":["/assets/","/static/fonts/noto-sans-sc/","/logo.png"],
+    "reads":[{"path":"/api/alerts/stats"},{"path":"/api/files/input"},{"path":"/api/menu-counts"},{"path":"/api/service-signatures"},{"path":"/api/service-signatures/status"},{"path":"/api/status"},{"path":"/api/version"}],"capture":"masked"
+  }}}
+}
