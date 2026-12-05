@@ -76,7 +76,7 @@ import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
 import { formatBytes, formatTimestamp, getBackendUrl } from '../lib/api';
 
-import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
+import { useNetcapRouter, useNetcapApi, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
 import { ChartFrame } from '../components/ChartFrame';
@@ -400,58 +400,11 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
     page * rowsPerPage + rowsPerPage
   );
 
-  // Generate row keys for keyboard navigation
-  const rowKeys = useMemo(() => 
-    paginatedConnections.map((conn, idx) => `${conn.srcIP}-${conn.srcPort}-${conn.dstIP}-${conn.dstPort}-${idx}`),
-    [paginatedConnections]
-  );
-
-  // Enable keyboard navigation for detail views (UP/DOWN arrows)
-  useTableKeyboardNavigation(expandedRow, rowKeys, setExpandedRow);
-
   // Handler to view conversation - defined here to be available for keyboard navigation
   const handleViewConversation = useCallback((conn: ConnectionSummary) => {
     setSelectedConnection(conn);
     setConversationModalOpen(true);
   }, []);
-
-  // Spacebar to toggle conversation for selected connection
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger when typing in input fields
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-      
-      // Check for spacebar
-      if (e.code === 'Space') {
-        e.preventDefault();
-        
-        // If conversation modal is open, close it
-        if (conversationModalOpen) {
-          setConversationModalOpen(false);
-          setSelectedConnection(null);
-          return;
-        }
-        
-        // If we have an expanded row, open the conversation
-        if (expandedRow) {
-          // Find the connection index from the expanded row key
-          const idx = parseInt(expandedRow.split('-').pop() || '-1', 10);
-          if (idx >= 0 && idx < paginatedConnections.length) {
-            const conn = paginatedConnections[idx];
-            // Only open conversation if there's payload data
-            if (conn.appPayloadSize > 0) {
-              handleViewConversation(conn);
-            }
-          }
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [expandedRow, paginatedConnections, handleViewConversation, conversationModalOpen]);
 
   const handleChangePage = (_event: unknown, newPage: number) => {
     setPage(newPage);
@@ -963,7 +916,8 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                           hover
                           onClick={() => handleRowClick(rowKey)}
                           sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                          data-learn={i18nText("ui:m_9fbef78456623443ce4f")}><TableCell><IconButton size="small" data-learn={i18nText("ui:m_29140f9632c238079e2a")}><ExpandMoreIcon sx={{ 
+                          data-learn={i18nText("ui:m_9fbef78456623443ce4f")}><TableCell>
+                            <IconButton size="small" aria-label={`${i18nText("ui:m_0e07624e3854b301c0e2")}: ${conn.srcIP || conn.srcMAC || '—'}${conn.srcPort ? `:${conn.srcPort}` : ''} → ${conn.dstIP || conn.dstMAC || '—'}${conn.dstPort ? `:${conn.dstPort}` : ''}`} aria-expanded={expandedRow === rowKey} onClick={event => { event.stopPropagation(); handleRowClick(rowKey); }} data-learn={i18nText("ui:m_29140f9632c238079e2a")}><ExpandMoreIcon sx={{
                                   transform: expandedRow === rowKey ? 'rotate(180deg)' : 'rotate(0deg)',
                                   transition: 'transform 0.3s'
                                 }} /></IconButton></TableCell><TableCell><Box sx={{ 

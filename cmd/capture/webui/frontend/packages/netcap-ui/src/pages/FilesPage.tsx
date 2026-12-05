@@ -75,7 +75,7 @@ import Layout from '../components/Layout';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import { formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api';
-import { useNetcapApi, useTableKeyboardNavigation, useIsMobile } from '../hooks';
+import { useNetcapApi, useIsMobile } from '../hooks';
 
 import ArtifactAnalysisPanel from '../components/ArtifactAnalysisPanel';
 import OptimizedPieChart from '../components/OptimizedPieChart';
@@ -112,7 +112,7 @@ export default function ExtractedFilesPage() {
   const [viewMode, setViewMode] = useState<'table' | 'gallery'>('table');
   const [galleryPage, setGalleryPage] = useState(0);
   const [galleryRowsPerPage, setGalleryRowsPerPage] = useState(50);
-  const [selectedFileKey, setSelectedFileKey] = useState<string | null>(null);
+  const selectedFileKey = previewFile?.path;
   
   // Binary file hex dump state
   const [binaryContent, setBinaryContent] = useState<string>('');
@@ -576,24 +576,6 @@ export default function ExtractedFilesPage() {
     galleryPage * galleryRowsPerPage + galleryRowsPerPage
   );
 
-  // Generate row keys for keyboard navigation (table view)
-  const rowKeys = useMemo(() => 
-    paginatedFiles.map((file) => file.path),
-    [paginatedFiles]
-  );
-
-  // Generate row keys for gallery view
-  const galleryRowKeys = useMemo(() => 
-    paginatedImageFiles.map((file) => file.path),
-    [paginatedImageFiles]
-  );
-
-  // Use appropriate row keys based on view mode
-  const currentRowKeys = viewMode === 'gallery' ? galleryRowKeys : rowKeys;
-
-  // Enable keyboard navigation for file selection (UP/DOWN arrows)
-  useTableKeyboardNavigation(selectedFileKey, currentRowKeys, setSelectedFileKey);
-
   // Helper function to determine if file is text-based - defined here before handlePreviewFile
   const isTextFile = useCallback((mimeType: string): boolean => {
     if (!mimeType) return false;
@@ -890,7 +872,6 @@ export default function ExtractedFilesPage() {
   // Handler to preview file - defined here to be available for keyboard navigation
   const handlePreviewFile = useCallback(async (file: ExtractedFileInfo) => {
     setPreviewFile(file);
-    setSelectedFileKey(file.path); // Keep selection in sync with preview
     setPreviewContent('');
     setPreviewError('');
     setPreviewLoading(true);
@@ -924,40 +905,6 @@ export default function ExtractedFilesPage() {
       setPreviewLoading(false);
     }
   }, [api, isTextFile, isBinaryFile, loadBinaryContent, __uiLocale]);
-
-  // Spacebar to toggle preview for selected file
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger when typing in input fields
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-      
-      // Check for spacebar
-      if (e.code === 'Space') {
-        e.preventDefault();
-        
-        // If preview is open, close it
-        if (previewFile) {
-          setPreviewFile(null);
-          return;
-        }
-        
-        // If we have a selected file, open preview
-        if (selectedFileKey) {
-          // Find the file by path
-          const currentFiles = viewMode === 'gallery' ? paginatedImageFiles : paginatedFiles;
-          const file = currentFiles.find(f => f.path === selectedFileKey);
-          if (file) {
-            handlePreviewFile(file);
-          }
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedFileKey, paginatedFiles, paginatedImageFiles, viewMode, previewFile, handlePreviewFile]);
 
   const handleChangePage = (_event: unknown, newPage: number) => {
     setPage(newPage);
@@ -1069,28 +1016,6 @@ export default function ExtractedFilesPage() {
       handlePreviewFile(currentList[currentIndex + 1]);
     }
   }, [previewFile, getCurrentFileList, handlePreviewFile]);
-
-  // Add keyboard navigation for arrow keys
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Only handle keyboard events when preview dialog is open
-      if (!previewFile) return;
-
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        handlePreviousFile();
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        handleNextFile();
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        handleClosePreview();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewFile, handlePreviousFile, handleNextFile, handleClosePreview]);
 
   // Get file type category for icon display
   const getFileTypeIcon = (mimeType: string) => {
@@ -1357,7 +1282,8 @@ export default function ExtractedFilesPage() {
                         hover
                         onClick={() => handlePreviewFile(file)}
                         selected={selectedFileKey === file.path}
-                        sx={{ cursor: 'pointer' }}><TableCell><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>{getFileTypeIcon(file.mimeType)}<Tooltip title={(file.originalName || file.name).length > 50 ? (file.originalName || file.name) : ''}><Typography sx={{
+                        sx={{ cursor: 'pointer' }}><TableCell><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          {getFileTypeIcon(file.mimeType)}<Tooltip title={(file.originalName || file.name).length > 50 ? (file.originalName || file.name) : ''}><Typography sx={{
                                   fontFamily: 'monospace',
                                   fontSize: '0.85rem',
                                   maxWidth: 300,
@@ -1407,10 +1333,11 @@ export default function ExtractedFilesPage() {
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap'
                             }}>{file.path}</Typography></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(file.size)}</Typography></TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}><Typography variant="body2">{formatTimestamp(file.modifiedTime, 'seconds')}</Typography></TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}><Tooltip title={i18nText("ui:m_51d5f7104286c4e9f9fd")}><IconButton size="small"
-                                color="secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handlePreviewFile(file);
+                                 color="secondary"
+                                 aria-label={`${i18nText("ui:m_51d5f7104286c4e9f9fd")}: ${file.originalName || file.name}`}
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   handlePreviewFile(file);
                                 }}><VisibilityIcon fontSize="small" /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_c25666eccc4b67b314d7")}><IconButton size="small"
                                 color="primary"
                                 onClick={(e) => {

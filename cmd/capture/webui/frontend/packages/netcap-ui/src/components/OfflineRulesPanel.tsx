@@ -74,9 +74,9 @@ function Step({ index, title, state, children }: { index: number; title: string;
 }
 
 function captureLabel(status?: StatusResponse): string | undefined {
-  if (status?.activeInputFile) return status.activeInputFile.split('/').pop();
+  if (status?.activeInputFile) return status.activeInputFile.split(/[\\/]/).pop();
   if (status?.sessionId) return i18nText("ui:m_ecdbb451a6007ad30461", { arg0: status.sessionId.slice(0, 12) });
-  return status?.outputDir?.split('/').pop();
+  return status?.outputDir?.split(/[\\/]/).filter(Boolean).pop();
 }
 
 export default function OfflineRulesPanel({ status }: { status?: StatusResponse }) {

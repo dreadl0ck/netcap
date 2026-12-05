@@ -331,7 +331,7 @@ export default function RulesPage() {
       // Trigger global event for other components
       window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
       
-      setSnackbar({ open: true, message: i18nMessage("ui:m_dd3e40f7911220ab0dd7", { arg0: filePath.split('/').pop() }), severity: 'success' });
+      setSnackbar({ open: true, message: i18nMessage("ui:m_dd3e40f7911220ab0dd7", { arg0: filePath.split(/[\\/]/).pop() }), severity: 'success' });
     } catch (err) {
       console.error('Failed to switch file:', err);
       setSnackbar({ open: true, message: i18nMessage("ui:m_7ab800e4d59917b1d34c"), severity: 'error' });

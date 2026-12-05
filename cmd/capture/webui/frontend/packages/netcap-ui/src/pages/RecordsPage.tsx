@@ -173,9 +173,9 @@ function RecordUI({ data, level = 0, recordType, evidence }: RecordUIProps) {
     // For simple arrays (primitives), show inline
     if (data.every(item => typeof item !== 'object' || item === null)) {
       return (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{data.map((item, idx) => (
-            <RecordUI key={`${String(item)}-${idx}`} data={item} level={level + 1} />
-          ))}</Box>
+        <Typography component="p" sx={{ m: 0, fontFamily: 'monospace', fontSize: '0.9rem', overflowWrap: 'anywhere' }}>
+          {data.map(item => String(item)).join(', ')}
+        </Typography>
       );
     }
     
@@ -398,34 +398,6 @@ export default function AuditRecords() {
     };
 
     loadFieldsAndValues();
-  }, [selectedType]);
-
-  // Prevent browser TAB navigation when dialog is open
-  useEffect(() => {
-    if (!selectedType) return;
-
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        return false;
-      }
-    };
-
-    document.addEventListener('keydown', handleGlobalKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleGlobalKeyDown);
-    };
-  }, [selectedType]);
-
-  // Auto-focus filter input when dialog opens
-  useEffect(() => {
-    if (selectedType && filterInputRef.current) {
-      // Delay to ensure dialog animation completes
-      const timer = setTimeout(() => {
-        filterInputRef.current?.focus();
-      }, 200);
-      return () => clearTimeout(timer);
-    }
   }, [selectedType]);
 
   const handleViewRecords = async (type: string, filter?: string, bindEvidence = false) => {
@@ -916,6 +888,7 @@ export default function AuditRecords() {
                               e.stopPropagation();
                               handleViewRecords(file.type);
                             }}
+                            aria-label={`${i18nText("ui:m_d38aa5e68d2692031355")}: ${file.type}`}
                             sx={{ minWidth: { xs: 'auto', md: 100 }, flex: { xs: 1, sm: 'none' } }}>
                             {i18nText("ui:m_d38aa5e68d2692031355")}
                           </Button><Button data-learn={i18nText("ui:m_1adc5d39207960e169b0")}
@@ -1062,8 +1035,7 @@ export default function AuditRecords() {
                           return;
                         }
                         
-                        // Handle TAB or Ctrl+Space for autocomplete - ONLY ways to open dropdown
-                        if ((e.key === 'Tab' && !e.shiftKey) || (e.key === ' ' && e.ctrlKey)) {
+                        if (e.key === ' ' && e.ctrlKey) {
                           e.preventDefault();
                           e.stopPropagation();
                           
@@ -1297,7 +1269,8 @@ export default function AuditRecords() {
                         boxShadow: 4,
                         borderColor: 'primary.main'
                       }
-                    }}>{viewMode === 'json' ? (
+                    }}>
+                    <details open><summary>{i18nText("ui:m_0e07624e3854b301c0e2")}: {selectedType} #{idx + 1}</summary>{viewMode === 'json' ? (
                       <pre style={{
                           margin: 0,
                           fontFamily: 'monospace',
@@ -1310,7 +1283,7 @@ export default function AuditRecords() {
                         }} />
                     ) : (
                       <RecordUI data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />
-                    )}</Paper>
+                    )}</details></Paper>
                 ))}</Box></Box>
           ) : !loading && total === 0 && activeFilter ? (
             <Box p={3} textAlign="center"><Typography variant="h6" color="text.secondary" gutterBottom>

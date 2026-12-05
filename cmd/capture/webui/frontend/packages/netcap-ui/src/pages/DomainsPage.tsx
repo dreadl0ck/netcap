@@ -65,7 +65,7 @@ import StatBox, { StatBoxGrid } from '../components/StatBox';
 import { formatTimestamp, getBackendUrl } from '../lib/api';
 import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 import { formatDurationNs, medianRTT, rttSortKey, transactionFlags, type DNSTransactionSummary } from '../lib/dnsTransactions';
-import { useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
+import { useNetcapApi, useViewMode } from '../hooks';
 
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
@@ -227,15 +227,6 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
     page * rowsPerPage,
     page * rowsPerPage + rowsPerPage
   );
-
-  // Generate row keys for keyboard navigation
-  const rowKeys = useMemo(() => 
-    paginatedDomains.map(domain => domain.domain),
-    [paginatedDomains]
-  );
-
-  // Enable keyboard navigation for detail views (UP/DOWN arrows)
-  useTableKeyboardNavigation(expandedRow, rowKeys, setExpandedRow);
 
   const handleChangePage = (_event: unknown, newPage: number) => {
     setPage(newPage);
@@ -456,7 +447,8 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                         hover
                         onClick={() => handleRowClick(domain.domain)}
                         sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                        data-learn={i18nText("ui:m_f080710e1231eed2514b")}><TableCell><IconButton size="small" data-learn={i18nText("ui:m_ea240840dd6540c63c6c")}><ExpandMoreIcon sx={{ 
+                        data-learn={i18nText("ui:m_f080710e1231eed2514b")}><TableCell>
+                          <IconButton size="small" aria-label={`${i18nText("ui:m_0e07624e3854b301c0e2")}: ${domain.domain}`} aria-expanded={expandedRow === domain.domain} onClick={event => { event.stopPropagation(); handleRowClick(domain.domain); }} data-learn={i18nText("ui:m_ea240840dd6540c63c6c")}><ExpandMoreIcon sx={{
                                 transform: expandedRow === domain.domain ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.3s'
                               }} /></IconButton></TableCell><TableCell><Tooltip title={domain.domain} placement="top"><Typography sx={{ 
