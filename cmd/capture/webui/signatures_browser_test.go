@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -111,17 +112,20 @@ func TestOfflineCaptureSwitchBrowser(t *testing.T) {
 
 func completedSwitchFixture(t *testing.T, fixture, dir string) *Server {
 	t.Helper()
-	pins := map[string]string{
-		"arp.pcap":            "c5969b19c396e65783d897339ecb86e31a73b23c78fb9ff517c6a329d83e0fb5",
-		"dhcp.pcap":           "d10c46202adb7fe61b69e0046781050a3efac54e11e44c74dd75d23bc6e9f45c",
-		"arp/ARP.ncap.gz":     "5b95a040a3ee795de9a9de313fd6653bfc4dca9e70dd6dbbd4b7306291798a95",
-		"dhcp/DHCPv4.ncap.gz": "5e274a5cfb2ca2699a8af64734626ae1a1158691f00d2260d74e80537852fb83",
+	pins := map[string][]string{
+		"arp.pcap":            {"c5969b19c396e65783d897339ecb86e31a73b23c78fb9ff517c6a329d83e0fb5"},
+		"dhcp.pcap":           {"d10c46202adb7fe61b69e0046781050a3efac54e11e44c74dd75d23bc6e9f45c"},
+		"arp/ARP.ncap.gz":     {"5b95a040a3ee795de9a9de313fd6653bfc4dca9e70dd6dbbd4b7306291798a95", "69f89eddaae039a577fdc3862f8fbb023acfdb4de1215e597d30274edc48b20c"},
+		"dhcp/DHCPv4.ncap.gz": {"5e274a5cfb2ca2699a8af64734626ae1a1158691f00d2260d74e80537852fb83", "7a54a562f49fc9d04943fb4128af143ea9875715db21061ce712e4c5989374a7"},
 	}
+	loaded := make(map[string]string, len(pins))
 	for name, pin := range pins {
 		data, err := os.ReadFile(filepath.Join(fixture, name))
-		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != pin {
+		digest := fmt.Sprintf("%x", sha256.Sum256(data))
+		if err != nil || !slices.Contains(pin, digest) {
 			t.Fatalf("unverified switch fixture %s: %v", name, err)
 		}
+		loaded[name] = digest
 		dst := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 			t.Fatal(err)
@@ -137,7 +141,7 @@ func completedSwitchFixture(t *testing.T, fixture, dir string) *Server {
 	server.completedFiles[dhcp], server.completedFiles[arp] = true, true
 	server.outDir, server.activeInputFile, server.isProcessing = filepath.Join(dir, "dhcp"), dhcp, false
 	t.Cleanup(func() {
-		for name, pin := range pins {
+		for name, pin := range loaded {
 			data, err := os.ReadFile(filepath.Join(dir, name))
 			if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != pin {
 				t.Fatalf("completed fixture changed: %s (%v)", name, err)

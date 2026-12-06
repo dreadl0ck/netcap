@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -60,7 +61,10 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 	} else if profile == "switch-captures" {
 		login, landing, record = "/login/switch-captures", "/records", "DHCPv4"
 	} else if profile != "" {
-		pins := map[string][2]string{"dns-retry": {"DNS", "b8d77820495831a0ce31edb16280b10e00f80139ce2a45ee1b522e8bbf093d00"}, "tls-hello": {"TLSClientHello", "a77b35932436439b73badd168c5ee1ead69d59fdb97381fd7ec1b03097055724"}}
+		pins := map[string][]string{
+			"dns-retry": {"DNS", "b8d77820495831a0ce31edb16280b10e00f80139ce2a45ee1b522e8bbf093d00", "0470ec44ce93b902f02a79a721c75bd61fc0327f91a29db5ff0d74cb4f450af6"},
+			"tls-hello": {"TLSClientHello", "a77b35932436439b73badd168c5ee1ead69d59fdb97381fd7ec1b03097055724", "1f9f02ffeb97e172d5452fe71108e32f81efe282b5e71a00b109eaf76e029e08"},
+		}
 		pin, ok := pins[profile]
 		if !ok {
 			t.Fatal("unknown offline profile")
@@ -70,7 +74,7 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 			t.Fatal(err)
 		}
 		digest := sha256.Sum256(data)
-		if hex.EncodeToString(digest[:]) != pin[1] {
+		if !slices.Contains(pin[1:], hex.EncodeToString(digest[:])) {
 			t.Fatal("wrong offline audit digest")
 		}
 		record = pin[0]
@@ -128,7 +132,9 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 		if profile == "switch-captures" && r.URL.Path == "/api/audit/ARP/stream" {
 			queryRecord = "ARP"
 		}
-		if r.URL.RawQuery != "" && !allowedFixtureQuery(r, reads, queryRecord) {
+		selection := profile == "switch-captures" && r.Method == "POST" && r.URL.Path == "/api/set-directory" &&
+			(r.URL.RawQuery == "" || r.URL.RawQuery == "locale=en" || r.URL.RawQuery == "locale=en-US")
+		if r.URL.RawQuery != "" && !selection && !allowedFixtureQuery(r, reads, queryRecord) {
 			http.NotFound(w, r)
 			return
 		}
@@ -147,13 +153,13 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 			http.Redirect(w, r, landing, 303)
 			return
 		}
-		selection := profile == "switch-captures" && r.Method == "POST" && r.URL.Path == "/api/set-directory" && r.URL.RawQuery == ""
 		if r.Method != "GET" && !selection {
 			w.WriteHeader(405)
 			return
 		}
 		cookie, err := r.Cookie("fixture")
-		if err != nil || cookie.Value != session {
+		publicAsset := assets.MatchString(r.URL.Path) || r.URL.Path == "/logo.png"
+		if !publicAsset && (err != nil || cookie.Value != session) {
 			w.WriteHeader(401)
 			return
 		}
@@ -231,6 +237,18 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(l) }()
+	for path, status := range map[string]int{"/identity": 401, landing: 401, "/api/service-signatures": 401, "/logo.png": 200} {
+		res, err := client.Get("http://" + l.Addr().String() + path)
+		if err != nil {
+			server.Close()
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != status {
+			server.Close()
+			t.Fatalf("anonymous %s: got %d, want %d", path, res.StatusCode, status)
+		}
+	}
 	select {
 	case <-ctx.Done():
 	case err := <-done:
