@@ -4,6 +4,7 @@ package webui
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -35,19 +36,27 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 		t.Fatal("invalid fixture pins")
 	}
 	profile, audit := os.Getenv("NETCAP_DETECTIVE_PROFILE"), os.Getenv("NETCAP_DETECTIVE_AUDIT")
+	listen := os.Getenv("NETCAP_DETECTIVE_LISTEN")
 	isolateBrowserFixture(t)
 	dir := t.TempDir()
 	login, landing, record := "/login", "/service-signatures", ""
-	const payload = "text/plain/hello.txt-192.0.2.10-49152--198.51.100.20-8080.txt"
+	// Extracted files are stored by content hash; this one is the 24-byte hello.txt.
+	const payloadSHA = "51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85"
+	const payload = "text/plain/" + payloadSHA + ".txt"
 	if profile == "http-file" {
-		for name, pin := range map[string]string{"HTTP.ncap.gz": "b0dc372ff16618f864a0bd1017395ae3fd54e779b8d31c8bbd4ac8baaccde882", "File.ncap.gz": "c16eeb0d2fe2fcab21fc14687cbafeab1dd574a8685e6456f65e91695bfcf62f", "files/" + payload: "51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85"} {
+		// Audit files embed their decode time and source path, so they are checked
+		// by content (one /hello.txt exchange decoded from http-file.pcap), not bytes.
+		for name, want := range map[string][]string{"HTTP.ncap.gz": {"http-file.pcap", "/hello.txt"}, "File.ncap.gz": {"http-file.pcap", "hello.txt", payloadSHA}, "files/" + payload: nil} {
 			data, err := os.ReadFile(filepath.Join(audit, name))
 			if err != nil {
 				t.Fatal(err)
 			}
-			digest := sha256.Sum256(data)
-			if hex.EncodeToString(digest[:]) != pin {
-				t.Fatal("wrong HTTP fixture digest")
+			if want == nil {
+				if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != payloadSHA {
+					t.Fatal("wrong HTTP fixture payload")
+				}
+			} else if !auditMentions(data, want) {
+				t.Fatalf("%s is not the http-file.pcap decode", name)
 			}
 			dst := filepath.Join(dir, name)
 			if err = os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
@@ -83,7 +92,13 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 		}
 		login, landing = "/login/"+profile, "/records"
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:42250")
+	if listen == "" {
+		listen = "127.0.0.1:42250"
+	}
+	if host, port, err := net.SplitHostPort(listen); err != nil || host != "127.0.0.1" || port == "" {
+		t.Fatal("NETCAP_DETECTIVE_LISTEN must be 127.0.0.1:PORT")
+	}
+	l, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,6 +270,27 @@ func TestServeDetectiveCatalogue(t *testing.T) {
 		t.Fatal(err)
 	}
 	server.Close()
+}
+
+// auditMentions reports whether a small gzipped audit file contains every marker.
+func auditMentions(data []byte, markers []string) bool {
+	if len(data) > 64<<10 {
+		return false
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	raw, err := io.ReadAll(io.LimitReader(zr, 1<<20))
+	if err != nil {
+		return false
+	}
+	for _, m := range markers {
+		if !bytes.Contains(raw, []byte(m)) {
+			return false
+		}
+	}
+	return true
 }
 
 func allowedFixtureQuery(r *http.Request, reads map[string]bool, record string) bool {

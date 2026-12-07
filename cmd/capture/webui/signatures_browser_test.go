@@ -70,16 +70,13 @@ func TestOfflineHTTPFileBrowser(t *testing.T) {
 	}
 	isolateBrowserFixture(t)
 	dir := t.TempDir()
-	for name, pin := range map[string]string{
-		"HTTP.ncap.gz": "b0dc372ff16618f864a0bd1017395ae3fd54e779b8d31c8bbd4ac8baaccde882",
-		"File.ncap.gz": "c16eeb0d2fe2fcab21fc14687cbafeab1dd574a8685e6456f65e91695bfcf62f",
-		"files/text/plain/hello.txt-192.0.2.10-49152--198.51.100.20-8080.txt": "51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85",
-	} {
+	const payload = "files/text/plain/51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85.txt"
+	for name, want := range map[string][]string{"HTTP.ncap.gz": {"http-file.pcap", "/hello.txt"}, "File.ncap.gz": {"http-file.pcap", "hello.txt"}, payload: nil} {
 		data, err := os.ReadFile(filepath.Join(fixture, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fmt.Sprintf("%x", sha256.Sum256(data)) != pin {
+		if want == nil && fmt.Sprintf("%x", sha256.Sum256(data)) != "51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85" || want != nil && !auditMentions(data, want) {
 			t.Fatalf("fixture differs from the verified offline decode: %s", name)
 		}
 		dst := filepath.Join(dir, name)

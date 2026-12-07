@@ -3,7 +3,7 @@
   "goal":"Inspect the staged offline tls-hello.pcap records. Read the ClientHello SNI and offered ALPN and check the capture's HTTP record count.",
   "expected":"The capture yields 1 TLSClientHello record: SNI is updates.packetlab.test and the offered ALPN is http/1.1; the capture contains no HTTP request record.",
   "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{
-    "profile":"loopback_fixture","fixture_url":"http://127.0.0.1:42250/login/tls-hello","login":{"path":"/session","email":"email","password":"password"},
+    "profile":"loopback_fixture","fixture_url":"http://127.0.0.1:42253/login/tls-hello","login":{"path":"/session","email":"email","password":"password"},
     "identity":{"path":"/identity","email_field":"email","tenant_field":"tenant","tenant":"catalogue","role_field":"role","role":"reader"},
     "pages":["/records"],"assets":["/assets/","/static/fonts/noto-sans-sc/","/logo.png"],
     "reads":[{"path":"/api/alerts/stats","query":["locale"]},{"path":"/api/files/input","query":["locale"]},{"path":"/api/menu-counts","query":["locale"]},{"path":"/api/status","query":["locale"]},{"path":"/api/version","query":["locale"]},{"path":"/api/files/audit","query":["locale"]},{"path":"/api/audit/TLSClientHello/fields","query":["locale"]},{"path":"/api/audit/TLSClientHello/values","query":["locale"]},{"path":"/api/audit/TLSClientHello/stream","query":["offset","limit","locale"]}],"capture":"masked"

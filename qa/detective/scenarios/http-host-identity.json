@@ -27,7 +27,7 @@
   "web": {
    "web_session": {
     "profile": "loopback_fixture",
-    "fixture_url": "http://127.0.0.1:42250/login/http-file",
+    "fixture_url": "http://127.0.0.1:42254/login/http-file",
     "login": {
      "path": "/session",
      "email": "email",

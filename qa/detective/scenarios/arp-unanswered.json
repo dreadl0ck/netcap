@@ -27,7 +27,7 @@
   "web": {
    "web_session": {
     "profile": "loopback_fixture",
-    "fixture_url": "http://127.0.0.1:42250/login/switch-captures",
+    "fixture_url": "http://127.0.0.1:42251/login/switch-captures",
     "login": {
      "path": "/session",
      "email": "email",

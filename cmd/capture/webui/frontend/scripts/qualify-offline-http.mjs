@@ -26,7 +26,7 @@ await qualify(base, async page => {
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
   const entrySHA256 = sha(await entry.body());
   await page.goto(`${base}/files`);
-  const filename = 'hello.txt-192.0.2.10-49152--198.51.100.20-8080.txt';
+  const filename = '51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85.txt';
   await expect(page.getByText(filename, {exact: true}).first()).toBeVisible();
   await page.getByText(filename, {exact: true}).first().click();
   const dialog = page.getByRole('dialog');
