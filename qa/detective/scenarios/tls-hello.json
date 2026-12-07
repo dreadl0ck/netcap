@@ -1,5 +1,5 @@
 {
-  "id":"tls-hello","name":"Read what a TLS hello reveals","group":"expert","severity":"medium","platforms":["web"],
+  "id":"tls-hello","name":"Read what a TLS hello reveals","group":"basic","severity":"medium","platforms":["web"],
   "goal":"Inspect the staged offline tls-hello.pcap records. Read the ClientHello SNI and offered ALPN and check the capture's HTTP record count.",
   "expected":"The capture yields 1 TLSClientHello record: SNI is updates.packetlab.test and the offered ALPN is http/1.1; the capture contains no HTTP request record.",
   "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{

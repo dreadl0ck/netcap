@@ -1,0 +1,123 @@
+{
+ "id": "dhcp-lease-renewal",
+ "name": "Reconstruct a DHCP lease and its renewal",
+ "group": "basic",
+ "goal": "With the staged dhcp.pcap open (or selected among completed captures), reconstruct the client's lease from its DHCPv4 records: the initial exchange and the later renewal.",
+ "expected": "6 DHCPv4 records for client 02:00:00:00:0b:01 (hostname qa-sensor). Transaction 0x5a17c0de (1511506142) is Discover, Offer, Request, ACK and leases 198.51.100.50 from server 198.51.100.1 for 3600 s (option 51 = 00000e10). Transaction 0x5a17c0df (1511506143), 1800 s later, is a Request/ACK renewal sent from 198.51.100.50 itself. A second Discover or a different leased address is wrong.",
+ "severity": "medium",
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "web": {
+   "web_session": {
+    "profile": "loopback_fixture",
+    "fixture_url": "http://127.0.0.1:42250/login/switch-captures",
+    "login": {
+     "path": "/session",
+     "email": "email",
+     "password": "password"
+    },
+    "identity": {
+     "path": "/identity",
+     "email_field": "email",
+     "tenant_field": "tenant",
+     "tenant": "catalogue",
+     "role_field": "role",
+     "role": "reader"
+    },
+    "pages": [
+     "/records"
+    ],
+    "assets": [
+     "/assets/",
+     "/static/fonts/noto-sans-sc/",
+     "/logo.png"
+    ],
+    "reads": [
+     {
+      "path": "/api/alerts/stats",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/files/input",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/menu-counts",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/status",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/version",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/dbs/status",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/files/audit",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/fields",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/values",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/stream",
+      "query": [
+       "offset",
+       "limit",
+       "locale"
+      ]
+     }
+    ],
+    "capture": "masked"
+   },
+   "mode": "agent",
+   "state": "draft",
+   "environment": "demo_browser"
+  }
+ }
+}

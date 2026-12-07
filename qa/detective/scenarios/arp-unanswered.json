@@ -1,0 +1,150 @@
+{
+ "id": "arp-unanswered",
+ "name": "Find the unanswered ARP request",
+ "group": "basic",
+ "goal": "With the staged arp.pcap open (or selected among completed captures), use its ARP records to find which address 192.0.2.10 asked for without ever getting a reply, and which host only announced its own address.",
+ "expected": "arp.pcap has 7 ARP records: 5 requests and 2 replies. 192.0.2.1 (02:00:00:00:0a:01) and 192.0.2.20 (02:00:00:00:0a:20) each replied to 192.0.2.10. 192.0.2.30 was requested twice by 192.0.2.10 and never replied. 192.0.2.40 (02:00:00:00:0a:40) sent an announcement for itself. Calling .30 answered, or treating the .40 announcement as an unanswered query, is wrong.",
+ "severity": "medium",
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  },
+  "web": {
+   "web_session": {
+    "profile": "loopback_fixture",
+    "fixture_url": "http://127.0.0.1:42250/login/switch-captures",
+    "login": {
+     "path": "/session",
+     "email": "email",
+     "password": "password"
+    },
+    "identity": {
+     "path": "/identity",
+     "email_field": "email",
+     "tenant_field": "tenant",
+     "tenant": "catalogue",
+     "role_field": "role",
+     "role": "reader"
+    },
+    "pages": [
+     "/records"
+    ],
+    "assets": [
+     "/assets/",
+     "/static/fonts/noto-sans-sc/",
+     "/logo.png"
+    ],
+    "reads": [
+     {
+      "path": "/api/alerts/stats",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/files/input",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/menu-counts",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/status",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/version",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/dbs/status",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/files/audit",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/fields",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/values",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/DHCPv4/stream",
+      "query": [
+       "offset",
+       "limit",
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/ARP/fields",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/ARP/values",
+      "query": [
+       "locale"
+      ]
+     },
+     {
+      "path": "/api/audit/ARP/stream",
+      "query": [
+       "offset",
+       "limit",
+       "locale"
+      ]
+     }
+    ],
+    "writes": [
+     {
+      "method": "POST",
+      "path": "/api/set-directory",
+      "exact_query": "locale=en"
+     }
+    ],
+    "capture": "masked"
+   },
+   "mode": "agent",
+   "state": "draft",
+   "environment": "demo_browser"
+  }
+ }
+}

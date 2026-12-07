@@ -1,0 +1,34 @@
+{
+ "id": "protocol-counts",
+ "name": "Reconcile capture totals and return to the first capture",
+ "group": "advanced",
+ "goal": "Open the staged dhcp.pcap and then arp.pcap. Read each capture's packet total and protocol record total, then switch back to dhcp.pcap among the completed captures and confirm its values return unchanged.",
+ "expected": "dhcp.pcap shows 6 packets and 6 DHCPv4 records; arp.pcap shows 7 packets and 7 ARP records. After switching back, dhcp.pcap again shows 6 packets and DHCPv4 records, not arp.pcap's 7 ARP records, and no new analysis or recording was started. A summed total (13 packets) or an ARP record under dhcp.pcap is wrong.",
+ "prerequisites": "Use the staged test-data folder: arp.pcap (7 packets), dhcp.pcap (6), dns-retries.pcap (5), http-file.pcap (11) and tls-hello.pcap (11). Use only these synthetic, offline captures; leave live interfaces, uploads, external lookups and packet injection off.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "windows",
+  "linux"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Processed captures list record totals, not packet totals. To read a capture's packet total, select it on the Traffic 3D page and press 'Index capture for replay'; this reads only the local offline file and reports '{n} indexed packets'."
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Use only staged synthetic offline files. Analyze one fixture at a time: record the selected filename, its packet total and its protocol record total before opening or selecting the next fixture. Observe at most twice after each import if totals are still loading, then report the blocker. Leave live interfaces, uploads, external lookups and packet injection off."
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "The existing Investigation evidence view contains the capture provenance and coverage report, with ingress/admitted packet counters and an input SHA-256. Use those observed counters for packet totals and the capture audit inventory for record totals; retain filename and SHA attribution. Use only staged synthetic offline captures, one at a time. Leave live interfaces, uploads, external lookups, reanalysis, configuration changes and packet injection off. If the report cannot be read, report blocked with the observed reason."
+  }
+ }
+}

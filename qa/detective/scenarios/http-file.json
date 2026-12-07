@@ -1,5 +1,5 @@
 {
-  "id":"http-file","name":"Recover a downloaded file","group":"advanced","severity":"medium","platforms":["web"],
+  "id":"http-file","name":"Recover a downloaded file","group":"basic","severity":"medium","platforms":["web"],
   "goal":"Open the http-file.pcap sample and inspect the HTTP request and the extracted file record.",
   "expected":"The capture yields 1 HTTP record and 1 File record: GET /hello.txt returned 200 with 24 bytes and the extracted file's SHA-256 is 51e75b08a1c9ef9edcd25fc212e86142aec31d2bc5349937f9968f3d2cbefa85.",
   "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{

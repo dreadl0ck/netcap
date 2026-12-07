@@ -1,0 +1,91 @@
+{
+ "id": "reproduction-metadata",
+ "name": "Export reviewed reproduction metadata",
+ "group": "advanced",
+ "goal": "Open the staged dns-retries.pcap. In the analyst workbench, preview and approve a review of lines 1 to 2 of its collector.log, then export the reproduction metadata that includes that reviewed log projection as JSON.",
+ "expected": "The JSON is metadata-only: schema netcap-reproduction-metadata/v1, state metadata-only, sourceSHA256 81cdd989...5968 (the staged dns-retries.pcap), capture-manifest.json projected with a digest, logs-and-payloads omitted-sensitive, and a reviewedLog named reviewed-diagnostic-log for collector.log lines 1-2 in state reviewed. A bundle without reviewedLog or with another capture's hash is wrong.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "collector.log",
+    "1",
+    "2"
+   ],
+   "artifact_outputs": [
+    {
+     "file": "reproduction-metadata.json",
+     "format": "json",
+     "ordered": [
+      "capture-manifest.json",
+      "omitted-sensitive",
+      "Metadata-only bundle, not a self-contained replay",
+      "reviewed-diagnostic-log",
+      "netcap-reproduction-metadata/v1",
+      "81cdd989d70404ad634cda1dbe478d8e8aa933fc0b000763b2fb655cf2f65968",
+      "metadata-only"
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "collector.log",
+    "1",
+    "2"
+   ],
+   "artifact_outputs": [
+    {
+     "file": "reproduction-metadata.json",
+     "format": "json",
+     "ordered": [
+      "capture-manifest.json",
+      "omitted-sensitive",
+      "Metadata-only bundle, not a self-contained replay",
+      "reviewed-diagnostic-log",
+      "netcap-reproduction-metadata/v1",
+      "81cdd989d70404ad634cda1dbe478d8e8aa933fc0b000763b2fb655cf2f65968",
+      "metadata-only"
+     ]
+    }
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "collector.log",
+    "1",
+    "2"
+   ],
+   "artifact_outputs": [
+    {
+     "file": "reproduction-metadata.json",
+     "format": "json",
+     "ordered": [
+      "capture-manifest.json",
+      "omitted-sensitive",
+      "Metadata-only bundle, not a self-contained replay",
+      "reviewed-diagnostic-log",
+      "netcap-reproduction-metadata/v1",
+      "81cdd989d70404ad634cda1dbe478d8e8aa933fc0b000763b2fb655cf2f65968",
+      "metadata-only"
+     ]
+    }
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

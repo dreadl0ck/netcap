@@ -1,0 +1,46 @@
+{
+ "id": "incident-casefile",
+ "name": "Build and reopen a case file with external evidence",
+ "group": "expert",
+ "goal": "Build a case file for the staged helpdesk ticket. Start an investigation named qa-casefile, add detections/beacon.pcap and record its network detection as a note. Import case/helpdesk-ticket.md as a user report that documents an effect, then update the detection note to the confirmed-effect ledger stage with actor qa-analyst, citing the ticket. Save as qa-casefile.netcap, leave the investigation, reopen the saved file and verify everything in the reopened project only.",
+ "expected": "The reopened qa-casefile lists beacon.pcap and one external artifact, helpdesk-ticket.md (635 bytes, SHA-256 0127577b...a569), whose preview shows 'Helpdesk ticket HD-4821' and '198.51.100.20 on TCP port 8443'. Its note 'Network detection: c2.beacon' is tagged network-detection, stage confirmed-effect, actor qa-analyst, cites helpdesk-ticket.md and states the external-effect basis, not the analyst-assertion basis. beacon.pcap still shows the c2.beacon alert 192.0.2.10 to 198.51.100.20:8443. Values seen only before reopening do not count.",
+ "severity": "high",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-casefile",
+    "qa-analyst",
+    "qa-casefile.netcap"
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-casefile",
+    "qa-analyst",
+    "qa-casefile.netcap"
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-casefile",
+    "qa-analyst",
+    "qa-casefile.netcap"
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

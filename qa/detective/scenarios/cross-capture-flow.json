@@ -1,0 +1,46 @@
+{
+ "id": "cross-capture-flow",
+ "name": "Trace one host from a download to a beacon",
+ "group": "expert",
+ "goal": "Trace one host across two captures. In a new investigation named qa-flow, add http-file.pcap and detections/beacon.pcap. Record the beacon capture's network detection as a note and attach the note 'Download before beacon' to the HTTP connection in http-file.pcap. Save as qa-flow.netcap, leave it, reopen it and, from the reopened project, compare the downloaded file, the HTTP server and the beacon destination.",
+ "expected": "After reopening qa-flow both captures are listed. http-file.pcap still shows GET /hello.txt from 192.0.2.10 to 198.51.100.20:8080 (Host files.packetlab.test:8080), the extracted 24-byte hello.txt with SHA-256 51e75b08...efa85, and its HTTP connection carries 'Download before beacon'. beacon.pcap still shows c2.beacon from 192.0.2.10 to the same server 198.51.100.20 on port 8443 and the note 'Network detection: c2.beacon'. Filtering the notebook by each capture shows only that capture's note.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-flow",
+    "Download before beacon",
+    "qa-flow.netcap"
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-flow",
+    "Download before beacon",
+    "qa-flow.netcap"
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-flow",
+    "Download before beacon",
+    "qa-flow.netcap"
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

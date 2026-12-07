@@ -1,5 +1,5 @@
 {
-  "id":"dns-retry","name":"Explain a slow DNS lookup","group":"advanced","severity":"medium","platforms":["web"],
+  "id":"dns-retry","name":"Explain a slow DNS lookup","group":"basic","severity":"medium","platforms":["web"],
   "goal":"Inspect the staged offline dns-retries.pcap records. Compare the answered printer.packetlab.test and updates.packetlab.test lookups for transmissions and printer response time.",
   "expected":"The record shows an answered lookup with two query transmissions and a 20 ms RTT; updates.packetlab.test shows one transmission.",
   "runs":{"web":{"mode":"agent","state":"ready","environment":"demo_browser","web_session":{

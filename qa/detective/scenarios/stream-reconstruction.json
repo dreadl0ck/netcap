@@ -1,0 +1,79 @@
+{
+ "id": "stream-reconstruction",
+ "name": "Export the evidence manifest of a reassembled HTTP stream",
+ "group": "advanced",
+ "goal": "Open the staged http-file.pcap and export the retained stream evidence manifest of the TCP conversation to files.packetlab.test on port 8080 as JSON. Check what it records about both directions.",
+ "expected": "The saved JSON is the TCP stream 192.0.2.10:49152 to 198.51.100.20:8080 with status no-reported-gap: client.bin 106 bytes, SHA-256 24e8da43...3377 (the GET /hello.txt request) and server.bin 108 bytes, SHA-256 2f25762b...1740 (the 200 response with the 24-byte body). The UDP DNS stream to 192.0.2.53:53 is the wrong export.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "artifact_outputs": [
+    {
+     "file": "http-stream-manifest.json",
+     "format": "json",
+     "ordered": [
+      "TCP",
+      "198.51.100.20:8080",
+      "1:WlqQEkEDLLdxPunw1atU5KsvLwM=",
+      "no-reported-gap",
+      "client.bin",
+      "24e8da43647e0eb92624b0d9aabadffe452c23829db47e0aa0d041744e613377",
+      "2f25762b618812e65fa1b8ba7aab9526dd41add1c1b6c5c3c3a6634846bb1740",
+      "stream completeness and packet provenance require the original capture"
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "artifact_outputs": [
+    {
+     "file": "http-stream-manifest.json",
+     "format": "json",
+     "ordered": [
+      "TCP",
+      "198.51.100.20:8080",
+      "1:WlqQEkEDLLdxPunw1atU5KsvLwM=",
+      "no-reported-gap",
+      "client.bin",
+      "24e8da43647e0eb92624b0d9aabadffe452c23829db47e0aa0d041744e613377",
+      "2f25762b618812e65fa1b8ba7aab9526dd41add1c1b6c5c3c3a6634846bb1740",
+      "stream completeness and packet provenance require the original capture"
+     ]
+    }
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "artifact_outputs": [
+    {
+     "file": "http-stream-manifest.json",
+     "format": "json",
+     "ordered": [
+      "TCP",
+      "198.51.100.20:8080",
+      "1:WlqQEkEDLLdxPunw1atU5KsvLwM=",
+      "no-reported-gap",
+      "client.bin",
+      "24e8da43647e0eb92624b0d9aabadffe452c23829db47e0aa0d041744e613377",
+      "2f25762b618812e65fa1b8ba7aab9526dd41add1c1b6c5c3c3a6634846bb1740",
+      "stream completeness and packet provenance require the original capture"
+     ]
+    }
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}
