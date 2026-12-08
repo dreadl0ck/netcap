@@ -71,7 +71,9 @@ Keep the runtime caps on the Dokploy application: `cpuLimit=4000000000`
 2. Push: tag the image as `registry.amsterdam-technologies.com/library/netcap-service:<tag>`
    and push; note the digest.
 3. Back up into `/root/netcap-try-vXYZ-<date>`: `docker service inspect`
-   output, the config mount, the data mount and capture hashes.
+   output, the config mount, the data mount and capture hashes. Each backup is
+   ~15 GB and nothing collects them: keep the newest two in full and reduce
+   older ones to their top-level `*.json`/`*.log`/`*.txt` receipts.
 4. QA: stage the 20 pinned inputs and run `make try-parity TRY_DPI=true
    TRY_BINARY=/path/to/net TRY_CHECK_FLAGS=--showcase` against the candidate.
    Also run the candidate image against an isolated copy of production data
