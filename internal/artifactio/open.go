@@ -36,8 +36,18 @@ func Open(directory, name string) (*os.File, os.FileInfo, error) {
 	return OpenInRoot(root, name)
 }
 
+// slashName converts a name built with filepath.Join to slash form. Only on
+// Windows is the backslash a separator; elsewhere it stays and is rejected.
+func slashName(name string, separator rune) string {
+	if separator == '\\' {
+		return strings.ReplaceAll(name, "\\", "/")
+	}
+	return name
+}
+
 // OpenInRoot opens a regular artifact relative to an already pinned root.
 func OpenInRoot(root *os.Root, name string) (*os.File, os.FileInfo, error) {
+	name = slashName(name, filepath.Separator)
 	if name == "" || !filepath.IsLocal(name) || strings.ContainsAny(name, "\\\x00") || strings.HasPrefix(filepath.Base(name), ".netcap-artifact-") {
 		return nil, nil, ErrPath
 	}

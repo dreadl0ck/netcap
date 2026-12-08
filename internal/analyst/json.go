@@ -3,21 +3,20 @@ package analyst
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"strings"
 )
 
 func DecodeStrict(data []byte, value any) error {
 	if len(data) > 256<<10 {
-		return fmt.Errorf("analyst request exceeds 256 KiB")
+		return Reject("analyst request exceeds 256 KiB")
 	}
 	tokens := json.NewDecoder(bytes.NewReader(data))
 	tokens.UseNumber()
 	var walk func(int) error
 	walk = func(depth int) error {
 		if depth > 32 {
-			return fmt.Errorf("JSON depth limit exceeded")
+			return Reject("JSON depth limit exceeded")
 		}
 		token, err := tokens.Token()
 		if err != nil {
@@ -38,7 +37,7 @@ func DecodeStrict(data []byte, value any) error {
 				name, ok := key.(string)
 				canonical := strings.ToLower(name)
 				if !ok || keys[canonical] {
-					return fmt.Errorf("duplicate JSON key")
+					return Reject("duplicate JSON key")
 				}
 				keys[canonical] = true
 				if canonical == "sessionid" || canonical == "inputfile" {
@@ -48,7 +47,7 @@ func DecodeStrict(data []byte, value any) error {
 					}
 					text, ok := value.(string)
 					if !ok || strings.TrimSpace(text) == "" {
-						return fmt.Errorf("empty or invalid explicit selector")
+						return Reject("empty or invalid explicit selector")
 					}
 					continue
 				}
@@ -63,7 +62,7 @@ func DecodeStrict(data []byte, value any) error {
 				}
 			}
 		default:
-			return fmt.Errorf("invalid JSON delimiter")
+			return Reject("invalid JSON delimiter")
 		}
 		_, err = tokens.Token()
 		return err
@@ -72,7 +71,7 @@ func DecodeStrict(data []byte, value any) error {
 		return err
 	}
 	if _, err := tokens.Token(); err != io.EOF {
-		return fmt.Errorf("trailing JSON")
+		return Reject("trailing JSON")
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

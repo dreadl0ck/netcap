@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -34,7 +33,7 @@ type LogReview struct {
 func PreviewLog(ctx context.Context, dir string, binding Binding, name string, start, end int) (LogReview, error) {
 	result := LogReview{Version: 1, Binding: binding, File: name, Start: start, End: end, Lines: []SafeLogLine{}, State: "preview"}
 	if name != filepath.Base(name) || !strings.HasSuffix(name, ".log") || start < 1 || end < start || end-start >= 200 {
-		return result, fmt.Errorf("select a local .log and 1–200 explicit lines")
+		return result, Reject("select a local .log and 1–200 explicit lines")
 	}
 	if err := CheckDiagnostic(ctx, dir, binding); err != nil {
 		return result, err
@@ -74,7 +73,7 @@ func PreviewLog(ctx context.Context, dir string, binding Binding, name string, s
 		return result, err
 	}
 	if ordinal < end {
-		return result, fmt.Errorf("selected log lines unavailable")
+		return result, Reject("selected log lines unavailable")
 	}
 	projected, _ := json.Marshal(result)
 	result.ProjectionSHA256 = Digest(projected)

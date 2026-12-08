@@ -139,3 +139,13 @@ func TestConcurrentSymlinkReplacementCannotDiscloseSentinel(t *testing.T) {
 		}
 	}
 }
+
+// Callers build names with filepath.Join, which uses backslashes on Windows.
+func TestSlashNameAcceptsWindowsSeparators(t *testing.T) {
+	if got := slashName(`stream-evidence\stream-1\manifest.json`, '\\'); got != "stream-evidence/stream-1/manifest.json" {
+		t.Fatalf("windows join: %q", got)
+	}
+	if got := slashName(`a\b`, '/'); got != `a\b` {
+		t.Fatalf("a backslash must stay literal outside Windows: %q", got)
+	}
+}

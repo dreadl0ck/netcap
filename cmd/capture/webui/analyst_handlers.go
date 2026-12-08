@@ -41,6 +41,10 @@ func analystFailure(w http.ResponseWriter, err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		code = 408
 	}
+	if reason, ok := analyst.RejectionReason(err); ok {
+		http.Error(w, fmt.Sprintf("Analyst evidence request failed (%d): %s", code, reason), code)
+		return
+	}
 	http.Error(w, fmt.Sprintf("Analyst evidence request failed (%d); verify binding, input coverage and supported limits", code), code)
 }
 func analystContext(w http.ResponseWriter, r *http.Request) (context.Context, func(), bool) {

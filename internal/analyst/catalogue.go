@@ -67,12 +67,12 @@ var catalogueFields = map[string]map[string][]string{
 
 func ValidateQuery(q Query) error {
 	if len(q.Value) == 0 || len(q.Value) > 512 || len(q.Types) == 0 || len(q.Types) > 8 {
-		return fmt.Errorf("query requires 1–8 explicit types and 1–512 value bytes")
+		return Reject("query requires 1–8 explicit types and 1–512 value bytes")
 	}
 	switch q.Kind {
 	case "sha256":
 		if !IsHash(q.Value) {
-			return fmt.Errorf("SHA256 requires lowercase hex")
+			return Reject("SHA256 requires lowercase hex")
 		}
 	case "endpoint":
 		if _, _, _, _, err := parseEndpoint(q.Value); err != nil {
@@ -80,7 +80,7 @@ func ValidateQuery(q Query) error {
 		}
 	case "domain", "text":
 	default:
-		return fmt.Errorf("unsupported catalogue kind")
+		return Reject("unsupported catalogue kind")
 	}
 	seen := map[string]bool{}
 	for _, typ := range q.Types {
@@ -94,7 +94,7 @@ func ValidateQuery(q Query) error {
 				return fmt.Errorf("socket evidence unavailable for %s", typ)
 			}
 			if transport != "" && typ != "Connection" {
-				return fmt.Errorf("explicit transport evidence is available only for Connection")
+				return Reject("explicit transport evidence is available only for Connection")
 			}
 		}
 	}
@@ -203,7 +203,7 @@ func Search(ctx context.Context, sources []Source, q Query) (Catalogue, error) {
 		return result, err
 	}
 	if len(sources) < 1 || len(sources) > 8 {
-		return result, fmt.Errorf("include 1–8 explicit sources")
+		return result, Reject("include 1–8 explicit sources")
 	}
 	seen := map[string]bool{}
 	target, baseline := false, false
@@ -211,7 +211,7 @@ func Search(ctx context.Context, sources []Source, q Query) (Catalogue, error) {
 	total := 0
 	for i, source := range sources {
 		if source.ID == "" || seen[source.ID] || seen["run:"+source.Binding.RunID] {
-			return result, fmt.Errorf("duplicate or missing source identity")
+			return result, Reject("duplicate or missing source identity")
 		}
 		seen[source.ID] = true
 		seen["run:"+source.Binding.RunID] = true
@@ -231,14 +231,14 @@ func Search(ctx context.Context, sources []Source, q Query) (Catalogue, error) {
 				}
 				total++
 				if total > MaxRecords {
-					return fmt.Errorf("catalogue total record limit exceeded")
+					return Reject("catalogue total record limit exceeded")
 				}
 				fields := Match(q, msg, typ)
 				if len(fields) == 0 {
 					return nil
 				}
 				if len(result.Occurrences) >= 4096 {
-					return fmt.Errorf("catalogue occurrence limit exceeded; narrow the scope")
+					return Reject("catalogue occurrence limit exceeded; narrow the scope")
 				}
 				endpoints := []string{}
 				for _, field := range []string{"SrcIP", "DstIP", "ObservedHost", "IP"} {
@@ -316,7 +316,7 @@ func Paginate(result Catalogue, page *CataloguePage, expected string) (Catalogue
 		return result, nil
 	}
 	if page.Offset < 0 || page.Offset > len(result.Occurrences) || page.Limit < 1 || page.Limit > 200 || (page.Offset > 0 && expected == "") {
-		return result, fmt.Errorf("page requires limit 1–200, valid offset and original snapshot after page zero")
+		return result, Reject("page requires limit 1–200, valid offset and original snapshot after page zero")
 	}
 	end := min(len(result.Occurrences), page.Offset+page.Limit)
 	result.Occurrences = result.Occurrences[page.Offset:end]
