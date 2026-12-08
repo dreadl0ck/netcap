@@ -2,6 +2,8 @@ module github.com/dreadl0ck/netcap
 
 go 1.27.0
 
+toolchain go1.27.5
+
 // v1.7.7 plus live-only Close wakeups; avoids macOS dead-handle pcap_breakloop crashes.
 replace github.com/gopacket/gopacket => github.com/dreadl0ck/gopacket v1.1.16-0.20261108153543-61002f918d93
 
