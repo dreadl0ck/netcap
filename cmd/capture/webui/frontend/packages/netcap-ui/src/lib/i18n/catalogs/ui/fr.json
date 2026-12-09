@@ -5304,5 +5304,7 @@
   "m_c8f9cd63288678efe780": "{arg0} correspondances comptées",
   "m_ff4c032ec3a05f603be4": "Afficher l’inventaire ({arg0})",
   "m_93fb8662cab0f6871021": "Masquer l’inventaire",
-  "m_774971c407b048db69e3": "Établie"
+  "m_774971c407b048db69e3": "Établie",
+  "m_0ba4b0acade390aaa1b2": "Source : {arg0}:{arg1}",
+  "m_ed8a8205c5b4e9552c27": "Destination : {arg0}:{arg1}"
 }

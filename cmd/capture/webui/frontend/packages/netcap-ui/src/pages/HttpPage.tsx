@@ -155,6 +155,9 @@ type HTTPSortField = 'timestamp' | 'method' | 'host' | 'statusCode' | 'size';
 type SortOrder = 'asc' | 'desc';
 type HTTPFilterType = 'all' | 'errors' | 'missingSecurityHeaders' | 'hasAuth';
 
+// IPv6 hosts are bracketed so the port suffix stays unambiguous.
+const endpointHost = (ip: string) => ip.includes(':') ? `[${ip}]` : ip;
+
 export default function HTTPPage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
@@ -794,9 +797,9 @@ export default function HTTPPage() {
                                     </Typography></Grid>{/* Network Details */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                       {i18nText("ui:m_39560df0eef37733648e")}
                                     </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_396636cba40c741818f4", { arg0: http.srcIP })}
+                                      {i18nRichText("ui:m_0ba4b0acade390aaa1b2", { arg0: endpointHost(http.srcIP), arg1: String(http.srcPort) })}
                                     </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_9c9522ee37013f51e0a2", { arg0: http.dstIP })}
+                                      {i18nRichText("ui:m_ed8a8205c5b4e9552c27", { arg0: endpointHost(http.dstIP), arg1: String(http.dstPort) })}
                                     </Typography>{http.reqContentEncoding && (
                                       <Typography variant="body2" color="text.secondary">
                                         {i18nRichText("ui:m_87164e9a56bdbe93ee1b", { arg0: http.reqContentEncoding })}
