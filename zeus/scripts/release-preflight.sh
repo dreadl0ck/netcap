@@ -22,6 +22,7 @@ check "master matches origin" 'git fetch -q origin master && test "$(git rev-par
 check "tag $tag does not exist yet" '! git rev-parse -q --verify "refs/tags/$tag" && ! git ls-remote --exit-code --tags origin "$tag"' "bump VERSION in zeus/commands.yml"
 check "RELEASE_NOTES.md starts with $tag" 'head -1 RELEASE_NOTES.md | grep -q "^## $tag "'
 check "release notes validate" 'python3 scripts/check-release-notes.py'
+check "builder images match the go.mod toolchain" 'go test -run TestBuilderImagesMatchGoToolchain -count=1 .' "rebuild and re-pin docker/builders/images.lock.json (docs/RELEASING.md)"
 check "gh is authenticated" 'gh auth status'
 check "goreleaser config validates" 'goreleaser check .goreleaser.yml'
 check "YARA_X_PREFIX names a YARA-X install" 'test -n "${YARA_X_PREFIX:-}" && YARA_X_PREFIX="$YARA_X_PREFIX" sh scripts/with-yara-x.sh true' 'export YARA_X_PREFIX="$PWD/.native/yara-x" (build it with scripts/build-yara-x.sh)'

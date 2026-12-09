@@ -1,4 +1,4 @@
-ARG NETCAP_BUILDER_IMAGE=docker.io/dreadl0ck/netcap-builder:alpine-dpi-yara1.22.0-84980998-20261108@sha256:eb0472fc0b30b11c4482cf458c1727881eef2938f569c50ce15afdc1c660e779
+ARG NETCAP_BUILDER_IMAGE=docker.io/dreadl0ck/netcap-builder:alpine-dpi-yara1.22.0-d8461a1d-20261209@sha256:f22dd33141a96e4b6aaf3938822523db6997c41f508119ecbc6b4cf5420eeac4
 FROM --platform=linux/amd64 ${NETCAP_BUILDER_IMAGE} AS builder
 RUN pkg-config --exact-version=1.22.0 yara_x_capi
 ENV GOFLAGS="-mod=readonly -p=2" GOMAXPROCS=2 RAYON_NUM_THREADS=2

@@ -25,6 +25,21 @@ GoReleaser.
 Regenerate `types/netcap.pb.go` (`zeus gen-proto-release`) in an ordinary commit
 when `types/netcap.proto` changes; the release no longer does it.
 
+## Go toolchain bumps
+
+**A `toolchain` bump in `go.mod` must rebuild and re-pin the builder images in
+the same change**; Linux release binaries are compiled inside them. Update the
+four `docker/builders/*.Dockerfile`, publish with `BUILDER_VERSION=yara1.22.0-<rev8>-<YYYYMMDD>
+PUSH=true zeus/scripts/build-builder-images.sh`, run `scripts/qualify-native-builder.sh`
+in each, then set the digests and `"go"` in `images.lock.json` and the
+`NETCAP_BUILDER_IMAGE` defaults in the five `docker/*/Dockerfile`
+(`zeus/scripts/test_builder_images.py` checks they match).
+`TestBuilderImagesMatchGoToolchain` (also in `release-preflight`) fails when they differ.
+
+- 7a801181 bumped go.mod and the Dockerfiles but not the lock, so the pinned images still carried Go 1.27.1.
+- The publisher refuses an existing tag; pick a new date or `-candidateN` suffix.
+- On Apple Silicon the amd64 build runs emulated; the YARA-X Rust compile dominates.
+
 ## Release
 
 1. Write the `RELEASE_NOTES.md` entry and set `VERSION` in `zeus/commands.yml`;

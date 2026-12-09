@@ -1,7 +1,7 @@
 # Netcap Try Service - Alpine Linux
 # Container for running the try service with file upload capabilities (with DPI support)
 
-ARG NETCAP_BUILDER_IMAGE=docker.io/dreadl0ck/netcap-builder:alpine-dpi-yara1.22.0-84980998-20261108@sha256:eb0472fc0b30b11c4482cf458c1727881eef2938f569c50ce15afdc1c660e779
+ARG NETCAP_BUILDER_IMAGE=docker.io/dreadl0ck/netcap-builder:alpine-dpi-yara1.22.0-d8461a1d-20261209@sha256:f22dd33141a96e4b6aaf3938822523db6997c41f508119ecbc6b4cf5420eeac4
 # Frontend stage - build the web UI from source.
 #
 # cmd/capture/webui/embed.go does `//go:embed all:frontend/dist`, so the Go build
