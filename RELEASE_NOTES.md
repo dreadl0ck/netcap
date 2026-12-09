@@ -1,3 +1,15 @@
+## v0.16.18 — Go 1.27.5 builds and analyst fixes
+
+| Area | Change |
+| --- | --- |
+| Toolchain | Built with Go 1.27.5 on every platform, including the Linux release builder images. |
+| Windows | Artifact previews and downloads accept paths joined with backslashes. |
+| Analyst | A refused evidence request shows its reason instead of a generic failure. |
+| WebUI | Keyboard focus stays on evidence controls on the Connections, Domains, Files and Records pages. |
+| netcap-pro helper | The capture helper is found in an extracted `.deb` and through symlinked executables. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.17...v0.16.18
+
 ## v0.16.17 — tabbed connection details and steadier navigation
 
 | Area | Change |
