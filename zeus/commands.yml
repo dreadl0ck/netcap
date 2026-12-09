@@ -13,7 +13,7 @@ language: bash
 # globals for all commands
 globals:
     # NETCAP version
-    VERSION: 0.16.19
+    VERSION: 0.16.20
 
 # command data
 commands:

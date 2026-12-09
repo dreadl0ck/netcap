@@ -1,3 +1,16 @@
+## v0.16.20 — runtime notice verification and Go 1.27.5 builds
+
+| Area | Change |
+| --- | --- |
+| Release | Package the verified musl copyright text from the repository without depending on its upstream web server. |
+| Toolchain | Linux release builders and native builds use Go 1.27.5. |
+| Release | Verify copied Linux library provenance against pinned SDK images. |
+| WebUI | HTTP request details show source and destination ports. |
+
+The v0.16.18 and v0.16.19 tags were not published; this release supersedes them.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.17...v0.16.20
+
 ## v0.16.19 — Go 1.27.5 builds and analyst fixes
 
 | Area | Change |

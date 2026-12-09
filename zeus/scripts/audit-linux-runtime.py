@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 from native_supplier import SDK_LIBRARIES, UBUNTU_LIBRARIES, libtrace_evidence, sdk_evidence, supplier_recipe, ubuntu_source, yara_evidence
+from runtime_notices import musl_copyright
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('image')
@@ -95,7 +96,7 @@ else exit 3; fi
         if len(commit)!=40:raise SystemExit('APK source commit missing for '+owner)
         record['correspondingSource']='https://github.com/alpinelinux/aports/tree/'+commit+'/main/'+origin
         record['sourcePackage']={'origin':origin,'version':package['V'],'commit':commit}
-        if origin=='musl':extra_notices['musl-'+version]='https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v'+version
+        if origin=='musl':(notices/('musl-'+version+'.txt')).write_bytes(musl_copyright(version))
         if origin=='libpcap':extra_notices['libpcap-'+version]='https://raw.githubusercontent.com/the-tcpdump-group/libpcap/libpcap-'+version+'/LICENSE'
     if owned:(notices/(file.name+'.txt')).write_text(record['packageEvidence'])
     inventory.append(record)

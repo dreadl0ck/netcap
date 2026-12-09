@@ -24,6 +24,7 @@ check "RELEASE_NOTES.md starts with $tag" 'head -1 RELEASE_NOTES.md | grep -q "^
 check "release notes validate" 'python3 scripts/check-release-notes.py'
 check "builder images match the go.mod toolchain" 'go test -run TestBuilderImagesMatchGoToolchain -count=1 .' "rebuild and re-pin docker/builders/images.lock.json (docs/RELEASING.md)"
 check "Linux runtime audit understands the builder recipes" '(cd zeus/scripts && python3 -m unittest -q test_native_supplier)' "update audit-linux-runtime.py/native_supplier.py with the builder change (docs/RELEASING.md)"
+check "Pinned musl copyright notices verify" '(cd zeus/scripts && python3 -m unittest -q test_runtime_notices)' "vendor the exact upstream notice and update runtime_notices.py"
 check "gh is authenticated" 'gh auth status'
 check "goreleaser config validates" 'goreleaser check .goreleaser.yml'
 check "YARA_X_PREFIX names a YARA-X install" 'test -n "${YARA_X_PREFIX:-}" && YARA_X_PREFIX="$YARA_X_PREFIX" sh scripts/with-yara-x.sh true' 'export YARA_X_PREFIX="$PWD/.native/yara-x" (build it with scripts/build-yara-x.sh)'
