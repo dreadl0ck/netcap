@@ -23,6 +23,22 @@ import (
 // to enable admin-only MCP access.
 const EnvMCPAdminToken = "NETCAP_MCP_ADMIN_TOKEN"
 
+// SetMCPAdminToken pins this instance's credential before Start. Empty disables MCP.
+func (s *Server) SetMCPAdminToken(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mcpAdminToken = &token
+}
+
+func (s *Server) mcpAdminCredential() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.mcpAdminToken != nil {
+		return *s.mcpAdminToken
+	}
+	return os.Getenv(EnvMCPAdminToken)
+}
+
 // mountMCP attaches the MCP streamable-HTTP handler at /mcp on the given
 // mux, behind admin-token authentication. The token is read from the
 // EnvMCPAdminToken environment variable. If empty, this is a no-op and
@@ -33,7 +49,7 @@ const EnvMCPAdminToken = "NETCAP_MCP_ADMIN_TOKEN"
 // loopback. We pass loopbackBase so a single physical webui instance can
 // service browser users and MCP calls; loopback calls retain API authentication.
 func (s *Server) mountMCP(mux *http.ServeMux, loopbackBase string) {
-	token := os.Getenv(EnvMCPAdminToken)
+	token := s.mcpAdminCredential()
 	if token == "" {
 		return
 	}

@@ -88,7 +88,8 @@ func (s *Server) localSecurityMiddleware(next http.Handler) http.Handler {
 		}
 		token := bearerCredential(r)
 		if !valid(token) {
-			if (r.URL.Path == "/mcp" || r.URL.Path == "/mcp/" || r.URL.Path == "/mcp/metrics") && captureAdminAuthorized(r) {
+			mcpToken := s.mcpAdminCredential()
+			if (r.URL.Path == "/mcp" || r.URL.Path == "/mcp/" || r.URL.Path == "/mcp/metrics") && mcpToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(mcpToken)) == 1 {
 				next.ServeHTTP(w, r)
 				return
 			}

@@ -79,8 +79,9 @@ func TestMCPExplicitConfigAndAuthenticationSelection(t *testing.T) {
 }
 
 func TestMCPLocalHTTPUsesDistinctBackendCredential(t *testing.T) {
-	t.Setenv(EnvMCPAdminToken, "external-mcp-admin")
+	t.Setenv(EnvMCPAdminToken, "unrelated-ambient-credential")
 	s := NewServer("127.0.0.1:0", t.TempDir(), nil, "", false, false, false, nil, nil, false)
+	s.SetMCPAdminToken("external-mcp-admin")
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}

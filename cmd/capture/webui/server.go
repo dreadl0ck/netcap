@@ -274,6 +274,7 @@ type Server struct {
 	liveRunner           func(context.Context, []string, string) (func() error, error)
 	tlsAnalyzer          func(context.Context, string, string, int) (protocoltest.TLSCaptureResult, error)
 	mcpCleanup           func()
+	mcpAdminToken        *string
 	sourceAnalysisSlots  chan struct{}
 	operatorBindings     *bindings.Manager
 }
