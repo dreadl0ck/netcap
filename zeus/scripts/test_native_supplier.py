@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from native_supplier import UBUNTU_LIBRARIES, libtrace_evidence, pinned_sdk_copies, sdk_evidence, supplier_recipe, yara_evidence
+from native_supplier import SDK_SEARCH_PATHS, UBUNTU_LIBRARIES, libtrace_evidence, pinned_sdk_copies, sdk_evidence, supplier_recipe, yara_evidence
 
 
 class YaraSupplierTests(unittest.TestCase):
@@ -134,6 +134,16 @@ class SdkSupplierTests(unittest.TestCase):
                 copies = pinned_sdk_copies(supplier_recipe(lock['images'][variant], root))
                 self.assertEqual(len(copies), 2)
         self.assertIsNone(supplier_recipe(SUPPLIER, root))
+
+    def test_current_builder_recipes_copy_dpi_libraries_from_pinned_sdks(self):
+        root = Path(__file__).resolve().parents[2]
+        for variant in ('alpine-dpi', 'ubuntu-dpi'):
+            recipe = (root / f'docker/builders/{variant}-builder.Dockerfile').read_text()
+            destinations = [destination for _, _, destination in pinned_sdk_copies(recipe)]
+            for directory in SDK_SEARCH_PATHS:
+                with self.subTest(variant=variant, directory=directory):
+                    self.assertTrue(any(directory.startswith(d) for d in destinations),
+                                    'builder no longer copies DPI libraries from a digest-pinned SDK; update audit-linux-runtime.py in the same change')
 
 
 if __name__ == '__main__':

@@ -40,6 +40,7 @@ in each, then set the digests and `"go"` in `images.lock.json` and the
 - The publisher refuses an existing tag; pick a new date or `-candidateN` suffix.
 - On Apple Silicon the amd64 build runs emulated; the YARA-X Rust compile dominates.
 - DPI libraries in SDK-recipe builders (5e8c1dce) are proven by byte-equality with the `FROM …@sha256` SDK stage the builder's Dockerfile (at the lock's `recipe_revision`) copies them from; a library with no digest-pinned origin fails the audit. v0.16.18 was tagged before this and never published.
+- Changing how builders obtain a library requires updating `audit-linux-runtime.py` in the same change; `release-preflight` runs `test_native_supplier.py` against the current builder Dockerfiles.
 
 ## Release
 
