@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
-from native_supplier import UBUNTU_LIBRARIES, libtrace_evidence, yara_evidence
+from native_supplier import SDK_LIBRARIES, UBUNTU_LIBRARIES, libtrace_evidence, sdk_evidence, supplier_recipe, ubuntu_source, yara_evidence
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('image')
@@ -16,6 +16,7 @@ dest=a.destination.resolve()
 lib=dest/'lib'
 if not lib.is_dir():p.error('bundled lib directory is required')
 inspect=json.loads(subprocess.check_output(['docker','image','inspect',a.image]))[0]
+recipe=supplier_recipe(a.supplier_image) if a.supplier_image else None
 history=subprocess.check_output(['docker','history','--no-trunc','--format','{{.CreatedBy}}',a.supplier_image or a.image],text=True)
 notices=dest/'legal/runtime'
 notices.mkdir(parents=True,exist_ok=True)
@@ -47,15 +48,21 @@ else exit 3; fi
         evidence_image=a.supplier_image
     owned=result.returncode==0
     record={'file':'lib/'+file.name,'sha256':hashlib.sha256(file.read_bytes()).hexdigest(),'size':file.stat().st_size,'packageEvidence':result.stdout.strip(),'evidenceImage':evidence_image,'requiresSupplierEvidence':not owned}
+    sdk=None
+    if not owned and a.supplier_image and file.name in SDK_LIBRARIES:
+        try:sdk=sdk_evidence(a.supplier_image,file,recipe)
+        except ValueError as error:raise SystemExit(str(error))
+        if sdk:record.update(sdk)
     if not owned and file.name=='libyara_x_capi.so' and a.supplier_image:
         record.update(yara_evidence(a.supplier_image,file))
         record['packageEvidence']=json.dumps({key:record[key] for key in ('supplierLibrarySHA256','supplierRecipes','supplierVersion','sourceSHA256')},sort_keys=True)
         owned=True
     if not owned and a.supplier_image and 'ubuntu' in evidence_image and file.name in UBUNTU_LIBRARIES:
-        record.update(libtrace_evidence(a.supplier_image,file,history))
-        record['packageEvidence']=json.dumps({key:record[key] for key in ('supplierLibrarySHA256','supplierBuildArgument','supplierVersion','sourceSHA256')},sort_keys=True)
+        record.update(ubuntu_source(file.name) if sdk else libtrace_evidence(a.supplier_image,file,history))
+        record['packageEvidence']=json.dumps({key:record[key] for key in ('supplierLibrarySHA256','supplierBuildArgument','supplierVersion','sourceSHA256','sdkImage') if key in record},sort_keys=True)
         owned=True
     if not owned and file.name=='libndpi.so.4':
+        if sdk:record['packageEvidence']=json.dumps({key:record[key] for key in ('supplierLibrarySHA256','sdkImage')},sort_keys=True)
         record.update(requiresSupplierEvidence=False,correspondingSource='https://github.com/ntop/nDPI/archive/refs/tags/4.14.tar.gz',sourceSHA256='954135ee14ad6bd74a78a10db560b534b8f2083ad0615f5c1a2c376fff0301e0',license='LGPL-3.0-or-later')
         owned=True
     native={
@@ -65,7 +72,8 @@ else exit 3; fi
     }
     if not owned and 'alpine' in evidence_image and file.name in native:
         repo,version,source_hash=native[file.name]
-        if ('/'+version+'.tar.gz') not in history:raise SystemExit('Supplier build history does not confirm '+file.name)
+        if sdk:record['packageEvidence']=json.dumps({key:record[key] for key in ('supplierLibrarySHA256','sdkImage')},sort_keys=True)
+        elif ('/'+version+'.tar.gz') not in history:raise SystemExit('Supplier build history does not confirm '+file.name)
         record.update(requiresSupplierEvidence=False,correspondingSource=f'https://github.com/{repo}/archive/refs/tags/{version}.tar.gz',sourceSHA256=source_hash,license='LGPL-3.0-or-later')
         owned=True
     if owned and 'ubuntu' in evidence_image:

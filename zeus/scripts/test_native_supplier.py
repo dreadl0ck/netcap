@@ -1,10 +1,12 @@
 import hashlib
+import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from native_supplier import UBUNTU_LIBRARIES, libtrace_evidence, yara_evidence
+from native_supplier import UBUNTU_LIBRARIES, libtrace_evidence, pinned_sdk_copies, sdk_evidence, supplier_recipe, yara_evidence
 
 
 class YaraSupplierTests(unittest.TestCase):
@@ -61,6 +63,77 @@ class LibtraceSupplierTests(unittest.TestCase):
                     library.write_bytes(b'changed bytes')
                     with self.assertRaisesRegex(ValueError, 'bytes differ'):
                         libtrace_evidence('qualified-image', library, history)
+
+
+LPI = 'example/sdk:lpi@sha256:' + '1' * 64
+NDPI = 'example/sdk:ndpi@sha256:' + '2' * 64
+SUPPLIER = 'example/builder:dpi@sha256:' + '3' * 64
+RECIPE = f"""FROM {NDPI} AS ndpi_sdk
+FROM --platform=$TARGETPLATFORM {LPI} AS lpi_sdk
+FROM example/unpinned:latest AS loose
+FROM alpine AS base
+COPY --from=lpi_sdk /usr/local/ /usr/local/
+COPY --from=ndpi_sdk /usr/ /usr/
+COPY --from=loose /usr/local/lib/libloose.so.1 /usr/local/lib/libloose.so.1
+"""
+
+
+class SdkSupplierTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.files = {
+            (LPI, '/usr/local/lib/libprotoident.so.2'): b'lpi',
+            (NDPI, '/usr/lib/libndpi.so.4'): b'ndpi',
+            (SUPPLIER, '/usr/local/lib/libprotoident.so.2'): b'lpi',
+            (SUPPLIER, '/usr/lib/libndpi.so.4'): b'ndpi',
+            (SUPPLIER, '/usr/local/lib/libloose.so.1'): b'loose',
+            ('example/unpinned:latest', '/usr/local/lib/libloose.so.1'): b'loose',
+        }
+
+    def library(self, name, data):
+        path = Path(self.temp.name) / name
+        path.write_bytes(data)
+        return path
+
+    def evidence(self, name, data, recipe=RECIPE):
+        return sdk_evidence(SUPPLIER, self.library(name, data), recipe, read=lambda image, path: self.files.get((image, path)))
+
+    def test_only_digest_pinned_stages_are_origins(self):
+        self.assertEqual(pinned_sdk_copies(RECIPE), [(LPI, '/usr/local/', '/usr/local/'), (NDPI, '/usr/', '/usr/')])
+
+    def test_library_matching_its_pinned_sdk_is_accepted(self):
+        for name, data, image in (('libprotoident.so.2', b'lpi', LPI), ('libndpi.so.4', b'ndpi', NDPI)):
+            with self.subTest(name=name):
+                result = self.evidence(name, data)
+                self.assertEqual(result['sdkImage'], image)
+                self.assertEqual(result['supplierLibrarySHA256'], hashlib.sha256(data).hexdigest())
+
+    def test_changed_bytes_fail(self):
+        with self.assertRaisesRegex(ValueError, 'differ from pinned SDK'):
+            self.evidence('libprotoident.so.2', b'tampered')
+        self.files[(SUPPLIER, '/usr/local/lib/libprotoident.so.2')] = b'other'
+        with self.assertRaisesRegex(ValueError, 'supplier .* differs'):
+            self.evidence('libprotoident.so.2', b'lpi')
+
+    def test_library_without_pinned_origin_fails(self):
+        for name, data in (('libtrace.so.7', b'trace'), ('libloose.so.1', b'loose')):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'no digest-pinned SDK origin'):
+                self.evidence(name, data)
+
+    def test_recipe_without_pinned_sdk_defers_to_history(self):
+        self.assertIsNone(self.evidence('libprotoident.so.2', b'lpi', 'FROM alpine AS base\n'))
+
+    def test_release_builders_resolve_their_pinned_recipe(self):
+        root = Path(__file__).resolve().parents[2]
+        lock = json.loads((root / 'docker/builders/images.lock.json').read_text())
+        if subprocess.run(['git', '-C', str(root), 'cat-file', '-e', lock['recipe_revision'] + '^{commit}'], capture_output=True).returncode:
+            self.skipTest('recipe revision is not in this (shallow) checkout')
+        for variant in ('alpine-dpi', 'ubuntu-dpi'):
+            with self.subTest(variant=variant):
+                copies = pinned_sdk_copies(supplier_recipe(lock['images'][variant], root))
+                self.assertEqual(len(copies), 2)
+        self.assertIsNone(supplier_recipe(SUPPLIER, root))
 
 
 if __name__ == '__main__':
