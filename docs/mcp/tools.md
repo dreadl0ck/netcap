@@ -2628,7 +2628,7 @@ List retained stream manifests (up to 1000 streams, span bodies omitted), or get
 
 ### `get_timeline_buckets`
 
-Read bounded per-track timeline density buckets with generation. Filtered results listing limitations may undercount.
+Read bounded per-track timeline density buckets with generation. A truncated track can undercount even without filters; see limitations before interpreting empty buckets as inactivity.
 
 **Hints:** read-only
 
@@ -4210,7 +4210,7 @@ Reconcile cumulative Connection snapshots before aggregation and ranking; return
 
 ### `query_timeline_events`
 
-Read a bounded timeline event page. Preserve exact timestamp strings and occurrence references; pass generation plus returned after/before cursor to continue. Filtered results listing limitations may omit events.
+Read a bounded timeline event page. Preserve exact timestamp strings and occurrence references; pass generation plus returned after/before cursor to continue. When truncated is true, the selected tracks omit unindexed records. See limitations for track details and filter coverage.
 
 **Hints:** read-only
 

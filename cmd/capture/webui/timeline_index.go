@@ -157,6 +157,7 @@ type timelineIndexEntry struct {
 	files          []timelineFileRef
 	finished       chan struct{}
 	metadataBudget int64 // immutable; zero selects timelineMetadataBudget
+	eventBudget    int64 // immutable; zero selects timelineMaxEventsTotal
 
 	mu     sync.RWMutex
 	state  string
@@ -632,18 +633,16 @@ func buildTimelineIndex(entry *timelineIndexEntry, outDir, fingerprint string, f
 	// Divide the global budgets across tracks before reading. This bounds peak
 	// memory during parallel indexing rather than trimming only after every
 	// track has already allocated its maximum.
-	perTypeLimit := timelineMaxEventsTotal / len(files)
+	eventBudget := entry.eventBudget
+	if eventBudget <= 0 {
+		eventBudget = timelineMaxEventsTotal
+	}
+	eventShares := timelineMetadataShares(files, eventBudget)
 	metadataBudget := entry.metadataBudget
 	if metadataBudget <= 0 {
 		metadataBudget = timelineMetadataBudget
 	}
 	metadataShares := timelineMetadataShares(files, metadataBudget)
-	if perTypeLimit > timelineMaxEventsPerType {
-		perTypeLimit = timelineMaxEventsPerType
-	}
-	if perTypeLimit < 1 {
-		perTypeLimit = 1
-	}
 
 	for range workers {
 		wg.Add(1)
@@ -664,12 +663,13 @@ func buildTimelineIndex(entry *timelineIndexEntry, outDir, fingerprint string, f
 
 				var ti *tlTypeIndex
 				var err error
+				limit := int(min(eventShares[i], timelineMaxEventsPerType))
 				if snapshots != nil {
 					data := snapshots[i]
 					reader := &AuditRecordReader{delimitedReader: delimited.NewReaderWithLimit(bytes.NewReader(data), uint64(max(1, len(data))))}
-					ti, err = indexTimelineRecords(reader, files[i].name, perTypeLimit, metadataShares[i], entry.cancel)
+					ti, err = indexTimelineRecords(reader, files[i].name, limit, metadataShares[i], entry.cancel)
 				} else {
-					ti, err = indexTimelineType(files[i], perTypeLimit, metadataShares[i], entry.cancel)
+					ti, err = indexTimelineType(files[i], limit, metadataShares[i], entry.cancel)
 				}
 
 				atomic.AddInt64(&done, 1)
@@ -678,7 +678,7 @@ func buildTimelineIndex(entry *timelineIndexEntry, outDir, fingerprint string, f
 				entry.done = atomic.LoadInt64(&done)
 				entry.mu.Unlock()
 
-				if err != nil || ti == nil || len(ti.Events) == 0 && ti.Skipped == 0 {
+				if err != nil || ti == nil || len(ti.Events) == 0 && !ti.Truncated {
 					if err != nil {
 						failures[i] = fmt.Errorf("index %s: %w", files[i].name, err)
 					}
@@ -793,6 +793,8 @@ func assembleTimelineIndex(fingerprint string, types []*tlTypeIndex) *timelineIn
 		idx.Skipped += t.Skipped
 		idx.MetadataTruncated = idx.MetadataTruncated || t.MetadataTruncated
 		idx.Truncated = idx.Truncated || t.Truncated
+		idx.byName[t.Name] = t
+		idx.TotalRecords += t.Total
 		if len(t.Events) == 0 {
 			continue
 		}
@@ -807,8 +809,6 @@ func assembleTimelineIndex(fingerprint string, types []*tlTypeIndex) *timelineIn
 			}
 		}
 
-		idx.byName[t.Name] = t
-		idx.TotalRecords += t.Total
 		idx.TotalEvents += int64(len(t.Events))
 
 		if t.MinTime < idx.MinTime {

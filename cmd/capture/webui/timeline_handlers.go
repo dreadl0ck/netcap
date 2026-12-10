@@ -115,19 +115,19 @@ type timelineEventJSON struct {
 
 // timelineEventsJSON is the response of /api/timeline/events.
 type timelineEventsJSON struct {
-	Status     string              `json:"status"`
-	Error      string              `json:"error,omitempty"`
-	Done       int64               `json:"done"`
-	Total      int64               `json:"total"`
-	Generation string              `json:"generation,omitempty"`
-	Start      string              `json:"start,omitempty"`
-	End        string              `json:"end,omitempty"`
-	Events     []timelineEventJSON `json:"events"`
-	MatchCount int64               `json:"matchCount"`
-	HasMore    bool                `json:"hasMore"`
-	HasPrev    bool                `json:"hasPrev"`
-	// Limitations name filtered tracks whose results may be incomplete.
-	Limitations []string `json:"limitations,omitempty"`
+	Status      string              `json:"status"`
+	Error       string              `json:"error,omitempty"`
+	Done        int64               `json:"done"`
+	Total       int64               `json:"total"`
+	Generation  string              `json:"generation,omitempty"`
+	Start       string              `json:"start,omitempty"`
+	End         string              `json:"end,omitempty"`
+	Events      []timelineEventJSON `json:"events"`
+	MatchCount  int64               `json:"matchCount"`
+	HasMore     bool                `json:"hasMore"`
+	HasPrev     bool                `json:"hasPrev"`
+	Truncated   bool                `json:"truncated"`
+	Limitations []string            `json:"limitations,omitempty"`
 }
 
 // timelineBucketSeriesJSON is the density of one track across the window.
@@ -142,18 +142,18 @@ type timelineBucketSeriesJSON struct {
 
 // timelineBucketsJSON is the response of /api/timeline/buckets.
 type timelineBucketsJSON struct {
-	Status     string                     `json:"status"`
-	Error      string                     `json:"error,omitempty"`
-	Done       int64                      `json:"done"`
-	Total      int64                      `json:"total"`
-	Generation string                     `json:"generation,omitempty"`
-	Start      string                     `json:"start,omitempty"`
-	End        string                     `json:"end,omitempty"`
-	BucketNs   string                     `json:"bucketNs,omitempty"`
-	MatchCount int64                      `json:"matchCount"`
-	Series     []timelineBucketSeriesJSON `json:"series"`
-	// Limitations name filtered tracks whose results may be incomplete.
-	Limitations []string `json:"limitations,omitempty"`
+	Status      string                     `json:"status"`
+	Error       string                     `json:"error,omitempty"`
+	Done        int64                      `json:"done"`
+	Total       int64                      `json:"total"`
+	Generation  string                     `json:"generation,omitempty"`
+	Start       string                     `json:"start,omitempty"`
+	End         string                     `json:"end,omitempty"`
+	BucketNs    string                     `json:"bucketNs,omitempty"`
+	MatchCount  int64                      `json:"matchCount"`
+	Series      []timelineBucketSeriesJSON `json:"series"`
+	Truncated   bool                       `json:"truncated"`
+	Limitations []string                   `json:"limitations,omitempty"`
 }
 
 // timelineRecordJSON is the response of /api/timeline/record.
@@ -296,6 +296,7 @@ func (s *Server) handleTimelineEvents(w http.ResponseWriter, r *http.Request) {
 	resp.End = strconv.FormatInt(query.End, 10)
 	resp.MatchCount = query.count()
 	resp.Limitations = query.limitations()
+	resp.Truncated = query.truncated()
 	if query.canceled() {
 		return
 	}
@@ -417,6 +418,7 @@ func (s *Server) handleTimelineBuckets(w http.ResponseWriter, r *http.Request) {
 	resp.BucketNs = strconv.FormatInt((query.End-query.Start)/int64(count), 10)
 	resp.MatchCount = matchCount
 	resp.Limitations = query.limitations()
+	resp.Truncated = query.truncated()
 
 	for _, t := range query.Tracks {
 		counts := series[t.Name]
