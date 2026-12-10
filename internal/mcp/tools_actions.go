@@ -42,7 +42,7 @@ func (s *Server) registerActionTools() error {
 			Handler: s.handleExecuteYaraScan,
 		},
 		simpleSessionTool(s, "list_alerts",
-			"Alerts raised in this session. Use group_id from a grouped result to page every member, with an independent alert-page generation.",
+			"Alerts raised in this session. Use group_id to page every member of a group. Pages may return fewer rows than limit to stay within the response budget. Continue with next_offset and generation while has_more is true. Select fields to fit more rows per page.",
 			"/api/alerts", []queryArg{qLimit(500), qOffset(), qSearch(), {Name: "group_id", QueryName: "groupId", Description: "Exact group identifier from list_alerts_grouped."}, qAlertKind()}),
 		simpleSessionTool(s, "list_alerts_grouped",
 			"Bounded alert-group summaries with unique-value previews and exact totals. Findings with both endpoints are grouped by rule, severity, source IP and destination IP. Retrieve full members with list_alerts(group_id). Pagination counts groups; groupCount counts groups and totalCount counts underlying alerts.",

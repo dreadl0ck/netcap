@@ -192,6 +192,9 @@ func (s *Server) handleWaitForSession(ctx context.Context, req mcplib.CallToolRe
 			if logPath != "" {
 				out["error_log_path"] = logPath
 			}
+			if coverage, _ := row["coverage"].(string); coverage != "" {
+				out["coverage"] = coverage
+			}
 			if fStatus != "" {
 				out["status"] = fStatus
 			}

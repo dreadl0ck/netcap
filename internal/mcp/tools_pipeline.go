@@ -471,6 +471,9 @@ func (s *Server) handleGetSessionInfo(ctx context.Context, req mcplib.CallToolRe
 	// (string pointer) plus `errorLogPath`; in service mode the session
 	// envelope also has `errorMessage` and `status`.
 	if found {
+		if coverage, _ := row["coverage"].(string); coverage != "" {
+			out["coverage"] = coverage
+		}
 		if errMsg != "" {
 			out["error"] = errMsg
 		}

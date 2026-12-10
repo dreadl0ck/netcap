@@ -35,7 +35,7 @@ func (s *Server) registerRecordTools() error {
 						"Use list_audit_records to discover what's available in the session, "+
 						"and get_audit_record_fields to enumerate the queryable fields of a type.\n\n"+
 						"Supports the netcap filter-expression language in `filter` (an `expr`-style "+
-						"boolean over record fields). limit caps at 500 per call; paginate with offset."),
+						"boolean over record fields). Results follow audit storage order, which can differ between runs and is not chronological. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore."),
 				mcplib.WithString("session_id",
 					mcplib.Description("Session identifier."),
 					mcplib.Required()),
@@ -51,7 +51,7 @@ func (s *Server) registerRecordTools() error {
 				mcplib.WithNumber("offset",
 					mcplib.Description("Offset in matching records; also supported with a filter.")),
 				mcplib.WithBoolean("count_only",
-					mcplib.Description("If true, return only the scanned/matched counts without record bodies.")),
+					mcplib.Description("If true, return no record bodies. summary.total counts matches, summary.scanned counts records read, and summary.count counts rows returned (zero).")),
 				mcplib.WithBoolean("allow_partial", mcplib.Description("Explicitly query an independently sealed audit stage even if overall analysis failed. The summary always identifies stage coverage, runId and stageGeneration.")),
 				mcplib.WithString("run_id", mcplib.Description("Expected capture run generation; required with allow_partial on continuation pages.")),
 				mcplib.WithString("stage_generation", mcplib.Description("Stage generation returned by a partial query; required for partial continuation pages.")),

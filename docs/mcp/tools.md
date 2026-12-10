@@ -3291,7 +3291,7 @@ Interpret or compare retained directional TCP bytes (at most 16 MiB each) under 
 
 ### `list_alerts`
 
-Alerts raised in this session. Use group_id from a grouped result to page every member, with an independent alert-page generation.
+Alerts raised in this session. Use group_id to page every member of a group. Pages may return fewer rows than limit to stay within the response budget. Continue with next_offset and generation while has_more is true. Select fields to fit more rows per page.
 
 **Hints:** read-only, idempotent
 
@@ -3875,7 +3875,7 @@ Validate a real agent/collector identity and trust configuration and produce exa
 
 Query one audit-record type from a session (works for ALL ~124 netcap record types, not just the ones with dedicated list_* tools). Use list_audit_records to discover what's available in the session, and get_audit_record_fields to enumerate the queryable fields of a type.
 
-Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). limit caps at 500 per call; paginate with offset.
+Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). Results follow audit storage order, which can differ between runs and is not chronological. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore.
 
 **Hints:** read-only, idempotent
 
@@ -3884,7 +3884,7 @@ Supports the netcap filter-expression language in `filter` (an `expr`-style bool
 | name | type | required | description |
 | --- | --- | --- | --- |
 | `allow_partial` | boolean |  | Explicitly query an independently sealed audit stage even if overall analysis failed. The summary always identifies stage coverage, runId and stageGeneration. |
-| `count_only` | boolean |  | If true, return only the scanned/matched counts without record bodies. |
+| `count_only` | boolean |  | If true, return no record bodies. summary.total counts matches, summary.scanned counts records read, and summary.count counts rows returned (zero). |
 | `fields` | string |  | Optional comma-separated top-level fields or JSON Pointer paths, e.g. Method,RequestHeader or /RequestHeaders/0/Value. Full values are preserved; oversized records provide a complete JSON artifact readable with read_mcp_artifact. |
 | `filter` | string |  | Optional typed filter expression (Connection: "SrcPort == '443' && DstIP startsWith '10.'"; TCP/HTTP ports are numeric). Field names are CamelCase as in the proto schema; use get_audit_record_fields to enumerate. |
 | `limit` | number |  | Maximum records to return (default 100, max 500). |

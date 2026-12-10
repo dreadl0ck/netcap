@@ -140,6 +140,9 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 		row["sessionId"] = session.SessionID
 		row["isCompleted"] = session.Status == StatusCompleted
 		row["status"] = session.Status
+		if session.Coverage != "" {
+			row["coverage"] = session.Coverage
+		}
 		if session.Status == StatusFailed {
 			row["error"] = session.ErrorMessage
 			row["errorLogPath"] = session.ErrorLogPath
@@ -147,6 +150,7 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.mu.RLock()
 		complete := s.completedFiles[selected.InputFile]
+		coverage := s.fileCoverage[selected.InputFile]
 		failure, failed := s.fileErrors[selected.InputFile]
 		_, child := s.childAnalyses[selected.InputFile]
 		_, live := s.liveInputs[selected.InputFile]
@@ -156,6 +160,9 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row["isCompleted"] = complete
+		if coverage != "" {
+			row["coverage"] = coverage
+		}
 		if failed {
 			row["error"] = failure.Error
 			row["errorLogPath"] = failure.ErrorLogPath
