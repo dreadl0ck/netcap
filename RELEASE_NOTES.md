@@ -1,3 +1,17 @@
+## v0.16.22 — stable records, sender-only fingerprints and faster aggregate state
+
+| Area | Change |
+| --- | --- |
+| Hosts | Credit TLS ClientHello/ServerHello JA4, JA4S and SNI, DHCP fingerprints and JA4X certificates only to the host that sent them, never to the receiver, broadcast address or relay. |
+| Determinism | Software, Vulnerability and Connection records no longer depend on worker timing: the strongest detector describes a Software record with its earliest timestamp, and CVE/exploit lookups run once at flush. Two runs of a capture now produce identical output. |
+| Performance | Aggregate state stays in memory until it exceeds `--max-aggregate-state-bytes` (32 MiB); captures that fit no longer write to or read from the SQLite scratch file. Spilling teardown over many hosts is no longer quadratic. |
+| Findings | Ignore TCP keep-alive probes for bytes the peer already acknowledged, removing `tcp.overlap-conflict` false positives. Throttle repeated Directory Traversal alerts per client. |
+| Capture input | Decode Frame Relay (and Juniper Frame Relay), Linux ATM CLIP, OpenBSD ENC, GFP, EPON, AX.25 KISS and EBHSCR link types; captures on them complete instead of exiting 3. Unknown Cisco HDLC protocols are payload rather than unsupported. |
+| MCP | `query_audit_records` returns records in time order with an explicit `sort`. `get_session_info` and `wait_for_session` report whether DPI was requested, available and enabled. |
+| WebUI | The service-mode version badge no longer links to the commit. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.21...v0.16.22
+
 ## v0.16.21 — correct JA4 fingerprints and quieter findings
 
 | Area | Change |
