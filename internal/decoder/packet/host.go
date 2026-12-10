@@ -155,7 +155,7 @@ func updateHost(ipAddr string, i *decoderutils.PacketInfo, source bool) {
 	}
 
 	// Session Layer: TLS fingerprinting (lightweight, keep immediate)
-	handleTLSFingerprinting(p, i)
+	handleTLSFingerprinting(p, i, source)
 
 	// Application Layer: DHCP fingerprinting (lightweight, keep immediate)
 	handleDHCPFingerprinting(p, i)
@@ -198,8 +198,11 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 	// Session Layer: TLS fingerprinting with JA4
 	var ja4Fingerprints, ja4sFingerprints []string
 
-	// JA4 Client Hello fingerprint
-	ch := tlsx.GetClientHello(i.Packet)
+	// JA4 Client Hello fingerprint, credited to the sender only
+	var ch *tlsx.ClientHello
+	if source {
+		ch = tlsx.GetClientHello(i.Packet)
+	}
 	if ch != nil {
 		if ch.SNI != "" {
 			sniMap = make(map[string]int64)
@@ -210,7 +213,10 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 	}
 
 	// JA4S Server Hello fingerprint
-	sh := tlsx.GetServerHello(i.Packet)
+	var sh *tlsx.ServerHello
+	if source {
+		sh = tlsx.GetServerHello(i.Packet)
+	}
 	if sh != nil && ja4plusadapter.Enabled {
 		ja4sExtensions := make([]uint16, len(sh.Extensions))
 		for idx, ext := range sh.Extensions {
@@ -277,7 +283,11 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 }
 
 // handleTLSFingerprinting handles TLS fingerprinting for an IP profile
-func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
+func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bool) {
+	// A hello describes the host that sent it, and updateHost also runs for the receiver.
+	if !source {
+		return
+	}
 	// Handle JA4 (TLS Client Hello) fingerprinting
 	ch := tlsx.GetClientHello(i.Packet)
 	if ch != nil {
