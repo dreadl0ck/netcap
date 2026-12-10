@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -43,6 +44,8 @@ type Store struct {
 	path       string
 	cache      map[string]*list.Element
 	dirty      map[string]*entry
+	dirtyKeys  []string // sorted; holds every key of dirty, plus stale keys that flushRange skips
+	dirtyLog   []string // keys dirtied since the last merge into dirtyKeys
 	lru        list.List
 	health     Health
 	err        error
@@ -161,8 +164,10 @@ func (s *Store) statement(query string) (*sql.Stmt, error) {
 }
 
 func (s *Store) remember(key string, value []byte, dirty bool) error {
+	wasDirty := false
 	if element := s.cache[key]; element != nil {
 		old := element.Value.(*entry)
+		wasDirty = old.dirty
 		dirty = dirty || old.dirty
 		s.health.ResidentBytes -= charge(old)
 		s.lru.Remove(element)
@@ -174,7 +179,7 @@ func (s *Store) remember(key string, value []byte, dirty bool) error {
 	if cost > s.health.LimitBytes {
 		return s.write(e)
 	}
-	for s.health.ResidentBytes+cost > s.health.LimitBytes || len(s.cache) >= 4096 {
+	for s.health.ResidentBytes+cost > s.health.LimitBytes || len(s.cache) >= maxCachedEntries {
 		oldest := s.lru.Back()
 		old := oldest.Value.(*entry)
 		if err := s.write(old); err != nil {
@@ -188,6 +193,9 @@ func (s *Store) remember(key string, value []byte, dirty bool) error {
 	s.cache[key] = s.lru.PushFront(e)
 	if dirty {
 		s.dirty[key] = e
+		if !wasDirty {
+			s.logDirty(key)
+		}
 	}
 	s.health.ResidentBytes += cost
 	s.health.PeakBytes = max(s.health.PeakBytes, s.health.ResidentBytes)
@@ -324,19 +332,100 @@ func (t *Tx) Find(prefix, upper string, descending bool) (string, []byte, bool, 
 	return key, append([]byte(nil), value...), found, nil
 }
 
+// maxCachedEntries bounds the cache regardless of its byte budget.
+const maxCachedEntries = 4096
+
+// bulkFlushDirty is the dirty count above which a range read also cleans the
+// rest of the cache.
+const bulkFlushDirty = maxCachedEntries / 4
+
 // flushPrefix writes dirty cache entries in prefix's range. A range read needs
 // only those; flushing the whole cache made every stream read write up to
-// 4096 unrelated entries.
+// 4096 unrelated entries. Once a quarter of the cache is dirty it does clean
+// the rest, in one key-ordered pass: otherwise each eviction pays a single-row
+// write under the lock, which dominates captures with many short flows. A pass
+// cannot repeat until a quarter of the cache is dirty again, so every entry it
+// writes is paid for by a Put.
 func (t *Tx) flushPrefix(prefix string) error {
-	for key, entry := range t.store.dirty {
-		if !strings.HasPrefix(key, prefix) {
-			continue
-		}
-		if err := t.store.write(entry); err != nil {
-			return err
-		}
+	if err := t.flushRange(prefix); err != nil {
+		return err
+	}
+	if len(t.store.dirty) > bulkFlushDirty {
+		return t.flushRange("")
 	}
 	return nil
+}
+
+// flushRange writes the dirty entries under prefix. The sorted key index finds
+// them in O(log n): scanning the dirty map on every read made teardown over
+// thousands of hosts quadratic.
+func (t *Tx) flushRange(prefix string) error {
+	s := t.store
+	if len(s.dirty) == 0 {
+		s.dirtyKeys, s.dirtyLog = s.dirtyKeys[:0], s.dirtyLog[:0]
+		return nil
+	}
+	s.mergeDirtyLog()
+	if len(s.dirtyKeys) > 4*len(s.dirty)+1024 {
+		s.rebuildDirtyKeys()
+	}
+	first, _ := slices.BinarySearch(s.dirtyKeys, prefix)
+	end := first
+	var err error
+	for ; end < len(s.dirtyKeys) && strings.HasPrefix(s.dirtyKeys[end], prefix); end++ {
+		if e := s.dirty[s.dirtyKeys[end]]; e != nil {
+			if err = s.write(e); err != nil {
+				break
+			}
+		}
+	}
+	s.dirtyKeys = slices.Delete(s.dirtyKeys, first, end)
+	return err
+}
+
+// dirtyLogLimit bounds dirtyLog when no range read merges it.
+const dirtyLogLimit = 16 << 10
+
+// logDirty records a key that just became dirty. Keys that stay dirty are
+// already indexed.
+func (s *Store) logDirty(key string) {
+	s.dirtyLog = append(s.dirtyLog, key)
+	if len(s.dirtyLog) >= dirtyLogLimit {
+		s.rebuildDirtyKeys()
+	}
+}
+
+// mergeDirtyLog folds the logged keys into the sorted index. Duplicates and
+// keys that were written since are harmless: flushRange skips them.
+func (s *Store) mergeDirtyLog() {
+	logged := len(s.dirtyLog)
+	if logged == 0 {
+		return
+	}
+	slices.Sort(s.dirtyLog)
+	n := len(s.dirtyKeys)
+	s.dirtyKeys = slices.Grow(s.dirtyKeys, logged)[:n+logged]
+	i, j := n-1, logged-1
+	for k := n + logged - 1; j >= 0; k-- {
+		if i >= 0 && s.dirtyKeys[i] > s.dirtyLog[j] {
+			s.dirtyKeys[k] = s.dirtyKeys[i]
+			i--
+		} else {
+			s.dirtyKeys[k] = s.dirtyLog[j]
+			j--
+		}
+	}
+	s.dirtyLog = s.dirtyLog[:0]
+}
+
+// rebuildDirtyKeys drops stale and duplicate keys.
+func (s *Store) rebuildDirtyKeys() {
+	s.dirtyKeys = s.dirtyKeys[:0]
+	for key := range s.dirty {
+		s.dirtyKeys = append(s.dirtyKeys, key)
+	}
+	slices.Sort(s.dirtyKeys)
+	s.dirtyLog = s.dirtyLog[:0]
 }
 
 // PutRows writes new rows straight to storage, bypassing the cache. It is for
@@ -488,6 +577,7 @@ func (s *Store) Close() error {
 	err = errors.Join(statementError, err, s.conn.Close(), s.db.Close(), os.Remove(s.path))
 	s.cache = nil
 	s.dirty = nil
+	s.dirtyKeys, s.dirtyLog = nil, nil
 	s.lru.Init()
 	s.health.ResidentBytes = 0
 	return errors.Join(s.err, err)
