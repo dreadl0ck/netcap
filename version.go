@@ -2,10 +2,10 @@
 package netcap
 
 // Version is the current version identifier for netcap.
-var Version = "v0.16.20"
+var Version = "v0.16.21"
 
 // Commit is the git commit id of the current version.
-var Commit = "59984d60c0fbb5226798337408889ac918bd9ad1"
+var Commit = "f9eb49da7d49ff39c33ca45ce7ea3bf8014b2996"
 
 // GopacketVersion is the version of gopacket library used.
 var GopacketVersion = "v1.7.7+v1.1.16-0.20261108153543-61002f918d93"
