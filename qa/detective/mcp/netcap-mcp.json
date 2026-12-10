@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "server": "netcap-mcp",
+  "transport": "stdio",
+  "stdio": {
+    "project": "netcap",
+    "helper": {"darwin": "Contents/Resources/bin/net", "linux": "../../lib/netcap-pro/net", "windows": "net.exe"},
+    "args": ["mcp", "-data-dir", "{{workspace}}/netcap-data", "-bind", "127.0.0.1:0", "-quiet"]
+  },
+  "budget_seconds": 300,
+  "tools_min": 100,
+  "tools": {
+    "read": ["wait_for_session", "list_hosts", "list_alerts", "get_timeline_meta", "validate_offline_rule_pack"],
+    "write": ["ingest_pcap", "execute_offline_rule_pack", "delete_session"]
+  },
+  "steps": [
+    {"name": "ingest the beacon capture", "tool": "ingest_pcap", "args": {"path": "{{fixtures}}/detections/beacon.pcap"},
+     "expect": {"session_id": {"$regex": "^[0-9a-f]{32}$"}}, "capture": {"session": "session_id"}},
+    {"name": "analysis completes", "tool": "wait_for_session", "args": {"session_id": "{{session}}", "timeout_seconds": 240},
+     "expect": {"audit_stats": {"analysisPhase": "completed", "totalRecords": {"$present": true}}}},
+    {"name": "host inventory", "tool": "list_hosts", "args": {"session_id": "{{session}}"},
+     "expect": {"hosts": {"$some": {"addr": "192.0.2.10"}}}},
+    {"name": "built-in beacon detection", "tool": "list_alerts", "args": {"session_id": "{{session}}"},
+     "expect": {"alerts": {"$some": {"ruleName": "c2.beacon", "srcIP": "192.0.2.10", "dstIP": "198.51.100.20"}}}},
+    {"name": "timeline is ready", "tool": "get_timeline_meta", "args": {"session_id": "{{session}}"},
+     "expect": {"status": "ready", "tracks": {"$count_min": 1}}},
+    {"name": "host graph", "resource": "netcap://session/{{session}}/graph", "contains": ["192.0.2.10", "198.51.100.20"]},
+    {"name": "custom rule validates", "tool": "validate_offline_rule_pack",
+     "args": {"yaml": "format: netcap-offline-rules/v1\nrules:\n  - id: qa.beacon-port\n    name: QA beacon port\n    type: TCP\n    expression: DstPort == 8443\n    enabled: true\n    severity: medium\n    threshold:\n      count: 2\n      window: 3600s\n      group_by: [SrcIP]\n"},
+     "expect": {"valid": true}},
+    {"name": "custom rule runs", "tool": "execute_offline_rule_pack",
+     "args": {"session_id": "{{session}}", "yaml": "format: netcap-offline-rules/v1\nrules:\n  - id: qa.beacon-port\n    name: QA beacon port\n    type: TCP\n    expression: DstPort == 8443\n    enabled: true\n    severity: medium\n    threshold:\n      count: 2\n      window: 3600s\n      group_by: [SrcIP]\n"},
+     "expect": {"report": {"status": "complete"}}},
+    {"name": "custom alert is listed", "tool": "list_alerts", "args": {"session_id": "{{session}}", "search": "QA beacon port"},
+     "expect": {"alerts": {"$some": {"name": "QA beacon port", "severity": "medium", "dstPort": "8443"}}}}
+  ],
+  "cleanup": [
+    {"name": "delete the session", "tool": "delete_session", "args": {"session_id": "{{session}}"}}
+  ]
+}

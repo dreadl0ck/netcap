@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -633,6 +634,10 @@ func offlineWriteReport(root *os.Root, report *OfflineReport) error {
 	}
 	if err := root.Rename(temp, "rule-evaluations/"+report.ID+".json"); err != nil {
 		return err
+	}
+	// Windows cannot sync directory handles ("Access is denied"); the report file is synced above.
+	if runtime.GOOS == "windows" {
+		return nil
 	}
 	d, err := root.Open("rule-evaluations")
 	if err != nil {
