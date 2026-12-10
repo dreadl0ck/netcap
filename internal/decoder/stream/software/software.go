@@ -40,8 +40,6 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder"
 	decoderconfig "github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/decoder/db"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
 	"github.com/dreadl0ck/netcap/internal/logger"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/types"
@@ -110,7 +108,10 @@ var Decoder = &decoder.AbstractDecoder{
 		Store.operations.Lock()
 		defer Store.operations.Unlock()
 		if softwareState() != nil {
-			err := walkStoredSoftware(func(s *types.Software) error { return flushSoftware(e, s) })
+			err := walkStoredSoftware(func(s *types.Software, lookup bool) error {
+				finalizeSoftware(s, lookup)
+				return flushSoftware(e, s)
+			})
 			db.Close(db.VulnerabilitiesIndex)
 			writeWebtechDiagnostics()
 			return errors.Join(err, softwareLog.Sync())
@@ -142,13 +143,14 @@ var Decoder = &decoder.AbstractDecoder{
 		for _, ident := range idents {
 			item := Store.Items[ident]
 			item.Lock()
-
-			err = errors.Join(err, flushSoftware(e, item.Software))
+			s, lookup := proto.Clone(item.Software).(*types.Software), item.lookup
+			item.Unlock()
+			// Lookups write Vulnerability and Exploit records without holding the item.
+			finalizeSoftware(s, lookup)
+			err = errors.Join(err, flushSoftware(e, s))
 			if err != nil {
 				softwareLog.Error("failed to flush software audit record", zap.Error(err))
 			}
-
-			item.Unlock()
 		}
 
 		db.Close(db.VulnerabilitiesIndex)
@@ -179,6 +181,24 @@ const (
 type AtomicSoftware struct {
 	sync.Mutex
 	*types.Software
+	lookup bool // an active observation authorized CVE and exploit lookups
+}
+
+// mergeInto folds the candidate observation into a stored item.
+func mergeInto(item, candidate *AtomicSoftware, union, lookup bool) {
+	if item == candidate {
+		return
+	}
+	candidate.Lock()
+	c := proto.Clone(candidate.Software).(*types.Software)
+	candidate.Unlock()
+	item.Lock()
+	defer item.Unlock()
+	item.lookup = item.lookup || lookup
+	adoptObservation(item.Software, c)
+	if union {
+		unionLists(item.Software, c)
+	}
 }
 
 // atomicDeviceProfileMap contains all connections and provides synchronized access.
@@ -716,8 +736,6 @@ func WriteSoftware(software []*AtomicSoftware, update func(s *AtomicSoftware)) {
 	}
 	Store.operations.RLock()
 	defer Store.operations.RUnlock()
-	var newSoftwareProducts []*AtomicSoftware
-
 	// add new audit records or update existing
 	Store.Lock()
 	for _, s := range software {
@@ -740,42 +758,17 @@ func WriteSoftware(software []*AtomicSoftware, update func(s *AtomicSoftware)) {
 		}
 		s.Unlock()
 		if item, ok := Store.Items[ident]; ok {
+			// update adds this observation's membership; otherwise merge its lists.
+			mergeInto(item, s, update == nil, true)
 			if update != nil {
 				update(item)
 			}
 		} else {
-			// fmt.Println(SoftwareStore.Items, s.Product, s.Version)
+			s.lookup = true
 			Store.Items[ident] = s
-
-			newSoftwareProducts = append(newSoftwareProducts, s)
 		}
 	}
 	Store.Unlock()
-
-	if len(newSoftwareProducts) > 0 {
-		// lookup known issues with identified software
-		// NOTE: Do NOT spawn goroutine here - causes goroutine leak!
-		// These lookups are fast enough to do synchronously
-		for _, item := range newSoftwareProducts {
-			if item.SourceName == "Passive WebTech" {
-				continue
-			}
-			item.Lock()
-			// Lookups retain slices in audit records while HTTP updates the live item.
-			s := proto.Clone(item.Software).(*types.Software)
-			item.Unlock()
-			vulnerability.VulnerabilitiesLookup(s)
-			exploit.ExploitsLookup(s)
-			item.Lock()
-			item.VulnerabilityAssessment = s.VulnerabilityAssessment
-			item.Unlock()
-			if s.HasKnownVulnerabilities {
-				item.Lock()
-				item.HasKnownVulnerabilities = true
-				item.Unlock()
-			}
-		}
-	}
 }
 
 //// newSoftware creates a new device specific profile.

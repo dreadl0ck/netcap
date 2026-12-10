@@ -65,9 +65,6 @@ func TestSymmetricWorkerIndexTCP(t *testing.T) {
 						}
 					}
 				}
-				if c.next.Load() != 0 {
-					t.Fatal("identifiable TCP flow used round robin")
-				}
 				if workers <= 1 {
 					if want != 0 {
 						t.Fatalf("worker=%d, want 0", want)
@@ -122,8 +119,8 @@ func TestSymmetricWorkerIndexZeroHash(t *testing.T) {
 			for _, workers := range []int{2, 3, 4, 7, 16} {
 				c := &Collector{numWorkers: workers}
 				for range 5 {
-					if got := c.getSymmetricWorkerIndex(p); got != 0 || c.next.Load() != 0 {
-						t.Fatalf("mac=%d reverse=%t workers=%d: zero hash worker=%d next=%d", mac, reverse, workers, got, c.next.Load())
+					if got := c.getSymmetricWorkerIndex(p); got != 0 {
+						t.Fatalf("mac=%d reverse=%t workers=%d: zero hash worker=%d", mac, reverse, workers, got)
 					}
 				}
 			}
@@ -159,13 +156,23 @@ func TestSymmetricWorkerIndexTCPSelection(t *testing.T) {
 	}
 }
 
-func TestSymmetricWorkerIndexFallback(t *testing.T) {
-	for _, workers := range []int{1, 2, 3, 7, 16} {
+// Packets without any decodable layer stay on one worker per scope, so the
+// records built from them do not depend on worker timing.
+func TestSymmetricWorkerIndexKeepsLayerlessPacketsTogether(t *testing.T) {
+	for _, workers := range []int{2, 4, 16} {
 		c := &Collector{numWorkers: workers}
-		p := gopacket.NewPacket(nil, gopacket.LayerTypePayload, gopacket.Default)
-		for i := range 2 * workers {
-			if got := c.getSymmetricWorkerIndex(p); got != i%workers {
-				t.Fatalf("workers=%d packet=%d: worker=%d", workers, i, got)
+		want := -1
+		for i := range 64 {
+			p := gopacket.NewPacket([]byte{byte(i), 1, 2, 3}, gopacket.LayerTypePayload, gopacket.Default)
+			if p.NetworkLayer() != nil || p.TransportLayer() != nil || p.LinkLayer() != nil {
+				t.Fatal("fixture packet has a layer")
+			}
+			got := c.getSymmetricWorkerIndex(p)
+			if want == -1 {
+				want = got
+			}
+			if got != want {
+				t.Fatalf("workers=%d: packet %d went to worker %d, earlier ones to %d", workers, i, got, want)
 			}
 		}
 	}

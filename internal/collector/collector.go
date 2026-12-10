@@ -150,7 +150,6 @@ type Collector struct {
 	streamDecoders           []core.StreamDecoderAPI
 	abstractDecoders         []core.DecoderAPI
 	progressString           string
-	next                     atomic.Int64
 	unkownPcapWriterAtomic   *atomicPcapGoWriter
 	unknownPcapFile          *os.File
 	errorsPcapWriterBuffered *bufio.Writer
@@ -471,7 +470,6 @@ func New(config Config) *Collector {
 		statsInterval:       5 * time.Second,
 		perfTracker:         performance.NewTracker(),
 	}
-	c.next.Store(1)
 	if config.DecoderConfig != nil {
 		c.userRecordObserver = config.DecoderConfig.RecordObserver
 	}
@@ -717,15 +715,12 @@ func (c *Collector) getSymmetricWorkerIndex(p gopacket.Packet) int {
 	}
 	hash ^= packetview.ScopeHash(p)
 
-	// A zero hash is valid; fall back only when no flow was identified.
+	// A zero hash is valid; fall back only when no flow was identified. Packets
+	// without any layer stay on their scope's worker: spreading them round robin
+	// made the records built from them depend on worker timing.
 	if !hasFlow {
-		// Use Link Layer if available
 		if ll := p.LinkLayer(); ll != nil {
 			hash = ll.LinkFlow().FastHash()
-		} else {
-			// Round robin fallback (atomic to avoid races)
-			idx := c.next.Add(1) - 1
-			return int(idx % int64(c.numWorkers))
 		}
 	}
 

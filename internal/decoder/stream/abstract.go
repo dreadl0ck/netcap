@@ -40,9 +40,12 @@ var DefaultAbstractDecoders = []core.DecoderAPI{
 	rtp.EventDecoder,
 	file.Decoder,
 	service.Decoder,
-	exploit.Decoder,
 	mail.Decoder,
+	// Software looks up CVEs and exploits when it flushes, so its DeInit must
+	// run before exploit's closes the exploit index. Service and Mail write
+	// Software in their own DeInit.
 	software.Decoder,
+	exploit.Decoder,
 	vulnerability.Decoder,
 	secret.Decoder,
 	alert.Decoder,

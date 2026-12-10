@@ -32,6 +32,10 @@ func (w *serviceTestWriter) Write(record proto.Message) error {
 	return nil
 }
 
+type discardWriter struct{ netio.AuditRecordWriter }
+
+func (discardWriter) Write(proto.Message) error { return nil }
+
 func serviceStorageConfig(t *testing.T) {
 	t.Helper()
 	old := decoderconfig.Instance
@@ -207,6 +211,13 @@ func TestServiceProbeCanReenterAggregateStore(t *testing.T) {
 		t.Fatal("software lookup must wait until the preferred banner is flushed")
 	}
 	if err := Decoder.DeInit(&decoder.AbstractDecoder{Writer: &serviceTestWriter{}}); err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("software lookup must wait until Software flushes its merged records")
+	}
+	// Teardown order (stream.DefaultAbstractDecoders) runs Software after Service.
+	if err := software.Decoder.DeInit(&decoder.AbstractDecoder{Writer: discardWriter{}}); err != nil {
 		t.Fatal(err)
 	}
 	if !called {
