@@ -565,29 +565,20 @@ commands:
 
     update-release-assets:
         exec: |
-            macos_sources="dist-macos-sources/netcap-macos-runtime-source-v${VERSION}.tar.gz"
-            test -s "$macos_sources" || exit 1
-            gh release upload --clobber v$VERSION "$macos_sources"
-            shasum -a 256 "$macos_sources" >> dist-linux/checksums.txt
-            # upload linux build archives
-            for f in dist-linux/*.tar.gz; do
-                gh release upload --clobber v$VERSION $f
-            done
-            for f in dist-license-sources/*.tar.gz; do
-                gh release upload --clobber v$VERSION $f
-                shasum -a 256 "$f" >> dist-linux/checksums.txt
-            done
-
-            cd dist
-            # Add checksums for all darwin builds.
-            grep darwin checksums.txt >> ../dist-linux/checksums.txt
-            cd ..
-
-            # append hash of windows build to final checksum file
-            grep windows dist/checksums.txt >> dist-linux/checksums.txt
-
-            # sync updated checksums file
-            gh release upload --clobber v$VERSION dist-linux/checksums.txt
+            set -eu
+            tag="v${VERSION}"
+            set -- "dist-macos-sources/netcap-macos-runtime-source-${tag}.tar.gz" \
+                "dist-license-sources/netcap-third-party-source-${tag}.tar.gz" \
+                "dist-linux/netcap-${tag}-linux-amd64-libc.tar.gz" \
+                "dist-linux/netcap-${tag}-linux-amd64-musl.tar.gz" \
+                "dist-linux/netcap-nodpi-${tag}-linux-amd64-libc.tar.gz" \
+                "dist-linux/netcap-nodpi-${tag}-linux-amd64-musl.tar.gz"
+            python3 scripts/release_checksums.py write dist-linux/checksums.txt "$@" \
+                "dist/netcap-${tag}-darwin-arm64.tar.gz" \
+                "dist/netcap-nodpi-${tag}-darwin-arm64.tar.gz" \
+                "dist/netcap-nodpi-${tag}-windows-amd64.tar.gz"
+            gh release upload --clobber "$tag" "$@" dist-linux/checksums.txt
+            python3 scripts/release_checksums.py verify dist-linux/checksums.txt "$tag"
 
     # run a test release
     release-test:
