@@ -21,6 +21,7 @@ package packet
 
 import (
 	"log"
+	"net/netip"
 	"slices"
 	"sort"
 	"sync"
@@ -158,7 +159,7 @@ func updateHost(ipAddr string, i *decoderutils.PacketInfo, source bool) {
 	handleTLSFingerprinting(p, i, source)
 
 	// Application Layer: DHCP fingerprinting (lightweight, keep immediate)
-	handleDHCPFingerprinting(p, i)
+	handleDHCPFingerprinting(p, i, source)
 	if !dpi.IsEnabled() {
 		return
 	}
@@ -237,7 +238,7 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 
 	// Application Layer: DHCP fingerprinting
 	var devices []string
-	if dhcpFp := extractDHCPFingerprint(i.Packet); dhcpFp != "" {
+	if dhcpFp := dhcpFingerprintFor(i, source); dhcpFp != "" {
 		deviceName := resolvers.LookupDHCPFingerprintLocal(dhcpFp)
 		if deviceName != "" {
 			devices = append(devices, deviceName)
@@ -323,8 +324,8 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bo
 }
 
 // handleDHCPFingerprinting handles DHCP fingerprinting for an IP profile
-func handleDHCPFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
-	if dhcpFp := extractDHCPFingerprint(i.Packet); dhcpFp != "" {
+func handleDHCPFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bool) {
+	if dhcpFp := dhcpFingerprintFor(i, source); dhcpFp != "" {
 		deviceName := resolvers.LookupDHCPFingerprintLocal(dhcpFp)
 		if deviceName != "" {
 			p.Devices = addUniqueString(p.Devices, deviceName)
@@ -646,6 +647,25 @@ func addUniqueString(slice []string, item string) []string {
 		return slice
 	}
 	return append(slice, item)
+}
+
+// dhcpFingerprintFor returns the request fingerprint when the host being updated
+// sent the request. Its receiver is a server or broadcast, and a relay agent or an
+// unconfigured client (0.0.0.0) is not the device the fingerprint describes.
+func dhcpFingerprintFor(i *decoderutils.PacketInfo, source bool) string {
+	if !source {
+		return ""
+	}
+	sender, err := netip.ParseAddr(i.SrcIP)
+	if err != nil || sender.IsUnspecified() || sender.IsMulticast() || sender == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+		return ""
+	}
+	if dhcp, ok := i.Packet.Layer(layers.LayerTypeDHCPv4).(*layers.DHCPv4); ok {
+		if relay, ok := netip.AddrFromSlice(dhcp.RelayAgentIP); ok && relay.Unmap() == sender.Unmap() {
+			return ""
+		}
+	}
+	return extractDHCPFingerprint(i.Packet)
 }
 
 // extractDHCPFingerprint returns only DHCPv4's ordered option-55 request list.

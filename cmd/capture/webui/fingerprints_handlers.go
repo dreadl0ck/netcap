@@ -975,11 +975,8 @@ func readDHCPFingerprints(outDir string, fingerprintMap map[string]*fingerprintA
 		}
 
 		agg.count++
-		if dhcp.ClientIP != "" {
-			agg.hosts[dhcp.ClientIP] = true
-		}
-		if dhcp.YourClientIP != "" {
-			agg.hosts[dhcp.YourClientIP] = true
+		if owner := dhcpFingerprintOwner(dhcp); owner != "" {
+			agg.hosts[owner] = true
 		}
 
 		if dhcp.Timestamp < agg.firstSeen {
@@ -1120,11 +1117,9 @@ func readJA4XFingerprints(outDir string, fingerprintMap map[string]*fingerprintA
 		}
 
 		agg.count++
+		// The certificate describes its sender; SrcIP is the sender for server and client certificates.
 		if cert.SrcIP != "" {
 			agg.hosts[cert.SrcIP] = true
-		}
-		if cert.DstIP != "" {
-			agg.hosts[cert.DstIP] = true
 		}
 		if cert.CommunityID != "" {
 			agg.communityIDs[cert.CommunityID] = true
@@ -1243,4 +1238,18 @@ func readJA4TFingerprints(outDir string, fingerprintMap map[string]*fingerprintA
 	}
 
 	return nil
+}
+
+// dhcpFingerprintOwner returns the host whose option list a DHCPv4 message
+// carries: a configured client for requests and the server for replies. yiaddr
+// is only being offered, and 0.0.0.0 is a client that has no address yet.
+func dhcpFingerprintOwner(d *types.DHCPv4) string {
+	owner := d.ClientIP
+	if d.Operation == 2 {
+		owner = d.ServerIdentifier
+	}
+	if owner == "" || owner == "0.0.0.0" {
+		return ""
+	}
+	return owner
 }

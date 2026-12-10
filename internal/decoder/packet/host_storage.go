@@ -82,7 +82,7 @@ func updateStoredHost(addr string, i *decoderutils.PacketInfo, source bool) {
 			host.TimestampLast = max(host.TimestampLast, i.Timestamp)
 			host.Bytes += uint64(len(i.Packet.Data()))
 			handleTLSFingerprinting(host, i, source)
-			handleDHCPFingerprinting(host, i)
+			handleDHCPFingerprinting(host, i, source)
 		} else {
 			host = createNewHost(addr, i, source)
 		}
