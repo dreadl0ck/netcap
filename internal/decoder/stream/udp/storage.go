@@ -142,22 +142,24 @@ func decodeUDPData(wire []byte) (*core.StreamData, error) {
 
 func (u *udpStreamPool) storePacket(packet gopacket.Packet, payload []byte) {
 	key := udpConversationKey(packet)
+	flowKey := udpFlowKey(key)
 	_ = decoderconfig.Instance.AggregateStore.Do(func(tx *aggregate.Tx) error {
-		wire, found, err := tx.Get(udpFlowKey(key))
+		wire, found, err := tx.Get(flowKey)
 		if err != nil {
 			return err
 		}
-		flow := storedUDPFlow{scope: packetview.Scope(packet)}
-		if _, refused, err := tx.Get(fmt.Sprintf("udp/refused/%016x", key)); err != nil {
-			return err
-		} else {
-			flow.refused = refused
-		}
+		var flow storedUDPFlow
 		if found {
 			flow, err = decodeUDPFlow(wire)
 			if err != nil {
 				return err
 			}
+		} else {
+			_, refused, err := tx.Get(fmt.Sprintf("udp/refused/%016x", key))
+			if err != nil {
+				return err
+			}
+			flow = storedUDPFlow{scope: packetview.Scope(packet), refused: refused}
 		}
 		if flow.count == ^uint64(0) {
 			return fmt.Errorf("UDP datagram counter exhausted")
@@ -176,7 +178,7 @@ func (u *udpStreamPool) storePacket(packet gopacket.Packet, payload []byte) {
 		if err = tx.Put(dataKey, wire); err != nil {
 			return err
 		}
-		return tx.Put(udpFlowKey(key), encodeUDPFlow(flow))
+		return tx.Put(flowKey, encodeUDPFlow(flow))
 	})
 }
 

@@ -115,12 +115,10 @@ func SpoolBody(reader io.Reader) (result *BodySpool, resultErr error) {
 	if limit <= 0 || limit > 100<<20 {
 		limit = 100 << 20
 	}
-	empty := 0
 	for {
 		chunk := buffer[overlap : overlap+int(min(chunkSize, limit-result.content.size+1))]
-		n, readErr := reader.Read(chunk)
+		n, readErr := readSpoolChunk(reader, chunk)
 		if n > 0 {
-			empty = 0
 			sourceErr := readErr
 			if sourceErr == io.EOF {
 				sourceErr = nil
@@ -153,17 +151,11 @@ func SpoolBody(reader io.Reader) (result *BodySpool, resultErr error) {
 				resultErr = errors.Join(writeErr, sourceErr)
 				break
 			}
-		} else if readErr == nil {
-			empty++
 		}
 		if readErr != nil {
 			if readErr != io.EOF {
 				resultErr = readErr
 			}
-			break
-		}
-		if empty >= 100 {
-			resultErr = io.ErrNoProgress
 			break
 		}
 	}
@@ -177,4 +169,23 @@ func SpoolBody(reader io.Reader) (result *BodySpool, resultErr error) {
 	result.content.facts = &facts
 	returned = true
 	return result, resultErr
+}
+
+// Reassembly readers can return one segment at a time. Batch hashing and
+// content inspection without discarding bytes returned with the final error.
+func readSpoolChunk(reader io.Reader, chunk []byte) (int, error) {
+	n, empty := 0, 0
+	for n < len(chunk) {
+		read, err := reader.Read(chunk[n:])
+		n += read
+		if err != nil {
+			return n, err
+		}
+		if read > 0 {
+			empty = 0
+		} else if empty++; empty >= 100 {
+			return n, io.ErrNoProgress
+		}
+	}
+	return n, nil
 }
