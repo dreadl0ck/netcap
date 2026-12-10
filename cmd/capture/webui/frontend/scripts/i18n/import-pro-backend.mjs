@@ -16,7 +16,7 @@ function collectRoutes(node) {
 collectRoutes(routes);
 const scopes = {};
 let count = 0;
-for (const service of ['similarity', 'graph']) {
+for (const service of ['graph']) {
   const file = `services/${service}/presentation.json`, source = JSON.parse(fs.readFileSync(path.join(pro, file), 'utf8'));
   if (source.namespace !== 'direct' || source.locales.join() !== locales.join()) throw new Error(`Unexpected namespace/locale order: ${file}`);
   const namespace = appStoreRoutes.has(`/${service}`) ? 'ui' : 'removed';
