@@ -32,6 +32,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/internal/decoder/db"
 	"github.com/dreadl0ck/netcap/internal/enrichment"
+	"github.com/dreadl0ck/netcap/internal/filter"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/utils"
 	"github.com/dreadl0ck/netcap/internal/vulndb"
@@ -86,6 +87,28 @@ type HostVulnerabilitySummary struct {
 	Exploits        int    `json:"exploits"`
 	TopSeverity     string `json:"topSeverity"`
 	SoftwareCount   int    `json:"softwareCount"`
+	PassiveBanner   bool   `json:"passiveBanner,omitempty"`
+	PublicAddress   bool   `json:"publicAddress,omitempty"`
+}
+
+func attributeObservedHost(id, host string, software *types.Software, hostMap map[string]*HostVulnerabilitySummary, relations map[string]map[string]struct{}) *HostVulnerabilitySummary {
+	if relations[id] == nil {
+		relations[id] = make(map[string]struct{})
+	}
+	relations[id][host] = struct{}{}
+	summary := hostMap[host]
+	if summary == nil {
+		summary = &HostVulnerabilitySummary{Host: host}
+		hostMap[host] = summary
+	}
+	if software.GetObservationRole() == "server" {
+		switch software.GetSourceName() {
+		case "ServerName", "X-Powered-By":
+			summary.PassiveBanner = true
+			summary.PublicAddress = filter.IsPublicIP(host)
+		}
+	}
+	return summary
 }
 
 // VulnerabilitiesResponse contains the aggregated data
@@ -455,6 +478,15 @@ func processVulnerabilities(path string, vulnMap map[string]*VulnerabilitySummar
 			}
 		}
 		vulnMap[v.ID].Count++
+		if v.ObservedHost != "" {
+			summary := attributeObservedHost(v.ID, v.ObservedHost, v.Software, hostMap, relations)
+			summary.Vulnerabilities++
+			if severityToScore(v.Severity) > severityToScore(summary.TopSeverity) {
+				summary.TopSeverity = v.Severity
+			}
+			vulnMap[v.ID].Affected = len(relations[v.ID])
+			continue
+		}
 
 		// Count affected hosts based on software flows, device profiles, AND software-to-hosts mapping
 		if v.Software != nil {
@@ -539,7 +571,7 @@ func processVulnerabilities(path string, vulnMap map[string]*VulnerabilitySummar
 				vulnsWithMatchedHosts++
 			}
 
-			vulnMap[v.ID].Affected = len(hostsAffected)
+			vulnMap[v.ID].Affected = len(relations[v.ID])
 		}
 	}
 
@@ -632,6 +664,11 @@ func processExploits(path string, exploitMap map[string]*ExploitSummary, hostMap
 			}
 		}
 		exploitMap[e.ID].Count++
+		if e.ObservedHost != "" {
+			attributeObservedHost(e.ID, e.ObservedHost, e.Software, hostMap, relations).Exploits++
+			exploitMap[e.ID].Affected = len(relations[e.ID])
+			continue
+		}
 
 		// Count affected hosts from flows, DeviceProfiles, AND software-to-hosts mapping
 		if e.Software != nil {
@@ -710,7 +747,7 @@ func processExploits(path string, exploitMap map[string]*ExploitSummary, hostMap
 				exploitsWithMatchedHosts++
 			}
 
-			exploitMap[e.ID].Affected = len(hostsAffected)
+			exploitMap[e.ID].Affected = len(relations[e.ID])
 		}
 	}
 
