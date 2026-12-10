@@ -2,8 +2,8 @@
  "id": "benign-no-alerts",
  "name": "Confirm a clean control capture raises no detection",
  "group": "basic",
- "goal": "Open the staged detections/benign.pcap control capture, let the analysis finish, and check whether NETCAP raises any network detection alert for it.",
- "expected": "benign.pcap (65 packets) completes with 15 DNS, 15 ICMPv4 and 35 TCP records between 192.0.2.10 and 198.51.100.10, and its alerts view lists 0 network-detection alerts: no c2.beacon, network.scan, dns.dga or policy.cleartext-service. An empty view because analysis failed, or an alert from another capture shown for benign.pcap, is a failure.",
+  "goal": "Confirm network detections are enabled without changing settings. Open only the staged detections/clean-control.pcap, wait for analysis to complete, and inspect that capture's Alerts view.",
+  "expected": "With network detections enabled before import, clean-control.pcap completes with 65 Ethernet, 15 DNS, 15 ICMPv4 and 35 TCP records between 192.0.2.10 and 198.51.100.10, and its Alerts view reports zero alerts. Disabled detections, incomplete analysis, or results from another capture cannot establish a pass.",
  "severity": "medium",
  "platforms": [
   "darwin",
@@ -24,8 +24,9 @@
   "windows": {
    "mode": "agent",
    "state": "draft",
-   "environment": "offline_desktop"
+   "environment": "offline_desktop",
+   "prerequisites": "Requires a verified Windows package whose bundled analyzer loads the embedded rule sets. Before enabling this run, verify that the packaged analyzer raises an alert for the staged diagnostic positive control and zero for the separate clean-control capture."
   }
  },
- "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+  "prerequisites": "Stage the synthetic offline detections/clean-control.pcap with DNS A queries and short diagnostic echoes. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
 }
