@@ -59,7 +59,7 @@ def tshark_pairs(tshark, pcap):
     cmd = [tshark, "-r", str(pcap), "-Y", "tls.handshake.type == 1", "-T", "fields", "-E", "separator=|"]
     for f in fields:
         cmd += ["-e", f]
-    out = subprocess.run(cmd, capture_output=True, text=True)
+    out = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=300)
     pairs = defaultdict(set)
     for line in out.stdout.splitlines():
         cols = line.split("|")
@@ -79,8 +79,10 @@ def tshark_pairs(tshark, pcap):
 def compare(pcap, net, tshark, keep):
     outdir = Path(tempfile.mkdtemp(prefix="ja4-check-"))
     try:
-        subprocess.run([net, "capture", "-read", str(pcap), "-out", str(outdir), "-quiet", "-y",
-                        "-http", "", "-dpi=false"], capture_output=True, text=True, timeout=900)
+        run = subprocess.run([net, "capture", "-read", str(pcap), "-out", str(outdir), "-quiet", "-y",
+                              "-http", "", "-dpi=false"], capture_output=True, text=True, timeout=900)
+        if run.returncode not in (0, 2, 3):
+            raise RuntimeError(f"Netcap could not analyse {pcap.name}: exit {run.returncode}")
         mine = netcap_pairs(net, outdir)
         theirs = tshark_pairs(tshark, pcap)
     finally:
@@ -127,8 +129,7 @@ def main():
     total = bad = 0
     for pcap in pcaps:
         if not pcap.exists():
-            print(f"{pcap.name}: missing, skipped")
-            continue
+            parser.error(f"missing capture: {pcap}")
         compared, mismatched, gaps, extra, examples = compare(pcap, args.net, args.tshark, args.keep)
         total += compared
         bad += mismatched
@@ -137,7 +138,7 @@ def main():
         for key, value, wanted in examples:
             print(f"    {key} netcap={value} tshark={wanted}")
     print(f"total compared={total} mismatched={bad}")
-    return 1 if bad else 0
+    return 1 if bad or total == 0 else 0
 
 
 if __name__ == "__main__":

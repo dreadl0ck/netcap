@@ -173,8 +173,8 @@ def showcase_report(base, captures, rows, data, dpi, strict):
         "Blank-Slate-campaign-pushes-Sage-2.2-ransomware.pcap": ["udp.fanout", "Repeated Opaque HTTP Check-In"],
         "botnet-capture-20110810-neris.pcap": ["smtp.fanout", "Host Identity In HTTP Check-in", "Scripted HTTP Ad Interaction", "HTTP Check-In On IRC Port"],
         "EITest-Rig-EK-traffic.pcap": ["Exploit Kit Plugin Content", "Tor-Like Relay Certificate", "Repeated DNS Name Lookup Failure", "http.flash-referral"],
-        "Hancitor-malspam-1st-run.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST"],
-        "hancitor-malspam-traffic.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST"],
+        "Hancitor-malspam-1st-run.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In", "Encoded Email In Document Link"],
+        "hancitor-malspam-traffic.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In"],
         "KaiXin-EK-2nd-run.pcap": ["Executable Downloaded From Internet", "Host Identity In HTTP Check-in"],
         "mail.pcap": ["Cleartext Password Captured"],
     }
@@ -183,6 +183,19 @@ def showcase_report(base, captures, rows, data, dpi, strict):
                  "Portuguese-invoice-malspam-traffic", "whatsapp-malspam-traffic"):
         floors[name + ".pcap"] = ["Indy Library HTTP Client"]
     floors["Brazil-malspam-traffic-example.pcap"].append("Repeated Failed TCP Contact On RAT-Associated Port")
+    ceilings = {
+        "mail.pcap": {"Cleartext Password Captured": 20, "MMS Protocol Detected": 0, "RTMP Traffic Detected": 0},
+        "snort.log.1426118407.pcap": {"policy.non-tls-on-443": 0},
+        "traffic-from-malspam-pushing-Dreambot.pcap": {
+            "Tor Network Traffic Detected": 2, "Tor-Like Relay Certificate": 2,
+            "TLS on Unusual Port": 3, "SIPS Detected": 0, "ICS Dynamic RPC Detected": 0,
+        },
+        "botnet-capture-20110810-neris.pcap": {"SMB External Connection": 0, "smtp.fanout": 3, "network.scan": 8},
+        "arp-dns-eth-icmp-ip-udp-goodhttp-gooddns.pcapng": {
+            "Web Scanner Activity": 12, "Excessive HTTP Errors Client": 8, "HTTP 404 Scanning": 8,
+        },
+        "ultimate-PCAP-v20250325.pcapng": {"Telnet Detected": 0, "DNS Zone Transfer Attempt": 2},
+    }
     failed = False
     sources = set()
     for capture in captures:
@@ -218,8 +231,15 @@ def showcase_report(base, captures, rows, data, dpi, strict):
                     errors.append("unrelated TLS traffic triggered the Tor heuristic")
             if strict and alerts.get("Non-TLS Traffic on Port 443", 0):
                 errors.append("unexpected non-TLS finding on 443")
-            if strict and name == "mail.pcap" and alerts.get("Cleartext Password Captured", 0) > 20:
-                errors.append("credential findings exceeded the noise budget")
+            if strict:
+                for rule, ceiling in ceilings.get(name, {}).items():
+                    if alerts.get(rule, 0) > ceiling:
+                        errors.append(f"{rule} exceeded its budget of {ceiling}")
+                if name == "mail.pcap":
+                    inventory = get(f"{base}/api/alerts/stats?{query}&kind=inventory").get("byRule", {})
+                    for rule in ("POP3 Detected", "policy.cleartext-service"):
+                        if inventory.get(rule, 0) > 30:
+                            errors.append(f"{rule} repeated across the same mail endpoints")
             if strict and name == "smb.pcap" and any(alerts.get(rule) for rule in floors["WannaCry-ransomware-using-EnternalBlue-exploit.pcap"]):
                 errors.append("ordinary SMB triggered a backdoor/probe finding")
             pages = {}
