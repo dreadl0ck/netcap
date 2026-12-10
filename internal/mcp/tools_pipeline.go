@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +74,8 @@ func (s *Server) registerPipelineTools() error {
 				mcplib.WithDescription(
 					"Return metadata for one analysis session: completion status, error "+
 						"message if any, input filename and size, per-record-type audit "+
-						"counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. Use this to poll ingest or child analysis."),
+						"counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. "+
+						"dpi reports whether the analysis requested deep packet inspection, whether the build could run it, and so whether it ran. Use this to poll ingest or child analysis."),
 				mcplib.WithString("session_id",
 					mcplib.Description("Session identifier returned by ingest_pcap or list_sessions."),
 					mcplib.Required()),
@@ -466,6 +468,8 @@ func (s *Server) handleGetSessionInfo(ctx context.Context, req mcplib.CallToolRe
 		out["capture_provenance_details"] = "get_capture_evidence provides the full manifest or a complete paged JSON artifact"
 	}
 
+	addSessionDPI(ctx, client, statsQ, out)
+
 	// Surface per-file errors (local mode) and session error fields
 	// (service mode). The upstream FileInfo JSON has an optional `error`
 	// (string pointer) plus `errorLogPath`; in service mode the session
@@ -618,4 +622,32 @@ func (s *Server) handleReanalyzeSession(ctx context.Context, req mcplib.CallTool
 		return errResult(fmt.Errorf("backend did not confirm a child analysis identity")), nil
 	}
 	return rawJSONResult(raw), nil
+}
+
+// addSessionDPI reports the DPI setting the session was admitted with, read
+// from its analysis snapshot rather than the server's current default.
+func addSessionDPI(ctx context.Context, client *NetcapClient, q url.Values, out map[string]any) {
+	body, err := client.GetContext(ctx, "/api/config", q)
+	if err != nil {
+		out["dpi_error"] = err.Error()
+		return
+	}
+	var config struct {
+		Admitted *struct {
+			DPI       bool  `json:"dpi"`
+			Supported *bool `json:"dpiSupported"`
+		} `json:"admittedSettings"`
+	}
+	if json.Unmarshal(body, &config) != nil || config.Admitted == nil {
+		out["dpi_error"] = "the session has no recorded analysis settings"
+		return
+	}
+	dpi := map[string]any{"requested": config.Admitted.DPI}
+	if supported := config.Admitted.Supported; supported != nil {
+		dpi["available"] = *supported
+		dpi["enabled"] = config.Admitted.DPI && *supported
+	} else {
+		dpi["note"] = "recorded before DPI availability was stored; enabled is unknown"
+	}
+	out["dpi"] = dpi
 }

@@ -2510,7 +2510,7 @@ Export metadata-only reproduction evidence, including failed captures. No source
 
 ### `get_session_info`
 
-Return metadata for one analysis session: completion status, error message if any, input filename and size, per-record-type audit counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. Use this to poll ingest or child analysis.
+Return metadata for one analysis session: completion status, error message if any, input filename and size, per-record-type audit counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. dpi reports whether the analysis requested deep packet inspection, whether the build could run it, and so whether it ran. Use this to poll ingest or child analysis.
 
 **Hints:** read-only, idempotent
 

@@ -22,6 +22,8 @@ func TestLargeEvidenceAndSessionInfoRemainInspectable(t *testing.T) {
 			io.WriteString(w, `{}`)
 		case "/api/investigation/capture":
 			w.Write(manifest)
+		case "/api/config":
+			io.WriteString(w, `{"admittedSettings":{"dpi":false,"dpiSupported":false}}`)
 		default:
 			t.Error("unexpected/global metadata request", r.URL)
 			w.WriteHeader(404)

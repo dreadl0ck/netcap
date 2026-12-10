@@ -1242,7 +1242,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 						config[i].Value = value
 					}
 				}
-				response["admittedSettings"] = map[string]any{"dpi": admitted.DPI, "payload": admitted.Payload, "networkDetection": admitted.NetworkDetection, "dnsResolutionContext": admitted.DNSContext, "bpf": admitted.BPF, "includeDecoders": admitted.IncludeDecoders, "excludeDecoders": admitted.ExcludeDecoders, "schemaFiles": len(admitted.SchemaHashes)}
+				response["admittedSettings"] = map[string]any{"dpi": admitted.DPI, "dpiSupported": admitted.DPISupported, "payload": admitted.Payload, "networkDetection": admitted.NetworkDetection, "dnsResolutionContext": admitted.DNSContext, "bpf": admitted.BPF, "includeDecoders": admitted.IncludeDecoders, "excludeDecoders": admitted.ExcludeDecoders, "schemaFiles": len(admitted.SchemaHashes)}
 				response["configurationOrigin"] = "admission snapshot for controlled options; other options are server runtime defaults; capture evidence records producer settings"
 			}
 			if data, err := artifactio.Read(r.Context(), selected.OutputDir, rulePackProvenanceFile, 4<<10); err == nil {

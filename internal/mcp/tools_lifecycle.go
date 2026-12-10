@@ -198,6 +198,7 @@ func (s *Server) handleWaitForSession(ctx context.Context, req mcplib.CallToolRe
 			if fStatus != "" {
 				out["status"] = fStatus
 			}
+			addSessionDPI(waitCtx, client, q, out)
 			return jsonResult(out), nil
 		}
 
