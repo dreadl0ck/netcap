@@ -865,21 +865,21 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
         <Box sx={VERSION_BOX_SX}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="caption" color="text.secondary">
-              {version.version}-
-              <Link
-                href={`https://github.com/dreadl0ck/netcap/commit/${version.commit}`}
-                passHref
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  color: 'inherit',
-                  textDecoration: 'none',
-                }}
-              >
-                <Box component="span" sx={VERSION_LINK_HOVER_SX}>
-                  {version.commit}
-                </Box>
-              </Link>
+              {version.version}
+              {status?.isServiceMode === false && version.commit && (
+                <>
+                  -
+                  <Link
+                    href={`https://github.com/dreadl0ck/netcap/commit/${version.commit}`}
+                    passHref
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    <Box component="span" sx={VERSION_LINK_HOVER_SX}>{version.commit}</Box>
+                  </Link>
+                </>
+              )}
             </Typography>
             <Box sx={{ display: 'flex', gap: 0.5 }}>
               <LearnModeToggle size="small" />
