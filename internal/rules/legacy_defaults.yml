@@ -299,6 +299,22 @@ rules:
     enabled: true
     threshold: 100
     threshold_window: 300
+  - name: Tor Network Traffic Detected
+    description: Tor onion routing traffic detected (anonymization network)
+    type: Connection
+    expression: '"TOR" in Applications'
+    severity: medium
+    mitre: [T1090.003]
+    tags: [tor, anonymization, suspicious]
+    enabled: true
+  - name: Tor-Like Relay Certificate
+    description: A public TLS connection carried a Tor-like server certificate. The certificate is supporting evidence; it does not identify the session by itself.
+    type: Connection
+    expression: 'IsPublicIP(DstIP) && TorLikeCertificateSHA256 != "" && !("TOR" in Applications)'
+    severity: medium
+    tags: [tor, tls, heuristic]
+    dedupe_by: [SrcIP, DstIP, DstPort]
+    enabled: true
   - name: Large Upload Pattern
     description: Alert when 20+ large HTTP POSTs (>100KB) detected within 600 seconds
     type: HTTP

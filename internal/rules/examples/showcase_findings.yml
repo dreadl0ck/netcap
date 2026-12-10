@@ -69,7 +69,7 @@ rules:
     expression: 'IsPublicIP(DstIP) && TorLikeCertificateSHA256 != "" && !("TOR" in Applications)'
     severity: medium
     tags: [tor, tls, heuristic]
-    dedupe_by: [SrcIP, DstIP, DstPort]
+    dedupe_by: [SrcIP]
     enabled: true
   - name: Repeated Opaque HTTP Check-In
     description: Repeated root POSTs with a small opaque body and an algorithmic-looking host. Legitimate telemetry is possible.

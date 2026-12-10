@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -91,6 +92,8 @@ func TestServiceRuleUsesConnectionEvidence(t *testing.T) {
 	if ssh == nil || ssh.Type != "Connection" {
 		t.Fatalf("expected a Connection rule, got %+v", ssh)
 	}
+	// Findings retain per-observation evidence; inventory keeps one service row.
+	ssh.Kind = KindFinding
 	replay, err := NewAuditReplay(&Config{Rules: []*Rule{ssh}}, alertWriterFunc(func(*types.Alert) error { return nil }))
 	if err != nil {
 		t.Fatal(err)
@@ -113,5 +116,26 @@ func TestServiceRuleUsesConnectionEvidence(t *testing.T) {
 	if got, err := replay.Evaluate(&types.Connection{TransportProto: "TCP", SrcIP: "192.0.2.2", DstIP: "192.0.2.1", SrcPort: "110", DstPort: "22",
 		TimestampFirst: 50, CounterSemantics: "tuple-cumulative", Established: true}); err != nil || got != 0 {
 		t.Fatalf("reply-first ephemeral port was reported as SSH: %d, %v", got, err)
+	}
+}
+
+func TestServiceInventoryDeduplicatesAcrossClients(t *testing.T) {
+	rule := exampleRules(t, "important_ports.yml")["POP3 Detected"]
+	r, err := NewAuditReplay(&Config{Rules: []*Rule{rule}}, alertWriterFunc(func(*types.Alert) error { return nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, scope := range []string{"first", "first", "second"} {
+		flow := initiatedFlow("110")
+		flow.SrcIP = fmt.Sprintf("10.0.0.%d", i+1)
+		flow.ObservationID = flow.SrcIP
+		flow.NetworkScope = scope
+		want := 1
+		if i == 1 {
+			want = 0
+		}
+		if got, err := r.Evaluate(flow); err != nil || got != want {
+			t.Fatalf("flow %d: emitted %d, wanted %d: %v", i, got, want, err)
+		}
 	}
 }

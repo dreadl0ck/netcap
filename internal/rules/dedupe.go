@@ -36,7 +36,10 @@ func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope strin
 		key = strconv.Quote(src) + ":" + strconv.Quote(dst) + ":" + strconv.Quote(secret.User) + ":" + strconv.Quote(secret.Service)
 	}
 	if flow, isFlow := record.(*types.Connection); isFlow && slices.Equal(rule.DedupeBy, flowServiceKey) {
-		if flow.ObservationID != "" {
+		if rule.EffectiveKind() == KindInventory {
+			ok = flow.DstIP != "" && flow.DstPort != ""
+			key = strconv.Quote(flow.NetworkScope) + ":" + strconv.Quote(flow.DstIP) + ":" + strconv.Quote(flow.DstPort)
+		} else if flow.ObservationID != "" {
 			key, ok = "observation:"+flow.ObservationID, true
 		} else if ok {
 			key = strconv.Quote(flow.NetworkScope) + ":" + key

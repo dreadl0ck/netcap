@@ -402,6 +402,7 @@ rules:
     mitre: ["T1090.003"]
     tags: ["tor", "anonymization", "suspicious"]
     enabled: true
+    dedupe_by: [SrcIP]
 
   # IRC Traffic Detection
   - name: IRC Traffic Detected
