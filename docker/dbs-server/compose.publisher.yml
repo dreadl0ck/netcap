@@ -1,6 +1,6 @@
 services:
   publisher:
-    image: dreadl0ck/netcap-dbs-server:signed-190061c1@sha256:b91afb7197703a72799a4b77604eb7d2fe61e7ee65fd374696df8e17b1980208
+    image: registry.amsterdam-technologies.com/library/netcap-dbs-server:publisher-v0.16.20-5cac47ab31c7-20261209@sha256:24a6b48caa274d88cdc91e8f4b1d91ffc4d90c94cf3b1a06051d882494197df6
     restart: unless-stopped
     user: "1000:1000"
     read_only: true
