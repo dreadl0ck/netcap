@@ -23,14 +23,49 @@ package collector
 
 import (
 	"context"
-	stdErrors "errors"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/pcap"
 	"github.com/pkg/errors"
 )
+
+// openLiveHandle is replaced by tests to replay a capture file as a live source.
+var openLiveHandle = openPcapLive
+
+// openPcapLive requests a larger kernel capture buffer when bufferBytes > 0.
+// Any failure on that path, including activation warnings that pcap_open_live
+// accepts, falls back to OpenLive so the device opens exactly as before.
+func openPcapLive(iface string, snaplen int, promisc bool, timeout time.Duration, bufferBytes int) (*pcap.Handle, error) {
+	if bufferBytes > 0 {
+		if inactive, err := pcap.NewInactiveHandle(iface); err == nil {
+			handle, err := activatePcapLive(inactive, snaplen, promisc, timeout, bufferBytes)
+			inactive.CleanUp()
+			if err == nil {
+				return handle, nil
+			}
+		}
+	}
+	return pcap.OpenLive(iface, int32(snaplen), promisc, timeout)
+}
+
+func activatePcapLive(inactive *pcap.InactiveHandle, snaplen int, promisc bool, timeout time.Duration, bufferBytes int) (*pcap.Handle, error) {
+	if err := inactive.SetSnapLen(snaplen); err != nil {
+		return nil, err
+	}
+	if err := inactive.SetPromisc(promisc); err != nil {
+		return nil, err
+	}
+	if err := inactive.SetTimeout(timeout); err != nil {
+		return nil, err
+	}
+	if err := inactive.SetBufferSize(bufferBytes); err != nil {
+		return nil, err
+	}
+	return inactive.Activate()
+}
 
 // CollectLive starts collection of data from the given interface
 // optionally a bpf can be supplied.
@@ -48,12 +83,12 @@ func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultE
 		c.captureRunError = resultErr
 		finish()
 		c.cleanup(false)
-		resultErr = stdErrors.Join(resultErr, c.flowExportError, c.captureEvidenceError, c.artifactAnalysisError)
+		resultErr = c.liveCaptureResult(resultErr)
 	}()
 
 	// open interface in live mode
-	// snaplen, promiscuous mode and the timeout value can be configured over the collector instance
-	handle, err := pcap.OpenLive(iface, int32(c.config.SnapLen), c.config.Promisc, c.liveReadTimeout())
+	// snaplen, promiscuous mode, the timeout and the kernel buffer can be configured over the collector instance
+	handle, err := openLiveHandle(iface, c.config.SnapLen, c.config.Promisc, c.liveReadTimeout(), c.config.LiveBufferBytes)
 	if err != nil {
 		return err
 	}

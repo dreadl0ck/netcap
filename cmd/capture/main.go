@@ -394,6 +394,22 @@ func Run() {
 	}
 }
 
+// validateLocalLoss admits page and payload loss for direct offline and live
+// captures; completion-state loss stays offline only.
+func validateLocalLoss(pageLoss, payloadLoss, completionLoss bool) error {
+	direct := !flagService && (flagInput != "" || flagInterface != "")
+	if completionLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPStateBytes <= 0) {
+		return errors.New("local-completion-state-loss requires offline -read, a positive TCP state budget, and incremental HTTP disabled")
+	}
+	if payloadLoss && (!direct || flagIncrementalHTTP || flagMaxRetainedTCPBytes <= 0) {
+		return errors.New("local-retained-payload-loss requires offline -read or live -iface, a positive TCP payload budget, and incremental HTTP disabled")
+	}
+	if pageLoss && (!direct || flagIncrementalHTTP || flagMaxRetainedReassemblyBytes <= 0) {
+		return errors.New("local-reassembly-page-loss requires offline -read or live -iface, a positive TCP page budget, and incremental HTTP disabled")
+	}
+	return nil
+}
+
 // RunWithContext runs the capture command with a CLI context.
 func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	behaviorCommand := c
@@ -402,14 +418,8 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	localReassemblyPageLoss := c.Bool("local-reassembly-page-loss")
 	localRetainedPayloadLoss := c.Bool("local-retained-payload-loss")
 	localCompletionStateLoss := c.Bool("local-completion-state-loss")
-	if localCompletionStateLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPStateBytes <= 0) {
-		return errors.New("local-completion-state-loss requires offline -read, a positive TCP state budget, and incremental HTTP disabled")
-	}
-	if localRetainedPayloadLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPBytes <= 0) {
-		return errors.New("local-retained-payload-loss requires offline -read, a positive TCP payload budget, and incremental HTTP disabled")
-	}
-	if localReassemblyPageLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedReassemblyBytes <= 0) {
-		return errors.New("local-reassembly-page-loss requires offline -read, a positive TCP page budget, and incremental HTTP disabled")
+	if err := validateLocalLoss(localReassemblyPageLoss, localRetainedPayloadLoss, localCompletionStateLoss); err != nil {
+		return err
 	}
 	if c.Bool("firewall-schema") {
 		return json.NewEncoder(c.Writer).Encode(firewallaudit.Discover())
@@ -878,6 +888,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 		WriteUnknownPackets:     !flagIgnoreUnknown,
 		Promisc:                 flagPromiscMode,
 		SnapLen:                 flagSnapLen,
+		LiveBufferBytes:         flagLiveBufferMB << 20,
 		BaseLayer:               utils.GetBaseLayer(flagBaseLayer),
 		DecodeOptions:           utils.GetDecodeOptions(flagDecodeOptions),
 		DPI:                     flagDPI,

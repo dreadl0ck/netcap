@@ -58,6 +58,12 @@ func interruptCapture(ctx, parent context.Context, closeHandle func()) func() {
 	return func() { close(stop); <-done }
 }
 
+// liveCaptureResult joins what a finished live capture reports after cleanup.
+// Local reassembly loss carries exit code 2, as for offline input.
+func (c *Collector) liveCaptureResult(err error) error {
+	return errors.Join(err, c.reassemblyCoverageError, c.flowExportError, c.captureEvidenceError, c.artifactAnalysisError)
+}
+
 const defaultLiveReadTimeout = 100 * time.Millisecond
 
 // libpcap Close cannot interrupt an idle read until its configured timeout

@@ -23,7 +23,6 @@ package collector
 
 import (
 	"context"
-	stdErrors "errors"
 	"fmt"
 	"io"
 	"time"
@@ -50,10 +49,10 @@ func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resu
 		c.captureRunError = resultErr
 		finish()
 		c.cleanup(false)
-		resultErr = stdErrors.Join(resultErr, c.flowExportError, c.captureEvidenceError, c.artifactAnalysisError)
+		resultErr = c.liveCaptureResult(resultErr)
 	}()
 
-	// use raw socket to fetch packet on linux live mode
+	// use raw socket to fetch packet on linux live mode; LiveBufferBytes does not apply to it
 	handle, err := pcapgo.NewEthernetHandle(i)
 	if err != nil {
 		return err

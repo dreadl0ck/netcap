@@ -99,6 +99,10 @@ type Config struct {
 	// Ethernet frame snaplength for live capture
 	SnapLen int
 
+	// LiveBufferBytes sets the libpcap kernel buffer for live capture on
+	// non-Linux systems; zero keeps the libpcap default.
+	LiveBufferBytes int
+
 	// Can be used to periodically free OS memory
 	FreeOSMem int
 

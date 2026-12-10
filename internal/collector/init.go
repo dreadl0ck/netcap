@@ -71,11 +71,12 @@ func (c *Collector) Init() (err error) {
 	if c.config.DecoderConfig.MaxAggregateStateBytes < 0 {
 		return fmt.Errorf("max-aggregate-state-bytes cannot be negative")
 	}
-	if c.config.DecoderConfig.LocalReassemblyPageLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedReassemblyBytes <= 0) {
-		return fmt.Errorf("local TCP page loss requires offline capture with a positive page budget and incremental HTTP disabled")
+	captured := c.captureKind == "file" || c.captureKind == "live"
+	if c.config.DecoderConfig.LocalReassemblyPageLoss && (!captured || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedReassemblyBytes <= 0) {
+		return fmt.Errorf("local TCP page loss requires offline or live capture with a positive page budget and incremental HTTP disabled")
 	}
-	if c.config.DecoderConfig.LocalRetainedPayloadLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPBytes <= 0) {
-		return fmt.Errorf("local TCP payload loss requires offline capture with a positive payload budget and incremental HTTP disabled")
+	if c.config.DecoderConfig.LocalRetainedPayloadLoss && (!captured || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPBytes <= 0) {
+		return fmt.Errorf("local TCP payload loss requires offline or live capture with a positive payload budget and incremental HTTP disabled")
 	}
 	if c.config.DecoderConfig.LocalCompletionStateLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPStateBytes <= 0) {
 		return fmt.Errorf("local TCP completion state loss requires offline capture with a positive state budget and incremental HTTP disabled")

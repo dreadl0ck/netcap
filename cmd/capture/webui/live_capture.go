@@ -10,8 +10,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dreadl0ck/netcap/defaults"
+	"github.com/dreadl0ck/netcap/internal/reassembly"
 )
 
 type liveCaptureRequest struct {
@@ -22,17 +26,53 @@ type liveCaptureRequest struct {
 }
 
 type ownedLiveCapture struct {
-	SessionID string             `json:"session_id"`
-	Interface string             `json:"interface"`
-	Output    string             `json:"-"`
-	Completed bool               `json:"completed"`
-	Error     string             `json:"error,omitempty"`
+	SessionID string `json:"session_id"`
+	Interface string `json:"interface"`
+	Output    string `json:"-"`
+	Completed bool   `json:"completed"`
+	Error     string `json:"error,omitempty"`
+	// Warning is liveCoverageWarning when a completed capture is partial;
+	// Coverage carries the manifest's reason, as in the input-file listing.
+	Warning   string             `json:"warning,omitempty"`
+	Coverage  string             `json:"coverage,omitempty"`
 	Deadline  time.Time          `json:"deadline"`
 	StartedAt time.Time          `json:"started_at"`
 	InputFile string             `json:"inputFile"`
 	Stopping  bool               `json:"stopping"`
 	Packets   *uint64            `json:"packets,omitempty"`
 	Cancel    context.CancelFunc `json:"-"`
+}
+
+const liveCoverageWarning = "coverage"
+
+// Live capture bounds. Holes left by kernel drops are never retransmitted
+// into the capture, so data queued behind them is delivered within seconds.
+const (
+	liveTCPBytes             = 16 << 20
+	liveReassemblyBytes      = 64 << 20
+	liveAggregateStateBytes  = 16 << 20
+	liveClosePendingTimeout  = 5 * time.Second
+	liveCloseInactiveTimeout = 2 * time.Minute
+)
+
+// liveReassemblyArgs pins the helper's worker count so that page pressure
+// forces gap delivery at 75% of the shared page budget, and lets budget
+// refusals degrade affected flows instead of cancelling the capture.
+func liveReassemblyArgs(rc RuntimeConfig, workers int) []string {
+	workers = max(1, workers)
+	args := []string{"-workers=" + strconv.Itoa(workers), "-close-pending-timeout=" + liveClosePendingTimeout.String(), "-close-inactive-timeout=" + liveCloseInactiveTimeout.String()}
+	if rc.MaxRetainedReassemblyBytes > 0 {
+		perWorker := max(1, rc.MaxRetainedReassemblyBytes*3/4/(int64(workers)*reassembly.PageAllocationBytes))
+		args = append(args, "-max-buffered-pages-total="+strconv.FormatInt(perWorker, 10), "-max-buffered-pages-per-conn="+strconv.FormatInt(max(1, min(1024, perWorker/2)), 10))
+	}
+	// The loss modes require incremental HTTP off; with it on, refusals still abort.
+	if rc.MaxRetainedReassemblyBytes > 0 && !rc.IncrementalHTTP {
+		args = append(args, "-local-reassembly-page-loss=true")
+	}
+	if rc.MaxRetainedTCPBytes > 0 && !rc.IncrementalHTTP {
+		args = append(args, "-local-retained-payload-loss=true")
+	}
+	return args
 }
 
 func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) {
@@ -193,10 +233,11 @@ func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) 
 	snapshot.Runtime.RetainPackets = true
 	snapshot.Runtime.PacketSegmentBytes = 1 << 20
 	snapshot.Runtime.PacketRetentionBytes = request.RetentionMB << 20
-	snapshot.Runtime.MaxRetainedTCPBytes = 16 << 20
-	snapshot.Runtime.MaxRetainedReassemblyBytes = 64 << 20
-	snapshot.Runtime.MaxRetainedTCPStateBytes = 16 << 20
-	snapshot.Runtime.MaxAggregateStateBytes = 16 << 20
+	snapshot.Runtime.MaxRetainedTCPBytes = liveTCPBytes
+	snapshot.Runtime.MaxRetainedReassemblyBytes = liveReassemblyBytes
+	// Zero leaves TCP connection state unbudgeted, so it cannot cancel the capture.
+	snapshot.Runtime.MaxRetainedTCPStateBytes = 0
+	snapshot.Runtime.MaxAggregateStateBytes = liveAggregateStateBytes
 	if _, err := s.settingsForJob(&AnalysisJob{settings: snapshot, OutputDir: out}); err != nil {
 		cancel()
 		http.Error(w, err.Error(), 500)
@@ -208,6 +249,7 @@ func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
+	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
 	args = append(args, "-bpf="+request.BPF, "-include="+s.loadDecoderConfig().IncludeDecoders, "-exclude="+s.loadDecoderConfig().ExcludeDecoders)
 	runner := s.liveRunner
 	if runner == nil {
@@ -243,9 +285,13 @@ func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) 
 		defer cancel()
 		defer snapshot.cleanup()
 		err := wait()
-		message := ""
+		message, coverage := "", ""
 		if err != nil {
-			message = liveCaptureFailure(err, out)
+			if note, ok := acceptPartialLiveCapture(err, out); ok {
+				coverage = note
+			} else {
+				message = liveCaptureFailure(err, out)
+			}
 		}
 		var manifest struct {
 			Packets *uint64 `json:"ingressPackets"`
@@ -258,11 +304,17 @@ func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) 
 		defer s.mu.Unlock()
 		state.Completed = true
 		state.Packets = manifest.Packets
-		if err != nil {
+		if message != "" {
 			state.Error = message
 		}
 		if state.Error != "" {
 			s.fileErrors[input] = FileError{InputFile: input, Error: state.Error, Timestamp: time.Now().Unix(), ErrorLogPath: filepath.Join(out, "live-capture.log")}
+		} else if coverage != "" {
+			state.Warning, state.Coverage = liveCoverageWarning, coverage
+			if s.fileCoverage == nil {
+				s.fileCoverage = make(map[string]string)
+			}
+			s.fileCoverage[input] = coverage
 		}
 		s.completedFiles[input] = state.Error == ""
 		s.isLiveMode = false
@@ -341,6 +393,7 @@ func (s *Server) deleteOwnedLive(w http.ResponseWriter, r *http.Request) {
 	delete(s.liveInputs, selected.InputFile)
 	delete(s.completedFiles, selected.InputFile)
 	delete(s.fileErrors, selected.InputFile)
+	delete(s.fileCoverage, selected.InputFile)
 	delete(s.fileOutputDirs, selected.InputFile)
 	delete(s.fileIDToPath, state.SessionID)
 	kept := s.inputFiles[:0]

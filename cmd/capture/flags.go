@@ -200,6 +200,18 @@ func GetFlags() []cli.Flag {
 			Usage:   "configure snaplen for live capture from interface",
 			Sources: cli.EnvVars("NC_SNAPLEN"),
 		},
+		&cli.IntFlag{
+			Name:    "live-buffer-mb",
+			Value:   32,
+			Usage:   "libpcap kernel buffer for live capture on macOS and Windows in MiB (0 = libpcap default); Linux packet sockets keep the system default",
+			Sources: cli.EnvVars("NC_LIVE_BUFFER_MB"),
+			Action: func(_ context.Context, _ *cli.Command, value int) error {
+				if value < 0 || value > 1024 {
+					return fmt.Errorf("live-buffer-mb must be between 0 and 1024")
+				}
+				return nil
+			},
+		},
 		&cli.BoolFlag{
 			Name:    "time",
 			Usage:   "print processing time even in quiet mode",
@@ -679,8 +691,8 @@ func GetFlags() []cli.Flag {
 			},
 		},
 		&cli.BoolFlag{Name: "incremental-http", Usage: "opt HTTP/1 with observed TCP handshake into bounded transaction-time decoding; other protocols remain completion-only", Sources: cli.EnvVars("NC_INCREMENTAL_HTTP")},
-		&cli.BoolFlag{Name: "local-reassembly-page-loss", Usage: "continue offline capture when the TCP page budget refuses an allocation; omit application decoding on affected flows and exit 2"},
-		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},
+		&cli.BoolFlag{Name: "local-reassembly-page-loss", Usage: "continue offline or live capture when the TCP page budget refuses an allocation; omit application decoding on affected flows and exit 2"},
+		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline or live capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},
 		&cli.BoolFlag{Name: "local-completion-state-loss", Usage: "continue offline capture after an application completion working-state refusal and exit 2 for partial coverage; TCP connection-pool exhaustion still fails capture"},
 		&cli.BoolFlag{Name: "capture-time-idle-expiry", Usage: "expire offline TCP state at monotonic packet-time watermarks (one-second capture-time maintenance); EOF flushes remaining state", Sources: cli.EnvVars("NC_CAPTURE_TIME_IDLE_EXPIRY")},
 		&cli.Int64Flag{

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -259,9 +260,10 @@ func TestMCPOwnedLiveCaptureFakeRunnerLifecycle(t *testing.T) {
 		ID string `json:"session_id"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &result)
-	for _, want := range []string{"-promisc=false", "-retain-packets=true", "-packet-retention-mb=2", "-max-retained-tcp-bytes=16777216"} {
-		if !strings.Contains(strings.Join(arguments, "\n"), want) {
-			t.Fatalf("missing live bound %s", want)
+	for _, want := range []string{"-promisc=false", "-retain-packets=true", "-packet-retention-mb=2", "-max-retained-tcp-bytes=16777216", "-max-retained-reassembly-bytes=67108864",
+		"-max-retained-tcp-state-bytes=0", "-close-pending-timeout=5s", "-close-inactive-timeout=2m0s", "-local-reassembly-page-loss=true", "-local-retained-payload-loss=true"} {
+		if !slices.Contains(arguments, want) {
+			t.Fatalf("missing live bound %s in %v", want, arguments)
 		}
 	}
 	busy := httptest.NewRecorder()

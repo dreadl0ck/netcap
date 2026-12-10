@@ -57,6 +57,7 @@ var (
 	flagIgnoreUnknown                  bool
 	flagPromiscMode                    bool
 	flagSnapLen                        int
+	flagLiveBufferMB                   int
 	flagTime                           bool
 	flagBaseLayer                      string
 	flagDecodeOptions                  string
@@ -208,6 +209,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagIgnoreUnknown = c.Bool("ignore-unknown")
 	flagPromiscMode = c.Bool("promisc")
 	flagSnapLen = c.Int("snaplen")
+	flagLiveBufferMB = c.Int("live-buffer-mb")
 	flagTime = c.Bool("time")
 	flagBaseLayer = c.String("base")
 	flagDecodeOptions = c.String("opts")
