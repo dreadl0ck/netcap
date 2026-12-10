@@ -65,12 +65,19 @@ decoded bodies as `DecodedPayload`. `Payload` always retains the captured form.
 | Link type | Framing and downstream decoding |
 | --- | --- |
 | 3, AX.25 | UI and negotiated I-frame IPv4/ARP dispatch; basic/extended sequence fields require observed SABM/SABME and reverse UA. Unknown control modes/PIDs remain opaque |
+| 106, Linux ATM CLIP | Raw IPv4/IPv6 or LLC/SNAP |
+| 107/180, Frame Relay | Q.922 address and DLCI; RFC 2427 NLPID (IPv4, IPv6, PPP, SNAP routed/bridged), Cisco Ethertype and bridged Ethernet, as Wireshark's FRF 3.2 default. Juniper (180) adds the `MGC` header and stripped-L2 IPv4/IPv6. Q.933, LMI, OSI and XID stay opaque |
+| 109, OpenBSD ENC | AF in either byte order, SPI, flags; IPv4/IPv6 |
 | 165, BACnet MS/TP | CRC8/CRC16/COBS/CRC32K; checksum-valid NPDU/APDU metadata shares `internal/bacnet` with BACnet/IP. Frame 34 supports scoped 6LoBAC/IPHC IPv6 dispatch. Unknown contexts, vendor bodies and unreassembled APDU segments are qualified |
+| 170/171, GFP | G.7041 core/type/extension headers and payload FCS; frame-mapped Ethernet, PPP, MPLS, IPv4, IPv6. Idle, control and transparent-mapped client data stay opaque |
 | 187/201, Bluetooth HCI H4 | Controller/version/address events, bounded ACL/L2CAP reconstruction, signalling, ATT headers/handles/UUIDs/MTU and SMP pairing metadata. Directionless fragments, SCO/ISO codecs and dynamic channel profiles remain qualified; ATT values and SMP keys are not copied into metadata |
+| 202, AX.25 KISS | Data frames (with or without ACK identifier) decode as AX.25 above; TNC parameter commands stay opaque |
 | 209, Linux I2C | Six-byte bus/event/flags/address header; explicit EEPROM-8/EEPROM-16 profiles expose transfer lengths and write address pointers |
 | 243, MPEG-2 TS | Continuity-aware PAT/PMT section assembly and CRC32, bounded PES header/PTS/DTS parsing, H.264/H.265 SPS dimensions/profile/level, IDR/IRAP and MPEG-video/AAC-ADTS headers. This is media metadata, not audio/video rendering |
 | 252, Wireshark Upper PDU | Known dissectors plus registered `ethertype`, `ip.proto`, `ipv6.nxt`, `udp.port` numeric tables and the bounded `dns_udp` heuristic. The table value must immediately follow the selected table TLV. Unknown selectors stay opaque; exported addresses do not fabricate IP headers |
+| 259, EPON | 8/7/6-byte preamble, LLID and DPoE security octet; Ethernet unless the payload is encrypted |
 | 266, Darwin USB | Versioned URB headers, 64-bit IDs, control setup and bounded ISO descriptors; standard device/configuration/string and HID report descriptors are matched to captured control requests. Explicit HID boot profiles decode reports. These profiles also support USB 189/220/249 |
+| 279, EBHSCR | 32-byte header with major number, channel and status; Ethernet (0x50) with or without FCS. CAN, LIN, FlexRay and other buses stay opaque |
 | 289, ATSC ALP | IPv4 segmentation/concatenation, TS restoration, LMT/RDT metadata, JSON/XML validation and bounded DEFLATE. Qualified ROHC UDP profile 0x0002 supports direct IPv4/IPv6 IR/IR-DYN, UO-0/UO-1 and basic UOR-2 with extensions 0/1; tunnel chains, extension lists and extensions 2/3 remain qualified |
 | 300, MDB | Direction/checksum metadata; explicit coin-changer/bill-validator profiles identify commands and decode checksum-valid setup replies matched to the preceding request |
 

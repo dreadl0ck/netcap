@@ -134,9 +134,14 @@ func decodeMPEGTS(data []byte, p gopacket.PacketBuilder) error {
 }
 
 func decodeAX25(data []byte, p gopacket.PacketBuilder) error {
-	f := busFrame(3, "AX.25")
+	return decodeAX25From(data, 0, busFrame(3, "AX.25"), p)
+}
+
+// decodeAX25From decodes the AX.25 frame at data[start:]; offsets in f stay
+// relative to data, so an encapsulating header remains part of f.Header.
+func decodeAX25From(data []byte, start int, f *linkaudit.LinkFrame, p gopacket.PacketBuilder) error {
 	var addresses []string
-	offset := 0
+	offset := start
 	for {
 		if len(addresses) >= 10 || len(data)-offset < 7 {
 			return badLink("AX.25 address chain exceeds frame or limit")

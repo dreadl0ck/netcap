@@ -26,5 +26,5 @@ func captureBusDecoder(link layers.LinkType) gopacket.Decoder {
 	case 300:
 		return gopacket.DecodeFunc(decodeMDB)
 	}
-	return nil
+	return captureWANDecoder(link)
 }
