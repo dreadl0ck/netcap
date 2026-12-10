@@ -81,6 +81,33 @@ rules:
     threshold_window: 300
     group_by: [SrcIP, Host]
     enabled: true
+  - name: Repeated PHP Form Check-In
+    description: A client repeatedly sent host and build identifiers to a public PHP endpoint. Correlate with other evidence before attributing the traffic.
+    type: HTTP
+    expression: 'Method == "POST" && IsPublicIP(DstIP) && MatchesPattern(URL, "(?i)/(forum|about|gate)\\.php(\\?|$)") && HasKey(Parameters, "GUID") && HasKey(Parameters, "BUILD") && HasKey(Parameters, "INFO") && HasKey(Parameters, "WIN")'
+    severity: medium
+    tags: [http, check-in, c2]
+    threshold: 5
+    threshold_window: 1800
+    group_by: [SrcIP, Host, URL]
+    dedupe_by: [SrcIP, Host, URL]
+    enabled: true
+  - name: Encoded Email In Document Link
+    description: A public document link contains a base64-encoded email address in its document parameter.
+    type: HTTP
+    expression: 'Method == "GET" && IsPublicIP(DstIP) && MatchesPattern(URL, "(?i)/viewdoc/file\\.php\\?") && HasKey(Parameters, "document") && EncodedEmail(Parameters["document"])'
+    severity: medium
+    tags: [http, phishing, privacy]
+    dedupe_by: [SrcIP, DstIP, Host]
+    enabled: true
+  - name: Indy HTTP Check-In With Host Identity
+    description: An Indy Library request to a public endpoint carries a hardware or workstation identifier.
+    type: HTTP
+    expression: 'Method != "" && IsPublicIP(DstIP) && MatchesPattern(UserAgent, "(?i)\\bIndy Library\\b") && MatchesPattern(URL, "(?i)[?&](?:mac=(?:[0-9a-f]{2}[-:]){5}[0-9a-f]{2}(?:&|$)|md=[^&]*(?:\\(|%28)[^&()]*-PC(?:\\)|%29))")'
+    severity: high
+    tags: [http, check-in, scripted-client]
+    dedupe_by: [SrcIP, DstIP, Host]
+    enabled: true
   - name: Scripted HTTP Ad Interaction
     description: A scripted ad-interaction client sent a MAC address to a public HTTP destination. This characterizes the traffic, not actual billing impact.
     type: HTTP

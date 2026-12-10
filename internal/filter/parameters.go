@@ -1,6 +1,29 @@
 package filter
 
-import "slices"
+import (
+	"encoding/base64"
+	"net/mail"
+	"slices"
+	"strings"
+)
+
+// EncodedEmail recognizes a bare base64-encoded address without exposing it.
+func EncodedEmail(value string) bool {
+	if len(value) < 8 || len(value) > 344 || strings.ContainsAny(value, "\r\n\t ") {
+		return false
+	}
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		decoded, err := encoding.Strict().DecodeString(value)
+		if err != nil {
+			continue
+		}
+		email := string(decoded)
+		addr, err := mail.ParseAddress(email)
+		_, domain, _ := strings.Cut(email, "@")
+		return err == nil && addr.Address == email && strings.Contains(domain, ".")
+	}
+	return false
+}
 
 // ParamMatches looks only at parsed parameter values. Limits are deterministic
 // and shared by the live and audit replay evaluators.
