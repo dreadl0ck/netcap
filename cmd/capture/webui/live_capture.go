@@ -250,6 +250,7 @@ func (s *Server) handleOwnedLiveCapture(w http.ResponseWriter, r *http.Request) 
 	}
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
 	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
+	args = append(args, "-live-flush-interval=2s")
 	args = append(args, "-bpf="+request.BPF, "-include="+s.loadDecoderConfig().IncludeDecoders, "-exclude="+s.loadDecoderConfig().ExcludeDecoders)
 	runner := s.liveRunner
 	if runner == nil {

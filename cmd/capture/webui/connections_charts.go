@@ -53,7 +53,7 @@ func (s *Server) handleConnectionsTopByTraffic(w http.ResponseWriter, r *http.Re
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsTopByTrafficChart(snapshot.rows, showLegend)
+	chart := generateConnectionsTopByTrafficChart(snapshot.currentRows(), showLegend)
 	html, err := injectFullHeightCSSForRequest(chart.Render, r)
 	if err != nil {
 		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
@@ -91,7 +91,7 @@ func (s *Server) handleConnectionsProtocols(w http.ResponseWriter, r *http.Reque
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsProtocolsChart(snapshot.rows, showLegend)
+	chart := generateConnectionsProtocolsChart(snapshot.currentRows(), showLegend)
 	html, err := injectFullHeightCSSForRequest(chart.Render, r)
 	if err != nil {
 		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
@@ -129,7 +129,7 @@ func (s *Server) handleConnectionsApplications(w http.ResponseWriter, r *http.Re
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsApplicationsChart(snapshot.rows, showLegend)
+	chart := generateConnectionsApplicationsChart(snapshot.currentRows(), showLegend)
 	html, err := injectFullHeightCSSForRequest(chart.Render, r)
 	if err != nil {
 		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
@@ -167,7 +167,7 @@ func (s *Server) handleConnectionsDuration(w http.ResponseWriter, r *http.Reques
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsDurationChart(snapshot.rows, showLegend)
+	chart := generateConnectionsDurationChart(snapshot.currentRows(), showLegend)
 	html, err := injectFullHeightCSSForRequest(chart.Render, r)
 	if err != nil {
 		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)

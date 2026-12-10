@@ -51,9 +51,12 @@ type protoWriter struct {
 	dWriter *delimited.Writer
 	pWriter *delimitedProtoWriter
 
-	file   *os.File
-	wc     *WriterConfig
-	closed bool
+	file    *os.File
+	wc      *WriterConfig
+	closed  bool
+	records int64
+	dirty   bool
+	commit  *AuditCommit
 }
 
 // newProtoWriter initializes and configures a new protoWriter instance.
@@ -158,6 +161,12 @@ func (w *protoWriter) Write(msg proto.Message) (resultErr error) {
 	if err := w.writePendingHeader(); err != nil {
 		return err
 	}
+	defer func() {
+		if resultErr == nil {
+			w.records++
+			w.dirty = true
+		}
+	}()
 
 	// Track disk I/O performance
 	if w.wc.PerfTracker != nil {
@@ -211,6 +220,9 @@ func (w *protoWriter) Flush() (resultErr error) {
 	if w.closed {
 		return nil
 	}
+	if !w.dirty && w.pendingHeader == nil {
+		return nil
+	}
 	w.initialize()
 	if err := w.writePendingHeader(); err != nil {
 		return err
@@ -223,10 +235,13 @@ func (w *protoWriter) Flush() (resultErr error) {
 		}
 	}
 
-	// For compressed streams, we need to flush the gzip writer too
-	// Note: This writes a sync point but doesn't close the stream
+	// Each published prefix ends at a complete gzip member, including its CRC.
 	if w.wc.Compress && w.gWriter != nil {
-		if err := w.gWriter.Flush(); err != nil {
+		if err := w.gWriter.Close(); err != nil {
+			return err
+		}
+		w.gWriter.Reset(w.file)
+		if err := w.gWriter.SetConcurrency(w.wc.CompressionBlockSize, runtime.GOMAXPROCS(0)*2); err != nil {
 			return err
 		}
 	}
@@ -236,7 +251,14 @@ func (w *protoWriter) Flush() (resultErr error) {
 		if err := w.file.Sync(); err != nil {
 			return err
 		}
+		if w.commit == nil {
+			w.commit = newAuditCommit()
+		}
+		if err := w.commit.publish(w.file, w.records, false); err != nil {
+			return err
+		}
 	}
+	w.dirty = false
 
 	return nil
 }
@@ -269,6 +291,9 @@ func (w *protoWriter) Close(numRecords int64) (name string, size int64) {
 				w.record(err)
 				ioLog.Error("remove empty audit file", zap.Error(err))
 			}
+			if w.commit != nil {
+				w.record(os.Remove(path + auditCommitSuffix))
+			}
 			return filepath.Base(path), 0
 		}
 		return "", 0
@@ -286,7 +311,10 @@ func (w *protoWriter) Close(numRecords int64) (name string, size int64) {
 	if w.wc.Compress {
 		w.record(closeGzipWriters(w.gWriter))
 	}
-
+	if w.commit != nil && w.file != nil && w.Error() == nil {
+		w.record(w.file.Sync())
+		w.record(w.commit.publish(w.file, w.records, true))
+	}
 
 	name, size, err := closeFileChecked(w.wc.Out, w.file, w.wc.Name, numRecords)
 	w.record(err)

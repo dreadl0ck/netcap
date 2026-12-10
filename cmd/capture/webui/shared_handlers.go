@@ -294,6 +294,10 @@ func HandleAuditRecords(outputDir string) http.HandlerFunc {
 		}
 
 		filePath := auditFilePath(outputDir, auditType)
+		if action == "follow" {
+			HandleAuditFollow(w, r, filePath, auditType)
+			return
+		}
 		if _, err := os.Stat(filePath); os.IsNotExist(err) {
 			filePath = strings.TrimSuffix(filePath, ".gz")
 		}
@@ -780,7 +784,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	var candidates *roaring.Bitmap
 	var indexedTotal int64
 	// The path-based index is not bound to the verified descriptor.
-	if len(communityIDs) > 0 && partialAuditContext(r) == nil {
+	if len(communityIDs) > 0 && partialAuditContext(r) == nil && (auditReader.commit == nil || auditReader.commit.Closed) {
 		if opened, statErr := auditReader.file.Stat(); statErr == nil {
 			candidates, indexedTotal, err = communitySelectedBitmap(r.Context(), filePath, opened, communityIDs)
 			if err != nil {

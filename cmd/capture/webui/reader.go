@@ -45,6 +45,7 @@ type AuditRecordReader struct {
 	gzReader        *gzip.Reader
 	delimitedReader *delimited.Reader
 	recordType      types.Type
+	commit          *netio.AuditCommit
 }
 
 // NewAuditRecordReader creates a new audit record reader
@@ -73,6 +74,15 @@ func (r auditContextReader) Read(p []byte) (int, error) {
 }
 
 func auditRecordReaderFromInput(file *os.File, reader io.Reader, compressed bool, wrap func(io.Reader) io.Reader) (*AuditRecordReader, error) {
+	commit, err := netio.ReadAuditCommit(file)
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	if commit != nil {
+		// Keep any stricter bound already supplied by an inventory or sealed reader.
+		reader = io.LimitReader(reader, commit.Bytes)
+	}
 	var gzReader *gzip.Reader
 	if wrap != nil {
 		reader = wrap(reader)
@@ -97,6 +107,7 @@ func auditRecordReaderFromInput(file *os.File, reader io.Reader, compressed bool
 		reader:          reader,
 		gzReader:        gzReader,
 		delimitedReader: delimited.NewReader(reader),
+		commit:          commit,
 	}, nil
 }
 

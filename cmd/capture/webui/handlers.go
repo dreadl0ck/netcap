@@ -349,6 +349,8 @@ func (s *Server) handleInputFiles(w http.ResponseWriter, r *http.Request) {
 		if isLive {
 			fileInfo.Name = "Live " + live.Interface
 			fileInfo.SourceKind = "live-retained-segments"
+			fileInfo.Live = !live.Completed
+			fileInfo.CaptureInterface = live.Interface
 		}
 		if upload, ok := uploads[path]; ok {
 			fileInfo.Name = upload.Filename
@@ -732,7 +734,8 @@ func (s *Server) handleSetDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if file is completed
-	if !s.completedFiles[req.InputFile] {
+	live := s.liveInputs[req.InputFile]
+	if !s.completedFiles[req.InputFile] && (live == nil || live.Completed || live.Error != "") {
 		http.Error(w, "File processing not yet complete", http.StatusBadRequest)
 		return
 	}

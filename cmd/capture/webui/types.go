@@ -30,6 +30,8 @@ type FileInfo struct {
 	ModifiedTime     int64                 `json:"modifiedTime"`
 	IsCompleted      bool                  `json:"isCompleted"`
 	SourceKind       string                `json:"sourceKind,omitempty"`
+	Live             bool                  `json:"live,omitempty"`
+	CaptureInterface string                `json:"captureInterface,omitempty"`
 	Error            *string               `json:"error,omitempty"`
 	ErrorLogPath     *string               `json:"errorLogPath,omitempty"`   // Path to detailed error log file
 	Coverage         string                `json:"coverage,omitempty"`       // Why a completed analysis is partial
