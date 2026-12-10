@@ -35,8 +35,15 @@ func TestFingerprintPagesKeepTiedTypesInOrderAcrossRebuilds(t *testing.T) {
 	dir := t.TempDir()
 	s := newTimelineTestServer(dir)
 	for stamp := int64(1); stamp <= 4; stamp++ {
-		writeTimelineAuditFile(t, dir, "HTTP", types.Type_NC_HTTP, []proto.Message{&types.HTTP{Ja4H: "shared", Timestamp: stamp}})
-		writeTimelineAuditFile(t, dir, "SSH", types.Type_NC_SSH, []proto.Message{&types.SSH{Ja4Ssh: "shared", Timestamp: stamp}})
+		httpPath := writeTimelineAuditFile(t, dir, "HTTP", types.Type_NC_HTTP, []proto.Message{&types.HTTP{Ja4H: "shared", Timestamp: stamp}})
+		sshPath := writeTimelineAuditFile(t, dir, "SSH", types.Type_NC_SSH, []proto.Message{&types.SSH{Ja4Ssh: "shared", Timestamp: stamp}})
+		// Equal-sized rewrites need distinct mtimes on coarse filesystems.
+		modified := time.Unix(stamp*2, 0)
+		for _, path := range []string{httpPath, sshPath} {
+			if err := os.Chtimes(path, modified, modified); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for _, field := range []string{"count", "fingerprint", "hosts"} {
 			for offset, want := range []string{"JA4H", "JA4SSH"} {
 				w := httptest.NewRecorder()
