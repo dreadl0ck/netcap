@@ -1882,3 +1882,36 @@ rules:
     - evasion
     - protocol-anomaly
     enabled: true
+  - name: Web Scanner Activity
+    description: 'One client sends 50+ requests with scanner user agents within 120 seconds'
+    type: HTTP
+    expression: MatchesPattern(UserAgent, "(?i)(nikto|nmap|masscan|sqlmap|burp|nessus|acunetix)")
+    severity: low
+    mitre: [T1595.002]
+    tags: [scanner]
+    enabled: true
+    group_by: [SrcIP]
+    threshold: 50
+    threshold_window: 120
+  - name: Excessive HTTP Errors Client
+    description: 'One client receives 50+ HTTP 4xx/5xx responses within 300 seconds'
+    type: HTTP
+    expression: StatusCode >= 400
+    severity: low
+    mitre: [T1595.002]
+    tags: [scanning]
+    enabled: true
+    group_by: [SrcIP]
+    threshold: 50
+    threshold_window: 300
+  - name: HTTP 404 Scanning
+    description: 'One client receives 100+ HTTP 404 responses within 300 seconds, indicating directory or file scanning'
+    type: HTTP
+    expression: StatusCode == 404
+    severity: low
+    mitre: [T1595.002]
+    tags: [scanning]
+    enabled: true
+    group_by: [SrcIP]
+    threshold: 100
+    threshold_window: 300

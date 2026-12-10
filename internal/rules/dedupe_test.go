@@ -78,6 +78,35 @@ func TestDedupeByIsValidatedAndBounded(t *testing.T) {
 	}
 }
 
+func TestScannerCooldownKeepsIndependentTargetsAndRearms(t *testing.T) {
+	rule := exampleRules(t, "web_attacks.yml")["HTTP 404 Scanning"]
+	var alerts []*types.Alert
+	r, err := NewAuditReplay(&Config{Rules: []*Rule{rule}}, alertWriterFunc(func(a *types.Alert) error {
+		alerts = append(alerts, a)
+		return nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(timestamp time.Duration, dst string, n int) {
+		t.Helper()
+		for i := range n {
+			feed(t, r, &types.HTTP{Timestamp: at(timestamp + time.Duration(i)*time.Millisecond), Method: "GET", SrcIP: "10.0.0.1", DstIP: dst, StatusCode: 404})
+		}
+	}
+	send(time.Second, "10.0.0.2", 99)
+	send(2*time.Second, "10.0.0.3", 99)
+	if len(alerts) != 0 {
+		t.Fatal("combined requests to different servers reached a threshold")
+	}
+	send(3*time.Second, "10.0.0.2", 401)
+	send(4*time.Second, "10.0.0.3", 1)
+	send(5*time.Minute+4*time.Second, "10.0.0.2", 100)
+	if len(alerts) != 3 || alerts[0].DstIP != "10.0.0.2" || alerts[1].DstIP != "10.0.0.3" || alerts[2].DstIP != "10.0.0.2" {
+		t.Fatalf("expected one alert per target per cooldown, got %v", alerts)
+	}
+}
+
 func TestInfoRulesAreInventoryUnlessTheySayOtherwise(t *testing.T) {
 	record := &types.TCP{SrcIP: "10.0.0.1", DstIP: "10.0.0.2", SYN: true}
 	for _, tc := range []struct {

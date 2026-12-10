@@ -83,7 +83,7 @@ type Rule struct {
 
 	// DedupeBy alerts once per distinct value of these fields, replacing the
 	// engine's default SrcIP/DstIP key; DedupeWindow (seconds of record time,
-	// 0 for the whole run) re-arms it. Only for rules without a threshold.
+	// 0 for the whole run) re-arms it. Grouped thresholds dedupe after a hit.
 	DedupeBy     []string `yaml:"dedupe_by,omitempty"`
 	DedupeWindow int      `yaml:"dedupe_window,omitempty"`
 
@@ -358,8 +358,8 @@ func CompileRules(config *Config) error {
 			return fmt.Errorf("rule %s: kind must be %q or %q", rule.Name, KindFinding, KindInventory)
 		}
 		if len(rule.DedupeBy) > 0 {
-			if rule.Threshold > 1 || rule.Sequence != nil {
-				return fmt.Errorf("rule %s: dedupe_by requires a single-match or distinct-cardinality rule", rule.Name)
+			if rule.Threshold > 1 && len(rule.GroupBy) == 0 || rule.Sequence != nil {
+				return fmt.Errorf("rule %s: dedupe_by requires a single-match, distinct-cardinality or grouped threshold rule without a sequence", rule.Name)
 			}
 			if recordType != types.Type_NC_Secret || !slices.Equal(rule.DedupeBy, credentialEndpointKey) {
 				if err := validateGroupFields(rule.DedupeBy, recordType); err != nil {

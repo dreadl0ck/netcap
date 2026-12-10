@@ -175,16 +175,18 @@ rules:
 
   # Web Scanner Activity
   - name: Web Scanner Activity
-    description: 'One client sends 50+ requests with scanner user agents within 120 seconds'
+    description: 'One client sends 50+ requests with scanner user agents to one server within 120 seconds'
     type: HTTP
     expression: MatchesPattern(UserAgent, "(?i)(nikto|nmap|masscan|sqlmap|burp|nessus|acunetix)")
     severity: low
     mitre: ["T1595.002"]
     tags: ["scanner"]
     enabled: true
-    group_by: ["SrcIP"]
+    group_by: [SrcIP, DstIP]
     threshold: 50
     threshold_window: 120
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 120
 
   # ========================================
   # Lateral Movement
@@ -249,4 +251,3 @@ rules:
     distinct_field: DstIP
     distinct_threshold: 50
     threshold_window: 60
-

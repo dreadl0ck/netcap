@@ -28,7 +28,7 @@ var credentialEndpointKey = []string{"SrcIP", "DstIP", "User", "Service"}
 // ruleDuplicate reports whether rule already alerted for this record's
 // dedupe_by key within its window. Records missing a key field are not
 // deduplicated.
-func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord) bool {
+func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope string) bool {
 	key, ok := sequenceKey(record, rule.DedupeBy)
 	if secret, isSecret := record.(*types.Secret); isSecret && slices.Equal(rule.DedupeBy, credentialEndpointKey) {
 		src, dst := secret.Src(), secret.Dst()
@@ -41,6 +41,9 @@ func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord) bool {
 		} else if ok {
 			key = strconv.Quote(flow.NetworkScope) + ":" + key
 		}
+	}
+	if scope != "" {
+		key = strconv.Quote(scope) + ":" + key
 	}
 	if !ok || len(key) > 4096 {
 		return false

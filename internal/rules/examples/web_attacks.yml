@@ -340,29 +340,33 @@ rules:
 
   # Excessive HTTP Errors from Client
   - name: Excessive HTTP Errors Client
-    description: 'One client receives 50+ HTTP 4xx/5xx responses within 300 seconds'
+    description: 'One client receives 50+ HTTP 4xx/5xx responses from one server within 300 seconds'
     type: HTTP
     expression: StatusCode >= 400
     severity: low
     mitre: ["T1595.002"]
     tags: ["scanning"]
     enabled: true
-    group_by: ["SrcIP"]
+    group_by: [SrcIP, DstIP]
     threshold: 50
     threshold_window: 300
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
 
   # HTTP 404 Scanning
   - name: HTTP 404 Scanning
-    description: 'One client receives 100+ HTTP 404 responses within 300 seconds, indicating directory or file scanning'
+    description: 'One client receives 100+ HTTP 404 responses from one server within 300 seconds'
     type: HTTP
     expression: StatusCode == 404
     severity: low
     mitre: ["T1595.002"]
     tags: ["scanning"]
     enabled: true
-    group_by: ["SrcIP"]
+    group_by: [SrcIP, DstIP]
     threshold: 100
     threshold_window: 300
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
 
   # HTTP OPTIONS Enumeration
   - name: HTTP OPTIONS Enumeration

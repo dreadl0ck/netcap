@@ -402,7 +402,7 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record) {
+				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record, scope) {
 					continue
 				}
 			} else if rule.Threshold > 1 {
@@ -426,12 +426,14 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				// For threshold-based rules, skip deduplication since the threshold
-				// itself provides rate limiting. The threshold tracker already ensures
-				// we don't alert too frequently, and we want to alert each time the
-				// threshold is reached (not just once per dedup window).
+				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record, scope) {
+					if e.perfTracker != nil {
+						e.perfTracker.RecordRuleExecution(rule.Name, time.Since(ruleStart), true, false)
+					}
+					continue
+				}
 			} else if len(rule.DedupeBy) > 0 {
-				if e.ruleDuplicate(rule, record) {
+				if e.ruleDuplicate(rule, record, scope) {
 					matched = true
 					alertGenerated = false
 					if e.perfTracker != nil {
