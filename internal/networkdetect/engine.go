@@ -25,6 +25,7 @@ type Event struct {
 	KeepAliveEligible bool   `json:"keepAliveEligible,omitempty"`
 	Truncated         bool   `json:"truncated,omitempty"`
 	FIN               bool   `json:"fin,omitempty"`
+	AckFlag           bool   `json:"ackFlag,omitempty"` // Ack is meaningful only with the ACK flag
 	Ack               uint32 `json:"ack,omitempty"`
 	At                int64  `json:"at"`
 	Scope             Scope  `json:"scope"`
@@ -58,6 +59,7 @@ type Stats struct {
 	ConflictingOverlaps     uint64 `json:"conflictingOverlaps,omitempty"`
 	ConflictingOverlapBytes uint64 `json:"conflictingOverlapBytes,omitempty"`
 	StaleProbeCandidates    uint64 `json:"staleProbeCandidates,omitempty"`
+	AckedProbeOverlaps      uint64 `json:"ackedProbeOverlaps,omitempty"`
 	Matches                 uint64 `json:"matches"`
 	PendingAggregates       int    `json:"pendingAggregates"`
 	CapacityFlushes         uint64 `json:"capacityFlushes"`
@@ -346,6 +348,7 @@ func (e *Engine) Observe(ev Event) (alerts []*types.Alert, err error) {
 		key := flowKey(ev)
 		e.revokeFTP(key)
 		if f := e.flows[key]; f != nil {
+			f.recordAck(ev)
 			f.closed, f.last, f.ftpDisabled, f.ftp = true, ev.At, true, nil
 			for _, d := range f.directions {
 				d.prefixEnds = nil

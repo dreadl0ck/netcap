@@ -22,6 +22,32 @@ type direction struct {
 	ftpLine        []byte
 	prefixScanned  int
 	traits         prefixTraits
+	peerAck        uint32 // Highest sequence the peer acknowledged in an observed event.
+	peerAckKnown   bool
+}
+
+// recordAck notes what the sender of ev acknowledged of the opposite direction.
+// Pure ACKs produce no event, so this is a lower bound of what was acknowledged.
+func (f *flow) recordAck(ev Event) {
+	if !ev.AckFlag || ev.Truncated {
+		return
+	}
+	peer := endpoint(ev.DstIP, ev.DstPort)
+	d := f.directions[peer]
+	if d == nil {
+		d = &direction{}
+		f.directions[peer] = d
+	}
+	if !d.peerAckKnown || int32(ev.Ack-d.peerAck) > 0 {
+		d.peerAck, d.peerAckKnown = ev.Ack, true
+	}
+}
+
+// ackedProbe reports a keep-alive probe for the byte just below what the peer
+// already acknowledged. A receiver discards that byte, so it cannot change the
+// stream it accepted, whatever value the probe carries.
+func (d *direction) ackedProbe(ev Event) bool {
+	return !d.gap && !ev.Truncated && ev.KeepAliveEligible && len(ev.Payload) == 1 && d.peerAckKnown && ev.Seq+1 == d.peerAck
 }
 
 const overlapPrefixBytes = 4096
@@ -115,6 +141,7 @@ func (e *Engine) observeStream(ev Event, add func(string, string, string, string
 		e.flows[key] = f
 	}
 	f.last = ev.At
+	f.recordAck(ev)
 	source := endpoint(ev.SrcIP, ev.SrcPort)
 	d := f.directions[source]
 	if d == nil {
@@ -156,7 +183,9 @@ func (e *Engine) observeStream(ev Event, add func(string, string, string, string
 					conflicts++
 				}
 			}
-			if conflicts > 0 {
+			if conflicts > 0 && d.ackedProbe(ev) {
+				e.stats.AckedProbeOverlaps++
+			} else if conflicts > 0 {
 				e.stats.ConflictingOverlaps++
 				e.stats.ConflictingOverlapBytes += conflicts
 				samples := []string{"Different bytes at already observed TCP sequence positions within the retained 4096-byte prefix"}
