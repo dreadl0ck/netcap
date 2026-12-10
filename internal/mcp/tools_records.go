@@ -35,7 +35,9 @@ func (s *Server) registerRecordTools() error {
 						"Use list_audit_records to discover what's available in the session, "+
 						"and get_audit_record_fields to enumerate the queryable fields of a type.\n\n"+
 						"Supports the netcap filter-expression language in `filter` (an `expr`-style "+
-						"boolean over record fields). Results follow audit storage order, which can differ between runs and is not chronological. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore."),
+						"boolean over record fields). Records come oldest first by their own time, with equal times ordered by content, so the order does not depend on how capture workers interleaved their writes. "+
+						"sort=desc reverses that; sort=storage returns the order capture workers wrote the audit file, which is not chronological and differs between runs. "+
+						"summary.order reports the order applied. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore."),
 				mcplib.WithString("session_id",
 					mcplib.Description("Session identifier."),
 					mcplib.Required()),
@@ -50,6 +52,9 @@ func (s *Server) registerRecordTools() error {
 					mcplib.Max(500)),
 				mcplib.WithNumber("offset",
 					mcplib.Description("Offset in matching records; also supported with a filter.")),
+				mcplib.WithString("sort",
+					mcplib.Description("Order of returned records: asc (default, by record time), desc, or storage (audit file order; not chronological, differs between runs)."),
+					mcplib.Enum("asc", "desc", "storage")),
 				mcplib.WithBoolean("count_only",
 					mcplib.Description("If true, return no record bodies. summary.total counts matches, summary.scanned counts records read, and summary.count counts rows returned (zero).")),
 				mcplib.WithBoolean("allow_partial", mcplib.Description("Explicitly query an independently sealed audit stage even if overall analysis failed. The summary always identifies stage coverage, runId and stageGeneration.")),
@@ -144,6 +149,10 @@ func (s *Server) handleQueryAuditRecords(ctx context.Context, req mcplib.CallToo
 	}
 	countOnly := req.GetBool("count_only", false)
 	filterExpr := req.GetString("filter", "")
+	sortOrder := req.GetString("sort", "asc")
+	if sortOrder != "asc" && sortOrder != "desc" && sortOrder != "storage" {
+		return errResult(fmt.Errorf("sort must be asc, desc or storage")), nil
+	}
 
 	q := ref.sessionQueryParams()
 	allowPartial := false
@@ -178,6 +187,8 @@ func (s *Server) handleQueryAuditRecords(ctx context.Context, req mcplib.CallToo
 	}
 	if countOnly {
 		q.Set("countOnly", "true")
+	} else {
+		q.Set("sort", sortOrder)
 	}
 	q.Set("limit", strconv.Itoa(limit))
 	if offset > 0 {
@@ -205,6 +216,17 @@ func (s *Server) handleQueryAuditRecords(ctx context.Context, req mcplib.CallToo
 	}
 	if terminal != "complete" {
 		return errResult(fmt.Errorf("audit stream did not complete; no partial success is returned")), nil
+	}
+	if !countOnly {
+		// A backend that predates sort ignores it and answers in storage order without saying so.
+		var done struct{ Order string }
+		_ = json.Unmarshal(completeJSON, &done)
+		if done.Order == "" {
+			done.Order = "storage"
+		}
+		if done.Order != sortOrder {
+			return errResult(fmt.Errorf("audit backend returned %s order, not the requested %s; pass sort=storage or upgrade the backend", done.Order, sortOrder)), nil
+		}
 	}
 	if allowPartial {
 		var summary struct {

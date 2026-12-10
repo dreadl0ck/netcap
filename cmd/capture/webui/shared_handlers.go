@@ -694,6 +694,14 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			return
 		}
 	}
+	order, orderErr := parseAuditSort(query.Get("sort"))
+	if orderErr == nil && order != auditOrderStorage && !fullRecords {
+		orderErr = errors.New("sort requires full=true")
+	}
+	if orderErr != nil {
+		sendError(orderErr.Error())
+		return
+	}
 
 	// Create audit record reader
 	if sealed := partialAuditContext(r); sealed != nil && sealed.Stage.Records == 0 {
@@ -708,7 +716,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 				return
 			}
 		}
-		auditCompletion(w, r, 0, 0, 0, offset, time.Since(startTime).Milliseconds(), countOnly)
+		auditCompletion(w, r, 0, 0, 0, offset, time.Since(startTime).Milliseconds(), countOnly, order)
 		flusher.Flush()
 		return
 	}
@@ -805,6 +813,67 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	pageFull := false
 	remainingScanBytes := maxFullAuditScanBytes
 	response := http.NewResponseController(w)
+	var window *auditWindow
+	if order != auditOrderStorage && !countOnly {
+		window = newAuditWindow(offset+limit, order)
+	}
+
+	// emit writes one matching record and reports whether the response is over.
+	emit := func(record proto.Message) (done bool) {
+		// Convert record to JSON
+		jsonData, err := json.Marshal(record)
+		if err != nil {
+			log.Printf("[WebUI] JSON marshal error: %v", err)
+			return false
+		}
+
+		// Truncate large records to prevent UI issues with very large record types (e.g., DeviceProfile)
+		const maxRecordSize = 2000
+		if fullRecords {
+			jsonData, err = applyRecordProjection(jsonData, projection)
+			if err != nil {
+				sendError(err.Error())
+				return true
+			}
+			if len(jsonData) > 16<<20 {
+				sendError("record exceeds 16 MiB; select smaller fields with fields")
+				return true
+			}
+			if count > 0 && pageBytes+len(jsonData) > 80<<10 {
+				pageFull = true
+				return false
+			}
+			pageBytes += len(jsonData)
+		} else if len(jsonData) > maxRecordSize {
+			// Create a truncated response with valid JSON structure
+			truncatedData := map[string]any{
+				"_truncated":     true,
+				"_originalSize":  len(jsonData),
+				"_truncatedData": string(jsonData[:maxRecordSize]) + "...",
+			}
+			jsonData, _ = json.Marshal(truncatedData)
+		}
+
+		if err := writeAuditRecordEvent(w, jsonData); err != nil {
+			return true
+		}
+		if err := response.Flush(); err != nil {
+			return true
+		}
+
+		count++
+
+		// Send progress update every 100 records returned
+		if count%100 == 0 {
+			if _, err := fmt.Fprintf(w, "event: progress\ndata: {\"count\": %d, \"scanned\": %d}\n\n", count, totalScanned); err != nil {
+				return true
+			}
+			if err := response.Flush(); err != nil {
+				return true
+			}
+		}
+		return false
+	}
 
 	for {
 		if r.Context().Err() != nil {
@@ -872,72 +941,32 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			matchedCount++
 		}
 
-		if countOnly || matchedCount <= offset {
+		if countOnly {
+			continue
+		}
+		if window != nil {
+			// The order is only known once the scan ends, so offset applies to the window.
+			if err := window.offerRecord(record, totalScanned, raw); err != nil {
+				sendError(err.Error())
+				return
+			}
+			continue
+		}
+		if matchedCount <= offset {
 			continue
 		}
 
 		// Only send records if we haven't reached the limit yet
 		// But continue scanning to get accurate totalScanned count
 		if count < limit && !pageFull {
-			// Convert record to JSON
-			jsonData, err := json.Marshal(record)
-			if err != nil {
-				log.Printf("[WebUI] JSON marshal error: %v", err)
-				continue
-			}
-
-			// Truncate large records to prevent UI issues with very large record types (e.g., DeviceProfile)
-			const maxRecordSize = 2000
-			if fullRecords {
-				jsonData, err = applyRecordProjection(jsonData, projection)
-				if err != nil {
-					sendError(err.Error())
-					return
-				}
-				if len(jsonData) > 16<<20 {
-					sendError("record exceeds 16 MiB; select smaller fields with fields")
-					return
-				}
-				if count > 0 && pageBytes+len(jsonData) > 80<<10 {
-					pageFull = true
-					continue
-				}
-				pageBytes += len(jsonData)
-			} else if len(jsonData) > maxRecordSize {
-				// Create a truncated response with valid JSON structure
-				truncatedData := map[string]any{
-					"_truncated":     true,
-					"_originalSize":  len(jsonData),
-					"_truncatedData": string(jsonData[:maxRecordSize]) + "...",
-				}
-				jsonData, _ = json.Marshal(truncatedData)
-			}
-
-			if err := writeAuditRecordEvent(w, jsonData); err != nil {
+			if emit(record) {
 				return
-			}
-			if err := response.Flush(); err != nil {
-				return
-			}
-
-			count++
-
-			// Send progress update every 100 records returned
-			if count%100 == 0 {
-				if _, err := fmt.Fprintf(w, "event: progress\ndata: {\"count\": %d, \"scanned\": %d}\n\n", count, totalScanned); err != nil {
-					return
-				}
-				if err := response.Flush(); err != nil {
-					return
-				}
 			}
 		}
 
 		// Continue scanning all records even after reaching limit
 		// to get accurate totalScanned count
 	}
-
-	executionTime := time.Since(startTime)
 
 	// Send completion event with execution time
 	if sealed := partialAuditContext(r); sealed != nil {
@@ -953,10 +982,26 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			return
 		}
 	}
+	if window != nil {
+		ordered := window.sorted()
+		for _, item := range ordered[min(offset, len(ordered)):] {
+			if count >= limit || pageFull || r.Context().Err() != nil {
+				break
+			}
+			record, err := auditReader.DecodeRecord(item.frame)
+			if err != nil {
+				sendError(fmt.Sprintf("Failed to decode audit record: %v", err))
+				return
+			}
+			if emit(record) {
+				return
+			}
+		}
+	}
 	if r.Context().Err() != nil {
 		return
 	}
-	auditCompletion(w, r, matchedCount, totalScanned, count, offset, executionTime.Milliseconds(), countOnly)
+	auditCompletion(w, r, matchedCount, totalScanned, count, offset, time.Since(startTime).Milliseconds(), countOnly, order)
 	flusher.Flush()
 }
 

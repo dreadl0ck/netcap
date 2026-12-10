@@ -19,7 +19,7 @@ func TestQueryValidatesNumbersAndCanonicalizesTypes(t *testing.T) {
 			t.Error("noncanonical audit type", r.URL)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"count\":0}\n\n")
+		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"count\":0,\"order\":\"asc\"}\n\n")
 	}))
 	defer backend.Close()
 	s, err := New(Options{BaseURL: backend.URL})

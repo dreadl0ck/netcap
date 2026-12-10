@@ -20,7 +20,7 @@ func TestOversizedAuditRecordHasCompleteArtifact(t *testing.T) {
 			t.Error("full structured records not requested")
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "event: record\ndata: %s\n\nevent: complete\ndata: {\"total\":1,\"count\":1}\n\n", record)
+		fmt.Fprintf(w, "event: record\ndata: %s\n\nevent: complete\ndata: {\"total\":1,\"count\":1,\"order\":\"asc\"}\n\n", record)
 	}))
 	defer ts.Close()
 	s, err := New(Options{BaseURL: ts.URL, CarveDir: t.TempDir()})

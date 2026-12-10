@@ -49,7 +49,7 @@ func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAu
 	if selection.OutputDir == "" || (!q.Has("sessionId") && !q.Has("inputFile")) {
 		return nil, selectionError(400, "Partial admission requires an explicit capture")
 	}
-	for _, key := range []string{"stageGeneration", "queryGeneration", "offset", "filter", "fields", "full", "countOnly"} {
+	for _, key := range []string{"stageGeneration", "queryGeneration", "offset", "filter", "fields", "full", "countOnly", "sort"} {
 		if values, present := q[key]; present && (len(values) != 1 || values[0] == "" && strings.HasSuffix(key, "Generation")) {
 			return nil, selectionError(400, "Invalid "+key)
 		}
@@ -108,7 +108,7 @@ func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAu
 
 func partialQueryGeneration(run, stage, auditType string, q url.Values) string {
 	bound := url.Values{"run": {run}, "stage": {stage}, "type": {auditType}}
-	for _, key := range []string{"filter", "fields", "full", "countOnly", "communityId"} {
+	for _, key := range []string{"filter", "fields", "full", "countOnly", "communityId", "sort"} {
 		bound[key] = q[key]
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(bound.Encode())))
@@ -168,14 +168,14 @@ func withPartialAudit(r *http.Request, query *sealedAuditQuery) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), sealedAuditQueryKey{}, query))
 }
 
-func auditCompletion(w http.ResponseWriter, r *http.Request, total, scanned, count, offset int, elapsed int64, countOnly bool) {
+func auditCompletion(w http.ResponseWriter, r *http.Request, total, scanned, count, offset int, elapsed int64, countOnly bool, order string) {
 	hasMore := !countOnly && offset+count < total
 	sealed := partialAuditContext(r)
 	if sealed == nil {
-		_, _ = fmt.Fprintf(w, "event: complete\ndata: {\"total\": %d, \"scanned\": %d, \"count\": %d, \"executionTimeMs\": %d, \"nextOffset\": %d, \"hasMore\": %t}\n\n", total, scanned, count, elapsed, offset+count, hasMore)
+		_, _ = fmt.Fprintf(w, "event: complete\ndata: {\"total\": %d, \"scanned\": %d, \"count\": %d, \"executionTimeMs\": %d, \"nextOffset\": %d, \"hasMore\": %t, \"order\": %q}\n\n", total, scanned, count, elapsed, offset+count, hasMore, order)
 		return
 	}
-	result := map[string]any{"total": total, "scanned": scanned, "count": count, "executionTimeMs": elapsed, "nextOffset": offset + count, "hasMore": hasMore}
+	result := map[string]any{"total": total, "scanned": scanned, "count": count, "executionTimeMs": elapsed, "nextOffset": offset + count, "hasMore": hasMore, "order": order}
 	result["coverage"] = sealed.Stage.Coverage
 	result["coverageReason"] = sealed.Stage.Reason
 	result["stage"] = sealed.Stage.Stage

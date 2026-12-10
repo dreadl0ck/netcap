@@ -3875,7 +3875,7 @@ Validate a real agent/collector identity and trust configuration and produce exa
 
 Query one audit-record type from a session (works for ALL ~124 netcap record types, not just the ones with dedicated list_* tools). Use list_audit_records to discover what's available in the session, and get_audit_record_fields to enumerate the queryable fields of a type.
 
-Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). Results follow audit storage order, which can differ between runs and is not chronological. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore.
+Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). Records come oldest first by their own time, with equal times ordered by content, so the order does not depend on how capture workers interleaved their writes. sort=desc reverses that; sort=storage returns the order capture workers wrote the audit file, which is not chronological and differs between runs. summary.order reports the order applied. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore.
 
 **Hints:** read-only, idempotent
 
@@ -3892,6 +3892,7 @@ Supports the netcap filter-expression language in `filter` (an `expr`-style bool
 | `query_generation` | string |  | Query generation returned in summary.queryGeneration; required for partial continuation pages. |
 | `run_id` | string |  | Expected capture run generation; required with allow_partial on continuation pages. |
 | `session_id` | string | yes | Session identifier. |
+| `sort` | string |  | Order of returned records: asc (default, by record time), desc, or storage (audit file order; not chronological, differs between runs). |
 | `stage_generation` | string |  | Stage generation returned by a partial query; required for partial continuation pages. |
 | `type` | string | yes | Audit record type without NC_, e.g. DNS, HTTP, Modbus, SMB. Case-insensitive; the canonical name is returned. |
 

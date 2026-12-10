@@ -18,7 +18,7 @@ import (
 func TestSerializedToolContractsHaveSchemasAndConsistentHints(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/stream") {
-			io.WriteString(w, "event: complete\ndata: {\"total\":0,\"scanned\":0}\n\n")
+			io.WriteString(w, "event: complete\ndata: {\"total\":0,\"scanned\":0,\"order\":\"asc\"}\n\n")
 			return
 		}
 		if r.URL.Path == "/api/decoders" {
