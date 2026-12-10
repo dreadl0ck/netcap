@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -180,5 +181,36 @@ func TestModerncReviewBuildScope(t *testing.T) {
 	}
 	if !slices.Equal(variants, want) {
 		t.Fatal("build scope changed: re-review modernc headers and FOSSA dispositions before updating this assertion")
+	}
+}
+
+// THIRD_PARTY_NOTICES.txt is hand-written; merge dc503153 dropped its modernc
+// and golang-lru sections while these reviews kept citing them.
+func TestReviewsCitingNoticesNameReviewedSource(t *testing.T) {
+	data, err := os.ReadFile("../../../legal/go-license-reviews.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reviews []licenseReview
+	if err := json.Unmarshal(data, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	notices, err := os.ReadFile("../../../legal/THIRD_PARTY_NOTICES.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cited := 0
+	for _, review := range reviews {
+		if !strings.Contains(review.Reason, "THIRD_PARTY_NOTICES.txt") {
+			continue
+		}
+		cited++
+		source := "https://proxy.golang.org/" + review.Module + "/@v/" + review.Version + ".zip"
+		if !strings.Contains(string(notices), source) {
+			t.Errorf("%s %s review cites THIRD_PARTY_NOTICES.txt, which does not name %s", review.Module, review.Version, source)
+		}
+	}
+	if cited == 0 {
+		t.Fatal("no review cites THIRD_PARTY_NOTICES.txt")
 	}
 }
