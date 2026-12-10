@@ -1,3 +1,16 @@
+## v0.16.21 — correct JA4 fingerprints and quieter findings
+
+| Area | Change |
+| --- | --- |
+| TLS | Use the ClientHello version and JA4 ALPN rules consistently in TCP, QUIC and host records. The 20 showcase captures match tshark on all 2,129 comparable fingerprints. |
+| Findings | Require flow direction for ambiguous port rules, suppress Tor-related port duplicates, and keep repeated scanner and SMTP findings together. Recognize Hancitor-style form check-ins and encoded document links. |
+| Inventory | Keep one inventory row per observed server and service. Attribute passive banner CVE matches to the observed host and preserve MAC endpoints for link-only flows. |
+| MCP | Enable DPI by default in builds that support it. Report partial session coverage and timeline omissions in the affected responses. |
+| Decoders | Name the remaining known SMB1 command codes and report the earliest capture framing error. |
+| Release | Generate a fresh checksum manifest from the final assets and verify published digests. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.20...v0.16.21
+
 ## v0.16.20 — runtime notice verification and Go 1.27.5 builds
 
 | Area | Change |
