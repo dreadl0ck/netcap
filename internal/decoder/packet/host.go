@@ -32,10 +32,10 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"github.com/dreadl0ck/netcap/internal/aggregate"
+	"github.com/dreadl0ck/netcap/internal/decoder/tlshello"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/devicecatalog"
 	"github.com/dreadl0ck/netcap/internal/dpi"
-	"github.com/dreadl0ck/netcap/internal/ja4"
 	"github.com/dreadl0ck/netcap/internal/ja4plusadapter"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/utils"
@@ -205,31 +205,7 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 			sniMap = make(map[string]int64)
 			sniMap[ch.SNI] = 1
 		}
-		ja4CipherSuites := make([]uint16, len(ch.CipherSuites))
-		for idx, cs := range ch.CipherSuites {
-			ja4CipherSuites[idx] = uint16(cs)
-		}
-		ja4SignatureAlgs := make([]uint16, len(ch.SignatureAlgs))
-		for idx, sa := range ch.SignatureAlgs {
-			ja4SignatureAlgs[idx] = uint16(sa)
-		}
-		var supportedVers uint16
-		for _, cs := range ch.CipherSuites {
-			if uint16(cs) >= 0x1301 && uint16(cs) <= 0x1305 {
-				supportedVers = 0x0304
-				break
-			}
-		}
-		ja4fp := ja4.ComputeJA4(&ja4.ClientHelloData{
-			Version:             uint16(ch.Version),
-			CipherSuites:        ja4CipherSuites,
-			Extensions:          ch.AllExtensions,
-			SNI:                 ch.SNI,
-			ALPNs:               ch.ALPNs,
-			SupportedVers:       supportedVers,
-			IsQUIC:              false,
-			SignatureAlgorithms: ja4SignatureAlgs,
-		})
+		ja4fp := tlshello.JA4(ch)
 		ja4Fingerprints = append(ja4Fingerprints, ja4fp)
 	}
 
@@ -311,31 +287,7 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
 			}
 			p.SNIs[ch.SNI]++
 		}
-		ja4CipherSuites := make([]uint16, len(ch.CipherSuites))
-		for idx, cs := range ch.CipherSuites {
-			ja4CipherSuites[idx] = uint16(cs)
-		}
-		ja4SignatureAlgs := make([]uint16, len(ch.SignatureAlgs))
-		for idx, sa := range ch.SignatureAlgs {
-			ja4SignatureAlgs[idx] = uint16(sa)
-		}
-		var supportedVers uint16
-		for _, cs := range ch.CipherSuites {
-			if uint16(cs) >= 0x1301 && uint16(cs) <= 0x1305 {
-				supportedVers = 0x0304
-				break
-			}
-		}
-		ja4fp := ja4.ComputeJA4(&ja4.ClientHelloData{
-			Version:             uint16(ch.Version),
-			CipherSuites:        ja4CipherSuites,
-			Extensions:          ch.AllExtensions,
-			SNI:                 ch.SNI,
-			ALPNs:               ch.ALPNs,
-			SupportedVers:       supportedVers,
-			IsQUIC:              false,
-			SignatureAlgorithms: ja4SignatureAlgs,
-		})
+		ja4fp := tlshello.JA4(ch)
 		p.Ja4Fingerprints = addUniqueString(p.Ja4Fingerprints, ja4fp)
 	}
 

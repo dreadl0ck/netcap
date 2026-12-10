@@ -173,11 +173,9 @@ func (q *quicReader) parseIETFQUIC(payload []byte, timestamp int64) {
 			signatureAlgs[i] = int32(sa)
 		}
 
-		// Compute JA4 fingerprint with QUIC flag
-		var supportedVersion uint16
-		if len(clientHello.SupportedVersions) > 0 {
-			supportedVersion = clientHello.SupportedVersions[0]
-		}
+		// Compute JA4 fingerprint with QUIC flag. BoringSSL lists a GREASE value
+		// first, so the highest non-GREASE entry is the one to use.
+		supportedVersion := ja4.HighestSupportedVersion(clientHello.SupportedVersions)
 
 		ja4Fingerprint := ja4.ComputeJA4(&ja4.ClientHelloData{
 			Version:             clientHello.TLSVersion,

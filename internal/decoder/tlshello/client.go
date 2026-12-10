@@ -114,6 +114,36 @@ func isSuspiciousCipherOrder(cipherSuites []tlsx.CipherSuite) bool {
 // TODO: Populate with JA4 fingerprints once databases become available
 var knownMalwareJA4 = map[string]string{}
 
+// JA4 returns the JA4 fingerprint of a TCP ClientHello. Every TCP caller goes
+// through it so the packet and stream decoders cannot disagree.
+//
+// The version comes from the hello's own client_version (HandshakeVersion), not
+// the record-layer version: record headers are often 1.0 or fabricated by a
+// reassembler, and JA4 ignores them. TLS 1.3 and later are recognised from the
+// supported_versions extension alone, never from the cipher suites offered.
+func JA4(hello *tlsx.ClientHello) string {
+	ciphers := make([]uint16, len(hello.CipherSuites))
+	for i, cs := range hello.CipherSuites {
+		ciphers[i] = uint16(cs)
+	}
+
+	signatureAlgs := make([]uint16, len(hello.SignatureAlgs))
+	for i, sa := range hello.SignatureAlgs {
+		signatureAlgs[i] = uint16(sa)
+	}
+
+	return ja4.ComputeJA4(&ja4.ClientHelloData{
+		Version:             uint16(hello.HandshakeVersion),
+		CipherSuites:        ciphers,
+		Extensions:          hello.AllExtensions,
+		SNI:                 hello.SNI,
+		ALPNs:               hello.ALPNs,
+		SupportedVers:       ja4.HighestSupportedVersion(hello.SupportedVersions),
+		IsQUIC:              false,
+		SignatureAlgorithms: signatureAlgs,
+	})
+}
+
 // Client converts a parsed hello using packet metadata when available.
 func Client(hello *tlsx.ClientHello, p gopacket.Packet) *types.TLSClientHello {
 	if hello != nil {
@@ -186,40 +216,7 @@ func Client(hello *tlsx.ClientHello, p gopacket.Packet) *types.TLSClientHello {
 		// Check for suspicious cipher ordering
 		suspiciousCipherOrder := isSuspiciousCipherOrder(hello.CipherSuites)
 
-		// Compute JA4 fingerprint
-		ja4CipherSuites := make([]uint16, len(hello.CipherSuites))
-		for i, cs := range hello.CipherSuites {
-			ja4CipherSuites[i] = uint16(cs)
-		}
-
-		// Convert signature algorithms to uint16 for JA4
-		ja4SignatureAlgs := make([]uint16, len(hello.SignatureAlgs))
-		for i, sa := range hello.SignatureAlgs {
-			ja4SignatureAlgs[i] = uint16(sa)
-		}
-
-		// Get the highest supported TLS version from the supported_versions extension
-		// This is parsed by tlsx v1.2.0+ and provides accurate TLS 1.3 detection
-		var supportedVers uint16
-		if len(hello.SupportedVersions) > 0 {
-			// Find the highest non-GREASE version advertised
-			for _, v := range hello.SupportedVersions {
-				vers := uint16(v)
-				if !isGreaseValue(vers) && vers > supportedVers {
-					supportedVers = vers
-				}
-			}
-		}
-		ja4Fingerprint := ja4.ComputeJA4(&ja4.ClientHelloData{
-			Version:             uint16(hello.Version),
-			CipherSuites:        ja4CipherSuites,
-			Extensions:          hello.AllExtensions,
-			SNI:                 hello.SNI,
-			ALPNs:               hello.ALPNs,
-			SupportedVers:       supportedVers,
-			IsQUIC:              false, // TCP/TLS connection
-			SignatureAlgorithms: ja4SignatureAlgs,
-		})
+		ja4Fingerprint := JA4(hello)
 
 		// Check for known malware JA4 fingerprints (local hardcoded list)
 		var isKnownMalware bool

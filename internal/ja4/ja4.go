@@ -25,7 +25,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"net"
 	"slices"
 	"strings"
 )
@@ -53,12 +52,15 @@ func isGrease(v uint16) bool {
 
 // ClientHelloData contains the data needed to compute a JA4 fingerprint
 type ClientHelloData struct {
-	Version             uint16   // TLS version from handshake
+	// Version is the ClientHello client_version. It is not the record-layer
+	// version: the JA4 specification calls that the "handshake version" and says
+	// to ignore it, and tshark agrees.
+	Version             uint16
 	CipherSuites        []uint16 // Cipher suites offered
-	Extensions          []uint16 // Extensions present
-	SNI                 string   // Server Name Indication
+	Extensions          []uint16 // Extension types in wire order, GREASE included
+	SNI                 string   // Server Name Indication; the d/i flag follows the extension, see computeJA4a
 	ALPNs               []string // Application-Layer Protocol Negotiation values
-	SupportedVers       uint16   // Supported versions extension value (for TLS 1.3)
+	SupportedVers       uint16   // Highest non-GREASE supported_versions entry, 0 when absent; see HighestSupportedVersion
 	IsQUIC              bool     // Whether this is QUIC (not TCP/TLS)
 	SignatureAlgorithms []uint16 // Signature algorithms from extension 13 (signature_algorithms)
 }
@@ -86,9 +88,10 @@ func computeJA4a(data *ClientHelloData) string {
 	// TLS Version
 	version := getTLSVersionString(data.Version, data.SupportedVers)
 
-	// SNI: d for domain, i for IP or missing
+	// SNI: d when the server_name extension is present, i when it is absent.
+	// An IP literal inside the extension still counts as present.
 	sni := "i"
-	if data.SNI != "" && !isIPAddress(data.SNI) {
+	if slices.Contains(data.Extensions, ExtensionSNI) || data.SNI != "" {
 		sni = "d"
 	}
 
@@ -98,17 +101,7 @@ func computeJA4a(data *ClientHelloData) string {
 	// Extension count (without GREASE), capped at 99
 	extCount := min(countNonGreaseExtensions(data.Extensions), 99)
 
-	// ALPN first value's first character, or "00" if none
-	alpn := "00"
-	if len(data.ALPNs) > 0 && len(data.ALPNs[0]) > 0 {
-		// Take first two characters of first ALPN
-		firstALPN := data.ALPNs[0]
-		if len(firstALPN) >= 2 {
-			alpn = firstALPN[:2]
-		} else {
-			alpn = firstALPN + "0"
-		}
-	}
+	alpn := alpnChars(data.ALPNs)
 
 	return fmt.Sprintf("%s%s%s%02d%02d%s", protocol, version, sni, cipherCount, extCount, alpn)
 }
@@ -173,11 +166,12 @@ func computeJA4c(extensions []uint16, signatureAlgorithms []uint16) string {
 	return truncatedSHA256(extStr)
 }
 
-// getTLSVersionString returns the JA4 version string
+// getTLSVersionString returns the JA4 version field: the highest
+// supported_versions entry when that extension is present, otherwise the
+// ClientHello client_version.
 func getTLSVersionString(version, supportedVers uint16) string {
-	// If supported_versions extension indicates TLS 1.3, use that
-	if supportedVers == 0x0304 {
-		return "13"
+	if supportedVers != 0 {
+		version = supportedVers
 	}
 
 	switch version {
@@ -193,15 +187,52 @@ func getTLSVersionString(version, supportedVers uint16) string {
 		return "s3" // SSL 3.0
 	case 0x0002:
 		return "s2" // SSL 2.0
+	case 0xfeff:
+		return "d1" // DTLS 1.0
+	case 0xfefd:
+		return "d2" // DTLS 1.2
+	case 0xfefc:
+		return "d3" // DTLS 1.3
 	default:
-		// For QUIC or unknown versions
 		return "00"
 	}
 }
 
-// isIPAddress checks if a string is an IP address
-func isIPAddress(s string) bool {
-	return net.ParseIP(s) != nil
+// HighestSupportedVersion returns the highest non-GREASE entry of a
+// supported_versions extension, or 0 when the extension is absent or lists
+// only GREASE. Feed the result to ClientHelloData.SupportedVers.
+func HighestSupportedVersion[V ~uint16](versions []V) uint16 {
+	var highest uint16
+	for _, v := range versions {
+		if value := uint16(v); !isGrease(value) && value > highest {
+			highest = value
+		}
+	}
+	return highest
+}
+
+// alpnChars returns the two ALPN characters of JA4_a: the first and last
+// character of the first ALPN value, "00" when there is none. A value whose
+// first or last byte is not ASCII alphanumeric is replaced by the first and
+// last hex digit of its bytes, so a one-byte value is doubled ("x" is "xx").
+func alpnChars(alpns []string) string {
+	if len(alpns) == 0 || alpns[0] == "" {
+		return "00"
+	}
+
+	value := alpns[0]
+	first, last := value[0], value[len(value)-1]
+	if isAlphanumeric(first) && isAlphanumeric(last) {
+		return string([]byte{first, last})
+	}
+
+	digits := hex.EncodeToString([]byte(value))
+
+	return string([]byte{digits[0], digits[len(digits)-1]})
+}
+
+func isAlphanumeric(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
 }
 
 // countNonGrease counts values that are not GREASE
@@ -251,16 +282,6 @@ func ParseExtensions(extensions []int32) []uint16 {
 		result[i] = uint16(e)
 	}
 	return result
-}
-
-// GetSupportedVersion extracts the TLS 1.3 supported_versions value from extensions
-// Returns 0 if not found
-func GetSupportedVersion(extensions []uint16, supportedVersionsData []byte) uint16 {
-	// The supported_versions extension (type 43) contains the actual negotiated version
-	// For TLS 1.3, the handshake version is 0x0303 but supported_versions contains 0x0304
-	// This function would need the actual extension data to parse properly
-	// For now, we rely on the caller to pass the parsed supported version
-	return 0
 }
 
 // FormatJA4 formats a JA4 fingerprint for display
