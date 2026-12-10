@@ -210,8 +210,11 @@ func TestOfflineGroupThresholdResetAndMetadata(t *testing.T) {
 				t.Fatalf("list: %+v %v", listed, err)
 			}
 			info, err := os.Stat(filepath.Join(dir, "rule-evaluations", r.ID+".json"))
-			if err != nil || info.Mode().Perm() != 0600 {
-				t.Fatal("report permissions", err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
+				t.Fatalf("unexpected report mode: %v", info.Mode())
 			}
 		})
 	}
