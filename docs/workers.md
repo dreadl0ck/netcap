@@ -72,7 +72,7 @@ update does not rewrite an ever-growing aggregate.
 
 | Property | Contract |
 | --- | --- |
-| Cache | Encoded values, keys and 256 bytes per entry; at most 4,096 entries. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes |
+| Cache | Encoded values, keys and 256 bytes per entry. State that fits the limit never touches the file (`diskReads`/`diskWrites` stay 0); the first eviction turns the cache into a write-back layer over it. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes |
 | Other memory | SQLite has a separate 1 MiB page cache and 16 KiB pages. Decoded output records, codec scratch and TCP reassembly are outside this limit |
 | User-agent cache | `LookupUserAgent` bounds the shared HTTP/mail result cache to 1 MiB of encoded results, keys and 256 bytes per entry, with at most 4,096 entries. Eviction reparses without dropping observations; uap-go's three ARC caches are separately configured with `CacheSize: 1024` and remain outside this byte budget |
 | Scratch lifecycle | `.netcap-aggregate-*.sqlite` uses mode `0600` on POSIX and the output directory's inherited ACL on Windows; normal cleanup removes it. It is not a restart/recovery log |

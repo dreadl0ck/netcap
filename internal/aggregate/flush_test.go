@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// forceSpill puts a store in write-back mode, as its first eviction would.
+func forceSpill(s *Store) { s.spilled, s.index = true, nil }
+
 // checkDirtyIndex verifies the invariants flushPrefix relies on: the index is
 // sorted and covers every dirty key.
 func checkDirtyIndex(t *testing.T, s *Store) {
@@ -44,6 +47,7 @@ func TestFlushPrefixWritesOnlyTheQueriedRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	forceSpill(s)
 	if err = s.Do(func(tx *Tx) error {
 		for i := range 300 {
 			for _, ns := range []string{"a/", "b/"} {
@@ -91,14 +95,15 @@ func TestFlushPrefixWritesOnlyTheQueriedRange(t *testing.T) {
 	}
 }
 
-// Above a quarter of the cache, one read cleans every dirty entry, in a single
-// pass that writes each once; below it, unrelated entries stay cached dirty.
+// Above bulkFlushDirty, one read cleans every dirty entry, in a single pass
+// that writes each once; below it, unrelated entries stay cached dirty.
 func TestFlushPrefixCleansTheCacheOnceAQuarterIsDirty(t *testing.T) {
 	s, err := Open(t.TempDir(), 64<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	forceSpill(s)
 	put := func(prefix string, n int) {
 		t.Helper()
 		if err := s.Do(func(tx *Tx) error {
@@ -129,7 +134,7 @@ func TestFlushPrefixCleansTheCacheOnceAQuarterIsDirty(t *testing.T) {
 		t.Fatalf("pass wrote %d of %d dirty entries, %d still dirty", h.DiskWrites, bulkFlushDirty+1, len(s.dirty))
 	}
 	checkDirtyIndex(t, s)
-	// The pass needs a quarter of the cache to be dirty again before it repeats.
+	// The pass needs bulkFlushDirty new dirty entries before it repeats.
 	put("c/", bulkFlushDirty)
 	read("zzz/")
 	if h := s.Health(); h.DiskWrites != bulkFlushDirty+1 {
@@ -148,17 +153,24 @@ func TestRangeReadsAgreeWithModelUnderEvictionAndDeletes(t *testing.T) {
 	// 2048 bytes holds a handful of entries and evicts constantly; the large
 	// limit keeps hundreds of entries dirty across merges, and the wide key
 	// space lets the dirty count cross the bulk threshold.
+	// Unforced runs start in memory mode: 1 MiB holds the 60-key space and
+	// 256 KiB spills partway through the 900-key one.
 	for _, config := range []struct {
 		limit int64
 		keys  int
-	}{{2048, 60}, {1 << 20, 60}, {1 << 20, 900}} {
+		spill bool
+	}{{2048, 60, false}, {1 << 20, 60, false}, {256 << 10, 900, false}, {1 << 20, 60, true}, {1 << 20, 900, true}} {
 		limit := config.limit
-		t.Run(fmt.Sprintf("%d/%d", limit, config.keys), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%d/%d/spill=%v", limit, config.keys, config.spill), func(t *testing.T) {
 			s, err := Open(t.TempDir(), limit, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close()
+			if config.spill {
+				forceSpill(s)
+			}
+			spilledAt := -1
 			rng := rand.New(rand.NewPCG(1621, uint64(limit)))
 			model := map[string]string{}
 			pick := func(list []string) string { return list[rng.IntN(len(list))] }
@@ -298,6 +310,12 @@ func TestRangeReadsAgreeWithModelUnderEvictionAndDeletes(t *testing.T) {
 				if err != nil {
 					t.Fatalf("step %d: %v", step, err)
 				}
+				if !s.spilled && (s.health.DiskReads != 0 || s.health.DiskWrites != 0) {
+					t.Fatalf("step %d: memory mode touched the file", step)
+				}
+				if s.spilled && spilledAt < 0 {
+					spilledAt = step
+				}
 				if dirtyBefore > bulkFlushDirty && len(s.dirty) == 0 {
 					bulkPasses++
 				}
@@ -307,8 +325,14 @@ func TestRangeReadsAgreeWithModelUnderEvictionAndDeletes(t *testing.T) {
 				}
 			}
 			checkDirtyIndex(t, s)
-			if config.keys > 600 && limit > 1<<16 && bulkPasses == 0 {
+			if config.spill && config.keys > 600 && bulkPasses == 0 {
 				t.Fatal("the model run never reached the bulk threshold")
+			}
+			if !config.spill && config.keys > 600 && spilledAt <= 0 {
+				t.Fatalf("the memory-mode run spilled at step %d; it must cross over partway", spilledAt)
+			}
+			if !config.spill && limit > 1<<16 && config.keys < 600 && s.spilled {
+				t.Fatal("a key space within the budget spilled")
 			}
 		})
 	}
@@ -353,6 +377,7 @@ func TestFlushPrefixFailureKeepsDirtyKeysIndexed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	forceSpill(s)
 	if err = s.Do(func(tx *Tx) error {
 		for _, key := range []string{"k/1", "k/2", "k/3", "z/1"} {
 			if err := tx.Put(key, []byte("v")); err != nil {
@@ -388,6 +413,7 @@ func TestFlushPrefixCostIgnoresUnrelatedDirtyEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer s.Close()
+		forceSpill(s)
 		best := time.Hour
 		if err = s.Do(func(tx *Tx) error {
 			for i := range dirty {

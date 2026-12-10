@@ -37,6 +37,12 @@ type Health struct {
 // Store owns an ephemeral SQLite file. ResidentBytes charges encoded values,
 // keys and 256 bytes per LRU entry; SQLite has a separate 1 MiB page cache.
 // A caller's decoded record and serialization scratch are outside this cache.
+//
+// Until the byte budget first forces a row to disk the file is empty, so every
+// operation is answered from the cache and its ordered key index without SQL.
+// From then on the cache is a write-back layer over the file, holding at most
+// maxSpilledEntries: state that outgrew the budget is read back from the file
+// either way, and a larger resident set only adds GC and index cost.
 type Store struct {
 	mu         sync.Mutex
 	db         *sql.DB
@@ -47,6 +53,8 @@ type Store struct {
 	dirtyKeys  []string // sorted; holds every key of dirty, plus stale keys that flushRange skips
 	dirtyLog   []string // keys dirtied since the last merge into dirtyKeys
 	lru        list.List
+	index      *keyIndex // every cached key, ordered; nil once spilled
+	spilled    bool      // a row has reached the file
 	health     Health
 	err        error
 	cancel     func()
@@ -76,7 +84,7 @@ func Open(directory string, limit int64, cancel func()) (*Store, error) {
 		return nil, err
 	}
 	path = absolute
-	s := &Store{path: path, cache: map[string]*list.Element{}, dirty: map[string]*entry{}, statements: map[string]*sql.Stmt{}, cancel: cancel, health: Health{LimitBytes: limit}}
+	s := &Store{path: path, cache: map[string]*list.Element{}, dirty: map[string]*entry{}, index: newKeyIndex(), statements: map[string]*sql.Stmt{}, cancel: cancel, health: Health{LimitBytes: limit}}
 	uriPath := filepath.ToSlash(path)
 	if !strings.HasPrefix(uriPath, "/") {
 		uriPath = "/" + uriPath
@@ -163,11 +171,25 @@ func (s *Store) statement(query string) (*sql.Stmt, error) {
 	return statement, nil
 }
 
-func (s *Store) remember(key string, value []byte, dirty bool) error {
-	wasDirty := false
+// uncache drops a cached entry without writing it.
+func (s *Store) uncache(element *list.Element) {
+	e := element.Value.(*entry)
+	s.health.ResidentBytes -= charge(e)
+	s.lru.Remove(element)
+	delete(s.cache, e.key)
+	delete(s.dirty, e.key)
+	if s.index != nil {
+		s.index.remove(e.key)
+	}
+}
+
+// remember caches a value, evicting least recently used entries over the
+// byte budget. Cold entries join at the eviction end.
+func (s *Store) remember(key string, value []byte, dirty, cold bool) error {
+	wasDirty, indexed := false, false
 	if element := s.cache[key]; element != nil {
 		old := element.Value.(*entry)
-		wasDirty = old.dirty
+		wasDirty, indexed = old.dirty, true
 		dirty = dirty || old.dirty
 		s.health.ResidentBytes -= charge(old)
 		s.lru.Remove(element)
@@ -177,20 +199,36 @@ func (s *Store) remember(key string, value []byte, dirty bool) error {
 	e := &entry{key: key, value: value, dirty: dirty}
 	cost := charge(e)
 	if cost > s.health.LimitBytes {
-		return s.write(e)
-	}
-	for s.health.ResidentBytes+cost > s.health.LimitBytes || len(s.cache) >= maxCachedEntries {
-		oldest := s.lru.Back()
-		old := oldest.Value.(*entry)
-		if err := s.write(old); err != nil {
+		if indexed && s.index != nil {
+			s.index.remove(key)
+		}
+		if err := s.spill(); err != nil {
 			return err
 		}
-		s.health.ResidentBytes -= charge(old)
-		delete(s.cache, old.key)
-		s.lru.Remove(oldest)
+		return s.write(e)
+	}
+	for s.health.ResidentBytes+cost > s.health.LimitBytes || s.spilled && len(s.cache) >= maxSpilledEntries {
+		if !s.spilled {
+			if err := s.spill(); err != nil {
+				return err
+			}
+			continue
+		}
+		oldest := s.lru.Back()
+		if err := s.write(oldest.Value.(*entry)); err != nil {
+			return err
+		}
+		s.uncache(oldest)
 		s.health.Evictions++
 	}
-	s.cache[key] = s.lru.PushFront(e)
+	if cold {
+		s.cache[key] = s.lru.PushBack(e)
+	} else {
+		s.cache[key] = s.lru.PushFront(e)
+	}
+	if !indexed && s.index != nil {
+		s.index.insert(key)
+	}
 	if dirty {
 		s.dirty[key] = e
 		if !wasDirty {
@@ -202,11 +240,41 @@ func (s *Store) remember(key string, value []byte, dirty bool) error {
 	return nil
 }
 
+// maxSpilledEntries bounds the cache once the store has spilled.
+const maxSpilledEntries = 4096
+
+// spill switches to write-back mode: one key-ordered pass writes every dirty
+// entry, then the least recently used clean entries are dropped down to
+// maxSpilledEntries. The key index is dropped: range reads now go to the file,
+// and scanning a cache this small is cheaper than keeping it ordered.
+func (s *Store) spill() error {
+	if s.spilled {
+		return nil
+	}
+	s.spilled, s.index = true, nil
+	if err := (&Tx{store: s}).flushRange(""); err != nil {
+		return err
+	}
+	for len(s.cache) > maxSpilledEntries {
+		s.uncache(s.lru.Back())
+		s.health.Evictions++
+	}
+	return nil
+}
+
+// cachedValue returns an owned copy of a cached value.
+func (s *Store) cachedValue(key string) []byte {
+	return append([]byte(nil), s.cache[key].Value.(*entry).value...)
+}
+
 func (t *Tx) Get(key string) ([]byte, bool, error) {
 	s := t.store
 	if element := s.cache[key]; element != nil {
 		s.lru.MoveToFront(element)
 		return append([]byte(nil), element.Value.(*entry).value...), true, nil
+	}
+	if !s.spilled {
+		return nil, false, nil
 	}
 	var value []byte
 	statement, err := s.statement(`SELECT value FROM state WHERE key=?`)
@@ -225,7 +293,7 @@ func (t *Tx) Get(key string) ([]byte, bool, error) {
 		// Scan into []byte already gives the caller an owned copy.
 		return value, true, nil
 	}
-	if err = s.remember(key, value, false); err != nil {
+	if err = s.remember(key, value, false, false); err != nil {
 		return nil, false, err
 	}
 	return append([]byte(nil), value...), true, nil
@@ -234,26 +302,33 @@ func (t *Tx) Get(key string) ([]byte, bool, error) {
 func (t *Tx) Put(key string, value []byte) error {
 	if len(value) != 0 && entryCharge(key, value) > t.store.health.LimitBytes {
 		// Oversized values are written synchronously and never enter the cache.
-		return t.store.remember(key, value, true)
+		return t.store.remember(key, value, true, false)
 	}
-	return t.store.remember(key, append([]byte(nil), value...), true)
+	return t.store.remember(key, append([]byte(nil), value...), true, false)
 }
 
 func (t *Tx) Delete(prefix string) error {
 	s := t.store
-	statement, err := s.statement(`DELETE FROM state WHERE key>=? AND key<?`)
-	if err != nil {
-		return err
+	if s.spilled {
+		statement, err := s.statement(`DELETE FROM state WHERE key>=? AND key<?`)
+		if err != nil {
+			return err
+		}
+		if _, err := statement.Exec(prefix, prefixEnd(prefix)); err != nil {
+			return err
+		}
 	}
-	if _, err := statement.Exec(prefix, prefixEnd(prefix)); err != nil {
-		return err
+	if s.index != nil {
+		for n := s.index.atLeast(prefix); n != nil && strings.HasPrefix(n.key, prefix); {
+			next := n.next[0]
+			s.uncache(s.cache[n.key])
+			n = next
+		}
+		return nil
 	}
 	for key, element := range s.cache {
 		if strings.HasPrefix(key, prefix) {
-			s.health.ResidentBytes -= charge(element.Value.(*entry))
-			s.lru.Remove(element)
-			delete(s.cache, key)
-			delete(s.dirty, key)
+			s.uncache(element)
 		}
 	}
 	return nil
@@ -261,23 +336,29 @@ func (t *Tx) Delete(prefix string) error {
 
 func (t *Tx) DeleteKey(key string) error {
 	s := t.store
-	statement, err := s.statement(`DELETE FROM state WHERE key=?`)
-	if err != nil {
-		return err
-	}
-	if _, err := statement.Exec(key); err != nil {
-		return err
+	if s.spilled {
+		statement, err := s.statement(`DELETE FROM state WHERE key=?`)
+		if err != nil {
+			return err
+		}
+		if _, err := statement.Exec(key); err != nil {
+			return err
+		}
 	}
 	if element := s.cache[key]; element != nil {
-		s.health.ResidentBytes -= charge(element.Value.(*entry))
-		s.lru.Remove(element)
-		delete(s.cache, key)
-		delete(s.dirty, key)
+		s.uncache(element)
 	}
 	return nil
 }
 
 func (t *Tx) Count(prefix string) (int64, error) {
+	if !t.store.spilled {
+		var count int64
+		for n := t.store.index.atLeast(prefix); n != nil && n.key < prefixEnd(prefix); n = n.next[0] {
+			count++
+		}
+		return count, nil
+	}
 	if err := t.flushPrefix(prefix); err != nil {
 		return 0, err
 	}
@@ -296,6 +377,13 @@ func prefixEnd(prefix string) string { return prefix + "\xff" }
 // It merges dirty cache entries with persisted rows without flushing the cache.
 func (t *Tx) Find(prefix, upper string, descending bool) (string, []byte, bool, error) {
 	s := t.store
+	if !s.spilled {
+		cached := s.nearestCached(prefix, upper, descending)
+		if cached == nil {
+			return "", nil, false, nil
+		}
+		return cached.key, s.cachedValue(cached.key), true, nil
+	}
 	query := `SELECT key,value FROM state WHERE key>=? AND key<?`
 	args := []any{prefix, prefixEnd(prefix)}
 	if upper != "" {
@@ -322,7 +410,7 @@ func (t *Tx) Find(prefix, upper string, descending bool) (string, []byte, bool, 
 		return "", nil, false, err
 	}
 	for candidate, element := range s.cache {
-		if !strings.HasPrefix(candidate, prefix) || upper != "" && candidate > upper {
+		if candidate < prefix || candidate >= prefixEnd(prefix) || upper != "" && candidate > upper {
 			continue
 		}
 		if !found || descending && candidate > key || !descending && candidate < key || candidate == key {
@@ -332,21 +420,54 @@ func (t *Tx) Find(prefix, upper string, descending bool) (string, []byte, bool, 
 	return key, append([]byte(nil), value...), found, nil
 }
 
-// maxCachedEntries bounds the cache regardless of its byte budget.
-const maxCachedEntries = 4096
+// nearestCached is Find over the cache alone.
+func (s *Store) nearestCached(prefix, upper string, descending bool) *indexNode {
+	end := prefixEnd(prefix)
+	if descending {
+		n := s.index.lessThan(end)
+		if upper != "" && upper < end {
+			n = s.index.atMost(upper)
+		}
+		if n != nil && n.key >= prefix {
+			return n
+		}
+		return nil
+	}
+	n := s.index.atLeast(prefix)
+	if n != nil && n.key < end && (upper == "" || n.key <= upper) {
+		return n
+	}
+	return nil
+}
+
+// nextCached is the first cached key after after (or from prefix when first)
+// and below prefix's end, as Next's SQL selects it.
+func (s *Store) nextCached(prefix, after string, first bool) *indexNode {
+	n := s.index.after(after)
+	if first {
+		n = s.index.atLeast(prefix)
+	}
+	if n != nil && n.key < prefixEnd(prefix) {
+		return n
+	}
+	return nil
+}
 
 // bulkFlushDirty is the dirty count above which a range read also cleans the
 // rest of the cache.
-const bulkFlushDirty = maxCachedEntries / 4
+const bulkFlushDirty = 1024
 
-// flushPrefix writes dirty cache entries in prefix's range. A range read needs
-// only those; flushing the whole cache made every stream read write up to
-// 4096 unrelated entries. Once a quarter of the cache is dirty it does clean
-// the rest, in one key-ordered pass: otherwise each eviction pays a single-row
-// write under the lock, which dominates captures with many short flows. A pass
-// cannot repeat until a quarter of the cache is dirty again, so every entry it
-// writes is paid for by a Put.
+// flushPrefix writes dirty cache entries in prefix's range once the store has
+// spilled. A range read needs only those; flushing the whole cache made every
+// stream read write thousands of unrelated entries. Past bulkFlushDirty it does
+// clean the rest, in one key-ordered pass: otherwise each eviction pays a
+// single-row write under the lock, which dominates captures with many short
+// flows. A pass cannot repeat until as many entries are dirty again, so every
+// entry it writes is paid for by a Put.
 func (t *Tx) flushPrefix(prefix string) error {
+	if !t.store.spilled {
+		return nil // memory mode never writes; spill() flushes everything at once
+	}
 	if err := t.flushRange(prefix); err != nil {
 		return err
 	}
@@ -433,6 +554,15 @@ func (s *Store) rebuildDirtyKeys() {
 // time; rows replace cached values for the same keys.
 func (t *Tx) PutRows(rows []Row) error {
 	s := t.store
+	if !s.spilled {
+		// Cold: these rows are evicted before any hot state.
+		for _, row := range rows {
+			if err := s.remember(row.Key, append([]byte(nil), row.Value...), true, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	for len(rows) > 0 {
 		n := min(len(rows), BatchRows)
 		query := `INSERT INTO state(key,value) VALUES(?,coalesce(?,x''))` + strings.Repeat(`,(?,coalesce(?,x''))`, n-1) + ` ON CONFLICT(key) DO UPDATE SET value=excluded.value`
@@ -447,10 +577,7 @@ func (t *Tx) PutRows(rows []Row) error {
 		args := make([]any, 0, 2*n)
 		for _, row := range rows[:n] {
 			if element := s.cache[row.Key]; element != nil {
-				s.health.ResidentBytes -= charge(element.Value.(*entry))
-				s.lru.Remove(element)
-				delete(s.cache, row.Key)
-				delete(s.dirty, row.Key)
+				s.uncache(element)
 			}
 			args = append(args, row.Key, row.Value)
 		}
@@ -466,6 +593,13 @@ func (t *Tx) PutRows(rows []Row) error {
 // Next returns one ordered row after flushing pending writes. An empty after
 // starts at prefix. Callers can release Do's lock between successive records.
 func (t *Tx) Next(prefix, after string) (string, []byte, bool, error) {
+	if !t.store.spilled {
+		n := t.store.nextCached(prefix, after, after == "")
+		if n == nil {
+			return "", nil, false, nil
+		}
+		return n.key, t.store.cachedValue(n.key), true, nil
+	}
 	if err := t.flushPrefix(prefix); err != nil {
 		return "", nil, false, err
 	}
@@ -492,6 +626,13 @@ func (t *Tx) Next(prefix, after string) (string, []byte, bool, error) {
 }
 
 func (t *Tx) Last(prefix string) (string, []byte, bool, error) {
+	if !t.store.spilled {
+		n := t.store.nearestCached(prefix, "", true)
+		if n == nil {
+			return "", nil, false, nil
+		}
+		return n.key, t.store.cachedValue(n.key), true, nil
+	}
 	if err := t.flushPrefix(prefix); err != nil {
 		return "", nil, false, err
 	}
@@ -515,10 +656,22 @@ func (t *Tx) Last(prefix string) (string, []byte, bool, error) {
 // Each visits an ordered range with one row resident at a time. The callback may
 // replace the same key; it must not add keys to the range being visited.
 func (t *Tx) Each(prefix string, fn func(string, []byte) error) error {
+	last, first := prefix, true
+	for !t.store.spilled {
+		n := t.store.nextCached(prefix, last, first)
+		if n == nil {
+			return nil
+		}
+		key := n.key
+		if err := fn(key, t.store.cachedValue(key)); err != nil {
+			return err
+		}
+		last, first = key, false
+	}
+	// The store spilled, possibly inside a callback: continue from the file.
 	if err := t.flushPrefix(prefix); err != nil {
 		return err
 	}
-	last, first := prefix, true
 	for {
 		query := `SELECT key,value FROM state WHERE key>? AND key<? ORDER BY key LIMIT 1`
 		if first {
@@ -577,6 +730,7 @@ func (s *Store) Close() error {
 	err = errors.Join(statementError, err, s.conn.Close(), s.db.Close(), os.Remove(s.path))
 	s.cache = nil
 	s.dirty = nil
+	s.index = newKeyIndex()
 	s.dirtyKeys, s.dirtyLog = nil, nil
 	s.lru.Init()
 	s.health.ResidentBytes = 0
