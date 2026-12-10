@@ -1931,3 +1931,14 @@ rules:
     group_by: [SrcIP]
     threshold: 100
     threshold_window: 300
+  - name: Directory Traversal Attack Pattern
+    description: 'One client sends 20+ directory traversal URLs within 300 seconds'
+    type: HTTP
+    expression: MatchesPattern(URL, "\\.\\./|\\.\\.\\\\")
+    severity: high
+    mitre: [T1083]
+    tags: [path-traversal]
+    enabled: true
+    group_by: [SrcIP]
+    threshold: 20
+    threshold_window: 300

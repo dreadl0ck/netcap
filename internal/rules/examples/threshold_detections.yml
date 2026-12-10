@@ -172,6 +172,8 @@ rules:
     group_by: ["SrcIP"]
     threshold: 20
     threshold_window: 300
+    dedupe_by: [SrcIP]
+    dedupe_window: 300
 
   # Web Scanner Activity
   - name: Web Scanner Activity

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -467,6 +468,51 @@ func TestSavedDefaultFollowsNewlyDisabledDefault(t *testing.T) {
 			if rule.Name == saved.Name && rule.Enabled {
 				t.Fatalf("saved enabled=%v: WPAD Query Detection still enabled", savedEnabled)
 			}
+		}
+	}
+}
+
+// v0.16.21 shipped Directory Traversal Attack Pattern without a cooldown. A saved
+// copy of that definition follows the new default, and keeps the operator's enabled choice.
+func TestSavedDirectoryTraversalDefaultFollowsTheCooldown(t *testing.T) {
+	embedded, err := LoadEmbeddedRules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved Config
+	if err := yaml.Unmarshal([]byte(`rules:
+  - name: Directory Traversal Attack Pattern
+    description: 'One client sends 20+ directory traversal URLs within 300 seconds'
+    type: HTTP
+    expression: MatchesPattern(URL, "\\.\\./|\\.\\.\\\\")
+    severity: high
+    mitre: ["T1083"]
+    tags: ["path-traversal"]
+    enabled: true
+    group_by: ["SrcIP"]
+    threshold: 20
+    threshold_window: 300
+`), &saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []bool{true, false} {
+		copyOfSaved := *saved.Rules[0]
+		copyOfSaved.Enabled = enabled
+		for _, rule := range MergeConfigs(embedded, &Config{Rules: []*Rule{&copyOfSaved}}).Rules {
+			if rule.Name != copyOfSaved.Name {
+				continue
+			}
+			if !slices.Equal(rule.DedupeBy, []string{"SrcIP"}) || rule.DedupeWindow != 300 || rule.Enabled != enabled {
+				t.Fatalf("enabled=%v: saved copy kept the old definition: %+v", enabled, rule)
+			}
+		}
+	}
+	// An operator who changed the rule keeps their version.
+	edited := *saved.Rules[0]
+	edited.Threshold = 5
+	for _, rule := range MergeConfigs(embedded, &Config{Rules: []*Rule{&edited}}).Rules {
+		if rule.Name == edited.Name && (rule.Threshold != 5 || len(rule.DedupeBy) != 0) {
+			t.Fatalf("an edited rule was replaced: %+v", rule)
 		}
 	}
 }
