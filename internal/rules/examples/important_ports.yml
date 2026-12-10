@@ -53,7 +53,7 @@ rules:
     description: Telnet detected (legacy cleartext protocol) - insecure, should be disabled and replaced with SSH
     type: TCP
     expression: (DstPort == 23) && ACK && PayloadSize > 0
-    severity: critical
+    severity: info
     mitre: ["T1021.004"]
     tags: ["cleartext", "legacy"]
     enabled: true
@@ -698,9 +698,9 @@ rules:
 
   - name: SIPS Detected
     # tuned-v0.16.13: require an established client session (ACK + payload): SYN-only scan probes no longer fire one alert per target
-    description: SIP over TLS detected - prefer encrypted signaling for VoIP
-    type: TCP
-    expression: (DstPort == 5061) && ACK && PayloadSize > 0
+    description: SIP over TLS detected - prefer encrypted signaling for VoIP. Flows that DPI or the certificate identify as Tor are reported as Tor.
+    type: Connection
+    expression: 'TCPInitiatorObserved && Established && DstPort == "5061" && !("TOR" in Applications) && TorLikeCertificateSHA256 == ""'
     severity: medium
     mitre: ["T1499"]
     tags: ["voip", "encrypted"]
@@ -839,10 +839,10 @@ rules:
 
   - name: SMB External Connection
     # tuned-v0.16.13: require an established client session (ACK + payload): SYN-only scan probes no longer fire one alert per target
-    description: SMB connection to external IP detected - critical ransomware vector
+    description: SMB connection to external IP detected - ransomware vector (a peer in the client's own /24 counts as local, since some networks use public addresses internally)
     type: TCP
-    expression: ((DstPort == 445 || DstPort == 139) && IsPublicIP(DstIP)) && ACK && PayloadSize > 0
-    severity: critical
+    expression: ((DstPort == 445 || DstPort == 139) && IsPublicIP(DstIP) && !(SrcIP contains "." && !(SrcIP contains ":") && InSubnet(DstIP, SrcIP + "/24"))) && ACK && PayloadSize > 0
+    severity: high
     mitre: ["T1021.002", "T1486"]
     tags: ["external", "ransomware"]
     enabled: true

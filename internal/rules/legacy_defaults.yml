@@ -1652,3 +1652,233 @@ rules:
     mitre: ["T1090", "T1572"]
     tags: ["tunneling"]
     enabled: true
+  # Superseded in v0.16.21: port rules gate on the initiating side, Tor flows leave the port rules, SMB External is high.
+  - name: Telnet Detected
+    description: Telnet detected (legacy cleartext protocol) - insecure, should be disabled and replaced with SSH
+    type: Connection
+    expression: (ParsePort(DstPort) == 23) && TransportProto == "TCP" && (TCPInitiatorObserved || CounterSemantics == "") && (Established || (PacketsClientToServer > 0 && PacketsServerToClient > 0 && (AppPayloadSize64 > 0 || AppPayloadSize > 0)))
+    severity: critical
+    mitre:
+    - T1021.004
+    tags:
+    - cleartext
+    - legacy
+    enabled: true
+    dedupe_by:
+    - SrcIP
+    - SrcPort
+    - DstIP
+    - DstPort
+    - TimestampFirst
+  - name: SIPS Detected
+    description: SIP over TLS detected - prefer encrypted signaling for VoIP
+    type: Connection
+    expression: (ParsePort(DstPort) == 5061) && TransportProto == "TCP" && (TCPInitiatorObserved || CounterSemantics == "") && (Established || (PacketsClientToServer > 0 && PacketsServerToClient > 0 && (AppPayloadSize64 > 0 || AppPayloadSize > 0)))
+    severity: medium
+    mitre:
+    - T1499
+    tags:
+    - voip
+    - encrypted
+    enabled: true
+    dedupe_by:
+    - SrcIP
+    - SrcPort
+    - DstIP
+    - DstPort
+    - TimestampFirst
+  - name: SMB External Connection
+    description: SMB connection to external IP detected - critical ransomware vector
+    type: Connection
+    expression: ((ParsePort(DstPort) == 445 || ParsePort(DstPort) == 139) && IsPublicIP(DstIP)) && TransportProto == "TCP" && (TCPInitiatorObserved || CounterSemantics == "") && (Established || (PacketsClientToServer > 0 && PacketsServerToClient > 0 && (AppPayloadSize64 > 0 || AppPayloadSize > 0)))
+    severity: critical
+    mitre:
+    - T1021.002
+    - T1486
+    tags:
+    - external
+    - ransomware
+    enabled: true
+    dedupe_by:
+    - SrcIP
+    - SrcPort
+    - DstIP
+    - DstPort
+    - TimestampFirst
+  - name: ICS Dynamic RPC Detected
+    description: Dynamic RPC ports detected - used by Windows services and DCOM in ICS apps
+    type: Connection
+    expression: (ParsePort(DstPort) == 1025) && TransportProto == "TCP" && (TCPInitiatorObserved || CounterSemantics == "") && (Established || (PacketsClientToServer > 0 && PacketsServerToClient > 0 && (AppPayloadSize64 > 0 || AppPayloadSize > 0)))
+    severity: medium
+    mitre:
+    - T1021.003
+    tags:
+    - legacy
+    enabled: true
+    dedupe_by:
+    - SrcIP
+    - SrcPort
+    - DstIP
+    - DstPort
+    - TimestampFirst
+  - name: DNS Zone Transfer Attempt
+    description: Detect DNS AXFR requests indicating zone transfer attempts
+    type: DNS
+    expression: len(Questions) > 0 && Questions[0].Type == 252
+    severity: high
+    mitre:
+    - T1590.002
+    tags:
+    - zone-transfer
+    enabled: true
+  - name: RTSP Traffic Detected
+    description: Real-Time Streaming Protocol (RTSP) detected on port 554 - commonly used for IP cameras, security systems, and media streaming servers
+    type: TCP
+    expression: DstPort == 554
+    severity: medium
+    mitre:
+    - T1071.001
+    tags:
+    - streaming
+    - media
+    - rtsp
+    enabled: true
+  - name: RTSP External Connection
+    description: RTSP connection to external IP detected - potential unauthorized streaming or data exfiltration via media streams
+    type: TCP
+    expression: DstPort == 554 && IsPublicIP(DstIP)
+    severity: high
+    mitre:
+    - T1071.001
+    - T1041
+    tags:
+    - streaming
+    - external
+    - rtsp
+    enabled: true
+  - name: RTMP Traffic Detected
+    description: Real-Time Messaging Protocol (RTMP) detected on port 1935 - used for streaming audio, video, and data (Flash-based streaming)
+    type: TCP
+    expression: DstPort == 1935
+    severity: medium
+    mitre:
+    - T1071.001
+    tags:
+    - streaming
+    - media
+    - rtmp
+    enabled: true
+  - name: RTMP External Connection
+    description: RTMP connection to external IP detected - monitor for unauthorized live streaming or data channels
+    type: TCP
+    expression: DstPort == 1935 && IsPublicIP(DstIP)
+    severity: medium
+    mitre:
+    - T1071.001
+    - T1041
+    tags:
+    - streaming
+    - external
+    - rtmp
+    enabled: true
+  - name: MMS Protocol Detected
+    description: Microsoft Media Server (MMS) protocol detected on port 1755 - legacy Windows Media streaming
+    type: TCP
+    expression: DstPort == 1755
+    severity: low
+    mitre:
+    - T1071.001
+    tags:
+    - streaming
+    - media
+    - mms
+    - legacy
+    - microsoft
+    enabled: true
+  - name: Icecast Streaming Server Detected
+    description: Icecast streaming server detected on port 8000 - open source audio streaming
+    type: TCP
+    expression: DstPort == 8000
+    severity: info
+    mitre:
+    - T1071.001
+    tags:
+    - streaming
+    - audio
+    - icecast
+    enabled: true
+  - name: SHOUTcast Server Detected
+    description: SHOUTcast streaming server detected on port 8001 - internet radio streaming
+    type: TCP
+    expression: DstPort == 8001
+    severity: info
+    mitre:
+    - T1071.001
+    tags:
+    - streaming
+    - audio
+    - shoutcast
+    enabled: true
+  - name: WinRM Connection
+    description: Detect WinRM connections for remote code execution
+    type: TCP
+    expression: DstPort == 5985 || DstPort == 5986
+    severity: medium
+    mitre:
+    - T1021.006
+    tags:
+    - lateral-movement
+    enabled: true
+  - name: Port 1337 Detected
+    description: Traffic on port 1337 detected - unusual port often used by malware, backdoors, and hackers
+    type: TCP
+    expression: DstPort == 1337
+    severity: info
+    mitre:
+    - T1071.001
+    tags:
+    - suspicious
+    - backdoor
+    - unusual-port
+    enabled: true
+  - name: HTTP on Unusual Port
+    description: HTTP traffic detected on non-standard port (potential C2 or evasion)
+    type: Connection
+    expression: "(\"HTTP\" in Applications || \"HTTP_DOWNLOAD\" in Applications || \"HTTP_PROXY\" in Applications) && \nDstPort != \"80\" && DstPort != \"8080\" && DstPort != \"443\" && DstPort != \"8443\" && \nDstPort != \"3128\" && DstPort != \"8888\"\n"
+    severity: low
+    mitre:
+    - T1071.001
+    - T1571
+    tags:
+    - suspicious
+    - protocol-anomaly
+    - http
+    - evasion
+    enabled: true
+  - name: TLS on Unusual Port
+    description: TLS/SSL traffic on non-standard port (potential encrypted C2)
+    type: Connection
+    expression: "(\"TLS\" in Applications || \"SSL\" in Applications || \"DTLS\" in Applications) && \nDstPort != \"443\" && DstPort != \"8443\" && DstPort != \"993\" && DstPort != \"995\" && \nDstPort != \"465\" && DstPort != \"636\" && DstPort != \"989\" && DstPort != \"990\" &&\nDstPort != \"5061\" && DstPort != \"853\" && DstPort != \"3389\"\n"
+    severity: low
+    mitre:
+    - T1573.002
+    - T1571
+    tags:
+    - suspicious
+    - protocol-anomaly
+    - tls
+    - encrypted
+    enabled: true
+  - name: SSH on Unusual Port
+    description: SSH traffic on non-standard port (potential evasion or backdoor)
+    type: Connection
+    expression: '"SSH" in Applications && DstPort != "22"'
+    severity: low
+    mitre:
+    - T1021.004
+    - T1571
+    tags:
+    - ssh
+    - evasion
+    - protocol-anomaly
+    enabled: true

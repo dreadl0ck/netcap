@@ -3,6 +3,11 @@
 
 description: "Port-based detection rules for monitoring real-time media streaming protocols used for audio and video transmission over networks. Includes RTSP, RTMP, and other streaming technologies commonly used in IP cameras, media servers, and streaming services."
 
+# TCP port rules in this file fire on an established client session, not on any
+# packet that carries the port: a server's reply to a client whose ephemeral port
+# is 1935 or 1755 is not RTMP or MMS.
+connection_port_gates: true
+
 rules:
   # ========================================
   # RTSP (Real-Time Streaming Protocol)
@@ -12,11 +17,12 @@ rules:
   - name: RTSP Traffic Detected
     description: Real-Time Streaming Protocol (RTSP) detected on port 554 - commonly used for IP cameras, security systems, and media streaming servers
     type: TCP
-    expression: DstPort == 554
+    expression: (DstPort == 554) && ACK && PayloadSize > 0
     severity: medium
     mitre: ["T1071.001"]
     tags: ["streaming", "media", "rtsp"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   - name: RTSP Traffic Detected (UDP)
     description: Real-Time Streaming Protocol (RTSP) detected on UDP port 554 - used for real-time audio/video streaming
@@ -30,11 +36,12 @@ rules:
   - name: RTSP External Connection
     description: RTSP connection to external IP detected - potential unauthorized streaming or data exfiltration via media streams
     type: TCP
-    expression: DstPort == 554 && IsPublicIP(DstIP)
+    expression: (DstPort == 554 && IsPublicIP(DstIP)) && ACK && PayloadSize > 0
     severity: high
     mitre: ["T1071.001", "T1041"]
     tags: ["streaming", "external", "rtsp"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # RTMP (Real-Time Messaging Protocol)
@@ -44,20 +51,22 @@ rules:
   - name: RTMP Traffic Detected
     description: Real-Time Messaging Protocol (RTMP) detected on port 1935 - used for streaming audio, video, and data (Flash-based streaming)
     type: TCP
-    expression: DstPort == 1935
+    expression: (DstPort == 1935) && ACK && PayloadSize > 0
     severity: medium
     mitre: ["T1071.001"]
     tags: ["streaming", "media", "rtmp"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   - name: RTMP External Connection
     description: RTMP connection to external IP detected - monitor for unauthorized live streaming or data channels
     type: TCP
-    expression: DstPort == 1935 && IsPublicIP(DstIP)
+    expression: (DstPort == 1935 && IsPublicIP(DstIP)) && ACK && PayloadSize > 0
     severity: medium
     mitre: ["T1071.001", "T1041"]
     tags: ["streaming", "external", "rtmp"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # RTMPS (RTMP over TLS)
@@ -95,11 +104,12 @@ rules:
   - name: MMS Protocol Detected
     description: Microsoft Media Server (MMS) protocol detected on port 1755 - legacy Windows Media streaming
     type: TCP
-    expression: DstPort == 1755
+    expression: (DstPort == 1755) && ACK && PayloadSize > 0
     severity: low
     mitre: ["T1071.001"]
     tags: ["streaming", "media", "mms", "legacy", "microsoft"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # ICECAST (Open Source Streaming)
@@ -109,11 +119,12 @@ rules:
   - name: Icecast Streaming Server Detected
     description: Icecast streaming server detected on port 8000 - open source audio streaming
     type: TCP
-    expression: DstPort == 8000
+    expression: (DstPort == 8000) && ACK && PayloadSize > 0
     severity: info
     mitre: ["T1071.001"]
     tags: ["streaming", "audio", "icecast"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # SHOUTcast
@@ -123,11 +134,12 @@ rules:
   - name: SHOUTcast Server Detected
     description: SHOUTcast streaming server detected on port 8001 - internet radio streaming
     type: TCP
-    expression: DstPort == 8001
+    expression: (DstPort == 8001) && ACK && PayloadSize > 0
     severity: info
     mitre: ["T1071.001"]
     tags: ["streaming", "audio", "shoutcast"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # RTP/RTCP (Real-time Transport Protocol)

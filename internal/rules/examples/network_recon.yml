@@ -60,7 +60,7 @@ rules:
   - name: DNS Zone Transfer Attempt
     description: Detect DNS AXFR requests indicating zone transfer attempts
     type: DNS
-    expression: len(Questions) > 0 && Questions[0].Type == 252
+    expression: '!QR && len(Questions) > 0 && Questions[0].Type == 252'
     severity: high
     mitre: ["T1590.002"]
     tags: ["zone-transfer"]

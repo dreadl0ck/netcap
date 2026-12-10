@@ -222,11 +222,12 @@ rules:
   - name: WinRM Connection
     description: Detect WinRM connections for remote code execution
     type: TCP
-    expression: DstPort == 5985 || DstPort == 5986
+    expression: (DstPort == 5985 || DstPort == 5986) && ACK && PayloadSize > 0
     severity: medium
     mitre: ["T1021.006"]
     tags: ["lateral-movement"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # Kerberos Activity
   - name: Kerberos Activity
@@ -312,11 +313,12 @@ rules:
   - name: Port 1337 Detected
     description: Traffic on port 1337 detected - unusual port often used by malware, backdoors, and hackers
     type: TCP
-    expression: DstPort == 1337
+    expression: (DstPort == 1337) && ACK && PayloadSize > 0
     severity: info
     mitre: ["T1071.001"]
     tags: ["suspicious", "backdoor", "unusual-port"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP, DstPort]
 
   # ========================================
   # DPI-BASED PROTOCOL ANOMALIES
@@ -345,9 +347,10 @@ rules:
     description: HTTP traffic detected on non-standard port (potential C2 or evasion)
     type: Connection
     expression: |
-      ("HTTP" in Applications || "HTTP_DOWNLOAD" in Applications || "HTTP_PROXY" in Applications) && 
-      DstPort != "80" && DstPort != "8080" && DstPort != "443" && DstPort != "8443" && 
-      DstPort != "3128" && DstPort != "8888"
+      (TCPInitiatorObserved || CounterSemantics == "") &&
+      ("HTTP" in Applications || "HTTP_DOWNLOAD" in Applications || "HTTP_PROXY" in Applications) &&
+      DstPort != "80" && DstPort != "8080" && DstPort != "443" && DstPort != "8443" &&
+      DstPort != "3128" && DstPort != "8888" && DstPort != "631"
     severity: low
     mitre: ["T1071.001", "T1571"]
     tags: ["suspicious", "protocol-anomaly", "http", "evasion"]
@@ -359,10 +362,10 @@ rules:
     description: TLS/SSL traffic on non-standard port (potential encrypted C2)
     type: Connection
     expression: |
-      ("TLS" in Applications || "SSL" in Applications || "DTLS" in Applications) && 
-      DstPort != "443" && DstPort != "8443" && DstPort != "993" && DstPort != "995" && 
-      DstPort != "465" && DstPort != "636" && DstPort != "989" && DstPort != "990" &&
-      DstPort != "5061" && DstPort != "853" && DstPort != "3389"
+      ("TLS" in Applications || "SSL" in Applications || "DTLS" in Applications) &&
+      (TransportProto != "TCP" || TCPInitiatorObserved || CounterSemantics == "") &&
+      !("TOR" in Applications) && TorLikeCertificateSHA256 == "" &&
+      !(ParsePort(DstPort) in [443, 8443, 465, 587, 993, 995, 636, 853, 989, 990, 5061, 5223, 5228, 3389, 25, 110, 143, 21, 389, 4443, 6514, 8883, 9443, 2083, 2087, 2096, 10443])
     severity: low
     mitre: ["T1573.002", "T1571"]
     tags: ["suspicious", "protocol-anomaly", "tls", "encrypted"]
@@ -414,7 +417,7 @@ rules:
   - name: SSH on Unusual Port
     description: SSH traffic on non-standard port (potential evasion or backdoor)
     type: Connection
-    expression: '"SSH" in Applications && DstPort != "22"'
+    expression: '(TCPInitiatorObserved || CounterSemantics == "") && "SSH" in Applications && DstPort != "22"'
     severity: low
     mitre: ["T1021.004", "T1571"]
     tags: ["ssh", "evasion", "protocol-anomaly"]
