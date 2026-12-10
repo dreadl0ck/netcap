@@ -20,6 +20,19 @@ type aggregate struct {
 	staleProbeCandidates uint64
 }
 
+func (g *aggregator) expiry(a *types.Alert) (int64, int64, string) {
+	switch a.RuleName {
+	case "c2.beacon":
+		return a.LastSeen, g.beaconIdleNS, "beacon-idle"
+	case "smtp.fanout", "network.scan":
+		return a.LastSeen, g.windowNS, "idle"
+	case "policy.cleartext-service":
+		return 0, 0, "" // Inventory expires at checkpoint, capacity or EOF.
+	default:
+		return a.FirstSeen, g.windowNS, "window"
+	}
+}
+
 // Windows are [first match, first match + dedupNS). Live checkpoints emit
 // partial windows without advancing capture time. Capacity flushes preserve every match.
 type aggregator struct {
@@ -98,7 +111,7 @@ func (g *aggregator) add(key string, a *types.Alert) []*types.Alert {
 		a.TimestampBasis = "capture-time"
 		entry = &aggregate{alert: a}
 		g.pending[key] = entry
-		if a.Name != "c2.beacon" && (len(g.pending) == 1 || g.oldestKnown && a.FirstSeen < g.oldest) {
+		if _, _, mode := g.expiry(a); mode == "window" && g.oldestKnown && a.FirstSeen < g.oldest {
 			g.oldest, g.oldestKnown = a.FirstSeen, true
 		}
 	}
@@ -157,19 +170,21 @@ func (g *aggregator) advance(at int64) []*types.Alert {
 		g.beaconSweep = at
 		var expired []string
 		for key, entry := range g.pending {
-			if entry.alert.Name == "c2.beacon" && aggregateWindowElapsed(at, entry.alert.LastSeen, g.beaconIdleNS) {
+			start, window, mode := g.expiry(entry.alert)
+			if (mode == "idle" || mode == "beacon-idle") && aggregateWindowElapsed(at, start, window) {
 				expired = append(expired, key)
 			}
 		}
 		sort.Strings(expired)
 		for _, key := range expired {
-			out = append(out, g.take(key, "beacon-idle"))
+			_, _, mode := g.expiry(g.pending[key].alert)
+			out = append(out, g.take(key, mode))
 		}
 	}
 	if !g.oldestKnown {
 		g.oldest, g.oldestKnown = math.MaxInt64, true
 		for _, entry := range g.pending {
-			if entry.alert.Name == "c2.beacon" {
+			if _, _, mode := g.expiry(entry.alert); mode != "window" {
 				continue
 			}
 			if !g.oldestKnown || entry.alert.FirstSeen < g.oldest {
@@ -181,7 +196,7 @@ func (g *aggregator) advance(at int64) []*types.Alert {
 		return out
 	}
 	for _, k := range g.orderedKeys() {
-		if g.pending[k].alert.Name == "c2.beacon" {
+		if _, _, mode := g.expiry(g.pending[k].alert); mode != "window" {
 			continue
 		}
 		if aggregateWindowElapsed(at, g.pending[k].alert.FirstSeen, g.windowNS) {

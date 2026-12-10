@@ -58,13 +58,33 @@ func TestAggregationExpiresAcrossSignedTimestampRange(t *testing.T) {
 	g := newAggregator(DefaultConfig())
 	g.advance(math.MinInt64)
 	g.add("overlap", &types.Alert{Name: "tcp.overlap-conflict", Timestamp: math.MinInt64})
-	g.add("beacon", &types.Alert{Name: "c2.beacon", Timestamp: math.MinInt64})
+	g.add("beacon", &types.Alert{Name: DisplayName("c2.beacon"), RuleName: "c2.beacon", Timestamp: math.MinInt64})
 	rows := g.advance(math.MaxInt64)
 	if len(rows) != 2 || rows[0].AggregateKey != "beacon" || rows[1].AggregateKey != "overlap" || len(g.pending) != 0 {
 		t.Fatalf("capture-time jump did not expire both windows in order: %v", rows)
 	}
 	if !strings.Contains(rows[0].Notes, "flush=beacon-idle") || !strings.Contains(rows[1].Notes, "flush=window") {
 		t.Fatalf("incorrect expiry reasons: %s; %s", rows[0].Notes, rows[1].Notes)
+	}
+}
+
+func TestFanoutAggregationUsesInactivityInsteadOfFirstMatch(t *testing.T) {
+	for _, rule := range []string{"smtp.fanout", "network.scan"} {
+		t.Run(rule, func(t *testing.T) {
+			cfg := DefaultConfig()
+			cfg.DedupNS = 5e9
+			g := newAggregator(cfg)
+			for i := int64(1); i <= 30; i++ {
+				if len(g.advance(i*1e9)) != 0 {
+					t.Fatal("an active aggregate expired")
+				}
+				g.add("actor", &types.Alert{Name: DisplayName(rule), RuleName: rule, Timestamp: i * 1e9})
+			}
+			rows := g.advance(35e9)
+			if len(rows) != 1 || rows[0].Count != 30 || rows[0].LastSeen != 30e9 {
+				t.Fatalf("expected one complete episode: %v", rows)
+			}
+		})
 	}
 }
 

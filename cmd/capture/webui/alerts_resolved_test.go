@@ -170,3 +170,17 @@ func TestEndpointPairAlertGroupsAndResolution(t *testing.T) {
 		t.Fatalf("unresolving a pair of a legacy group left %d resolved, want 1", got)
 	}
 }
+
+func TestFanoutGroupKeepsLegacyResolutionAndLatestObservation(t *testing.T) {
+	first := &types.Alert{RuleName: "network.scan", RecordType: "NetworkDetection", Severity: "medium", SrcIP: "192.0.2.1", DstIP: "198.51.100.2", Timestamp: 1e9, LastSeen: 10e9, Count: 8}
+	second := *first
+	second.DstIP, second.LastSeen = "198.51.100.3", 20e9
+	groups := groupAlerts([]AlertResponse{alertResponse(first), alertResponse(&second)}, "", "")
+	if len(groups) != 1 || groups[0].Count != 2 || groups[0].LastSeen != 20_000 || !inAlertGroup(&second, groups[0].GroupID) {
+		t.Fatalf("grouped scan: %+v", groups)
+	}
+	oldID := oldEndpointGroup(first).id()
+	if !inAlertGroup(first, oldID) || inAlertGroup(&second, oldID) {
+		t.Fatal("legacy filter no longer selects its original endpoints")
+	}
+}

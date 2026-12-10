@@ -757,8 +757,12 @@ func groupAlerts(alerts []AlertResponse, severityFilter, ruleNameFilter string) 
 
 type alertGroupKey struct{ ruleName, severity, src, dst string }
 
-func newAlertGroupKey(rule, severity, kind, src, dst string) alertGroupKey {
+func newAlertGroupKey(rule, severity, kind, src, dst, recordType string) alertGroupKey {
 	k := alertGroupKey{ruleName: rule, severity: severity}
+	if recordType == "NetworkDetection" && (rule == "network.scan" || rule == "smtp.fanout") {
+		k.src = src
+		return k
+	}
 	if kind != rules.KindInventory && src != "" && dst != "" {
 		k.src, k.dst = src, dst
 	}
@@ -766,7 +770,7 @@ func newAlertGroupKey(rule, severity, kind, src, dst string) alertGroupKey {
 }
 
 func recordAlertGroup(a *types.Alert) alertGroupKey {
-	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP)
+	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP, a.RecordType)
 }
 
 func (k alertGroupKey) legacyID() string { return k.ruleName + "-" + k.severity }
@@ -782,7 +786,11 @@ func (k alertGroupKey) id() string {
 
 func inAlertGroup(alert *types.Alert, id string) bool {
 	k := recordAlertGroup(alert)
-	return k.legacyID() == id || k.id() == id
+	return k.legacyID() == id || k.id() == id || oldEndpointGroup(alert).id() == id
+}
+
+func oldEndpointGroup(a *types.Alert) alertGroupKey {
+	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP, "")
 }
 
 type alertGroups struct {
@@ -803,7 +811,7 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 		return nil
 	}
 
-	key := newAlertGroupKey(alert.RuleName, alert.Severity, alert.Kind, alert.SrcIP, alert.DstIP)
+	key := newAlertGroupKey(alert.RuleName, alert.Severity, alert.Kind, alert.SrcIP, alert.DstIP, alert.RecordType)
 
 	group, exists := a.groups[key]
 	srcPort, dstPort := groupedAlertPorts(alert)
@@ -867,8 +875,12 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 	if alert.Timestamp < group.FirstSeen {
 		group.FirstSeen = alert.Timestamp
 	}
-	if alert.Timestamp > group.LastSeen {
-		group.LastSeen = alert.Timestamp
+	last := alert.Timestamp
+	if ns, err := strconv.ParseInt(alert.LastSeenNs, 10, 64); err == nil {
+		last = max(last, ns/1_000_000)
+	}
+	if last > group.LastSeen {
+		group.LastSeen = last
 	}
 
 	// Collect unique IPs and ports; a flood group can have one per alert.

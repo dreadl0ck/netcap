@@ -95,7 +95,7 @@ func (c *Collector) writeDetectionAlerts(alerts []*types.Alert) error {
 	for _, alert := range alerts {
 		// Offline runs hold c2.beacon rows until close so that the TCP-timing and
 		// HTTP-timing detectors, which aggregate independently, can mark each other.
-		if alert.Name == "c2.beacon" && c.captureKind == "file" {
+		if alert.RuleName == "c2.beacon" && c.captureKind == "file" {
 			c.heldBeacons = append(c.heldBeacons, alert)
 			continue
 		}

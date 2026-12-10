@@ -194,6 +194,9 @@ func (e *Engine) Observe(ev Event) (alerts []*types.Alert, err error) {
 		if detector == "udp.fanout" {
 			key = stableKey(ev.Scope, ev.SrcIP, detector, ev.DstPort)
 		}
+		if detector == "policy.cleartext-service" {
+			key = stableKey(ev.Scope, detector, ev.DstIP, ev.DstPort)
+		}
 		if detector == "c2.beacon" {
 			key = stableKey(ev.Scope, ev.SrcIP, detector, "tcp", ev.DstIP, ev.DstPort)
 		}

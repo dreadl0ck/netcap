@@ -159,9 +159,11 @@ func isAlertResolved(alert *types.Alert, alertID string, store *ResolvedAlertsSt
 		return false, 0
 	}
 	k := recordAlertGroup(alert)
-	for _, id := range [2]string{k.id(), k.legacyID()} {
+	oldID := oldEndpointGroup(alert).id()
+	for _, id := range [3]string{k.id(), oldID, k.legacyID()} {
 		group, ok := store.Groups[id]
-		if ok && alert.DetectedAt <= group.Through && !slices.Contains(group.Except, alertID) && !slices.Contains(group.ExceptGroups, k.id()) {
+		if ok && alert.DetectedAt <= group.Through && !slices.Contains(group.Except, alertID) &&
+			!slices.Contains(group.ExceptGroups, k.id()) && !slices.Contains(group.ExceptGroups, oldID) {
 			return true, group.ResolvedAt
 		}
 	}
