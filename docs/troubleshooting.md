@@ -23,9 +23,9 @@ The exit code of an offline capture reports how much of the input was read, not 
 
 | Exit | Meaning                                                                                                                                                         |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | The input was read. Upper-layer decode warnings do not fail the run. Snaplen truncation or recoverable frame errors can still give a `partial` coverage report. |
+| `0`  | The input was read. Upper-layer decode warnings do not fail the run. |
 | `1`  | Fatal setup or runtime error, or an input error before any readable packet.                                                                                     |
-| `2`  | Framing or read error after a readable start. Records from the readable part are kept.                                                                          |
+| `2`  | Partial input coverage due to link-frame errors, read errors after a readable start, or snapshot truncation. Records from the readable part are kept. |
 | `3`  | Unsupported capture content. Records for the supported part may still be written.                                                                               |
 
 Malformed fragments show `Connection.Normalization: fragment-rejected` and have no transport ports. ICMP error messages quote the original packet in `QuotedSrcIP` and `QuotedDstIP`; those hosts are not additional peers on the network.

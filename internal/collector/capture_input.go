@@ -86,10 +86,13 @@ func (e *CaptureInputError) Error() string {
 	if len(e.Report.Issues) > 0 {
 		// Name an issue that set the status; decode errors never do.
 		issue := e.Report.Issues[0]
+		found := false
 		for _, candidate := range e.Report.Issues {
-			if candidate.Kind != "decode" && candidate.Kind != "timestamp-unavailable" {
-				issue = candidate
-				break
+			if candidate.Kind == "decode" || candidate.Kind == "timestamp-unavailable" {
+				continue
+			}
+			if !found || candidate.Offset < issue.Offset {
+				issue, found = candidate, true
 			}
 		}
 		message += fmt.Sprintf("; %s at offset %d: %s", issue.Kind, issue.Offset, issue.Reason)
