@@ -737,7 +737,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	conn.TorLikeCertificateSHA256 = conf.TorCertificates.Match(conn)
 
 	// Check if connection is external (either IP is not RFC1918 private)
-	conn.IsExternal = !isPrivateIP(conn.SrcIP) || !isPrivateIP(conn.DstIP)
+	conn.IsExternal = (conn.SrcIP != "" && !isPrivateIP(conn.SrcIP)) || (conn.DstIP != "" && !isPrivateIP(conn.DstIP))
 
 	// Check for broadcast/multicast
 	conn.IsBroadcast = isBroadcastIP(conn.DstIP)

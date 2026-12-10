@@ -49,6 +49,20 @@ func TestConnectionTruncatedUDPEndpoint(t *testing.T) {
 	}
 }
 
+func TestLinkOnlyConnectionIsNotExternal(t *testing.T) {
+	connectionConcurrencySetup(t)
+	wire := make([]byte, 60)
+	copy(wire, []byte{2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x88, 0xb5})
+	p := gopacket.NewPacket(wire, layers.LayerTypeEthernet, gopacket.Default)
+	p.Metadata().CaptureInfo = gopacket.CaptureInfo{Timestamp: time.Unix(1700000000, 0), CaptureLength: len(wire), Length: len(wire)}
+	handlePacket(p)
+	w := &connectionTestWriter{}
+	connectionDecoder.FlushState(&Decoder{Writer: w})
+	if len(w.records) != 1 || w.records[0].IsExternal || w.records[0].SrcMAC == "" || w.records[0].DstMAC == "" {
+		t.Fatalf("link-only connection: %v", w.records)
+	}
+}
+
 func TestConnectionPortWidths(t *testing.T) {
 	for _, endpointType := range []gopacket.EndpointType{layers.EndpointTCPPort, layers.EndpointUDPPort, layers.EndpointSCTPPort, layers.EndpointUDPLitePort} {
 		for _, raw := range [][]byte{nil, {1}, {1, 2, 3}} {
