@@ -2,10 +2,42 @@ package mcp
 
 import (
 	"context"
+	"os"
 	"testing"
 
+	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/urfave/cli/v3"
 )
+
+func TestDPIStartupFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		args      []string
+		want      bool
+	}{
+		{"build default", "", nil, dpi.HasDPISupport()},
+		{"environment opt out", "false", nil, false},
+		{"flag overrides environment", "true", []string{"--dpi=false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NC_DPI", tc.env)
+			if tc.env == "" {
+				if err := os.Unsetenv("NC_DPI"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := &cli.Command{Flags: GetFlags(), Action: func(_ context.Context, c *cli.Command) error {
+				if got := c.Bool("dpi"); got != tc.want {
+					t.Fatalf("dpi = %t, want %t", got, tc.want)
+				}
+				return nil
+			}}
+			if err := cmd.Run(t.Context(), append([]string{"mcp"}, tc.args...)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestCaptureRuntimeConfig(t *testing.T) {
 	command := &cli.Command{Flags: GetFlags(), Action: func(_ context.Context, c *cli.Command) error {

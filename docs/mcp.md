@@ -88,7 +88,7 @@ Tool responses are capped at 256 KiB. When a response is cut off, page through t
 | Signed sensor bundles | `get_operator_bindings` → `sensor_bundle` seal/export/import/list/prune; fixed startup-enrolled identity/key/namespace/retention, native `SensorImportScope` verification |
 | Durable alert delivery | `alert_delivery` enqueue → status → deliver/retry by stable `delivery_id`; fixed startup endpoint/token/outbox binding and native durable idempotency receipts |
 
-`ingest_pcap` rejects formerly ineffective per-upload `dpi`, `bpf`, `include_decoders` and `exclude_decoders` arguments before uploading. Configure before admission; DPI is available through `--dpi` or `set_analysis_settings` when the build supports it.
+`ingest_pcap` rejects per-upload `dpi`, `bpf`, `include_decoders` and `exclude_decoders` arguments. Standalone `net mcp` defaults to DPI on when supported. Use `--dpi=false` to opt out and `get_analysis_config` to confirm the setting used by a run.
 
 ### Bounded capture settings
 

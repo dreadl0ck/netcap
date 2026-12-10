@@ -47,6 +47,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/cmd/capture/webui"
 	behaviorcommand "github.com/dreadl0ck/netcap/internal/behavior/command"
+	"github.com/dreadl0ck/netcap/internal/dpi"
 	netcapmcp "github.com/dreadl0ck/netcap/internal/mcp"
 )
 
@@ -63,8 +64,10 @@ func GetFlags() []cli.Flag {
 			Usage: "Working directory for audit-record output (default: a temp dir, removed on exit)",
 		},
 		&cli.BoolFlag{
-			Name:  "dpi",
-			Usage: "Enable Deep Packet Inspection on ingest",
+			Name:    "dpi",
+			Usage:   "Enable Deep Packet Inspection on ingest (defaults to on in DPI builds)",
+			Value:   dpi.HasDPISupport(),
+			Sources: cli.EnvVars("NC_DPI"),
 		},
 		&cli.StringFlag{
 			Name:  "bind",
@@ -146,6 +149,9 @@ func RunWithContext(ctx context.Context, c *cli.Command) error {
 	runtimeConfig, err := captureRuntimeConfig(c)
 	if err != nil {
 		return err
+	}
+	if c.Bool("dpi") && !dpi.HasDPISupport() {
+		return fmt.Errorf("DPI is not available in this build; use --dpi=false or install a DPI-enabled build")
 	}
 
 	bind := c.String("bind")
