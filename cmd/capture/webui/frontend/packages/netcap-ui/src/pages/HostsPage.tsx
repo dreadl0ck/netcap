@@ -66,6 +66,8 @@ import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import HostIdentity, { type HostIdentityData } from '../components/HostIdentity';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import SearchInput from '../components/SearchInput';
 import MobileFilterSheet from '../components/MobileFilterSheet';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -163,14 +165,15 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(0, LIVE_DATA_REFRESH_MS);
 
   // Fetch hosts data
   const { data: hostsData, error, mutate } = useSWR<HostsResponse>(
     'hosts',
     () => api.getCaptureInventory<HostsResponse>('hosts'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 

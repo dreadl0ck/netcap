@@ -158,3 +158,19 @@ export type { DNSTransactionSummary } from './dnsTransactions';
 export { parseRelatedEvidence, selectorForAlert, linkKindLabels } from './evidenceLinks';
 export type { EvidenceScope, EvidenceSelector, EvidenceRecord, EvidenceLink, EvidenceLinkKind, EvidenceSession, RelatedEvidence as RelatedEvidenceResult } from './evidenceLinks';
 export type { FeatureState, FeaturesResponse, RelatedEvidenceResponse } from './api';
+
+export {
+  LIVE_REFRESH_MS,
+  LIVE_FOLLOW_CAP,
+  LIVE_DATA_REFRESH_MS,
+  isLiveSource,
+  isSelectableCapture,
+  findCapture,
+  captureLabel,
+  formatPacketRate,
+  liveCoverageText,
+  livePartsByInput,
+  liveStopId,
+  prependCapped,
+} from './liveCapture';
+export type { LiveCounters, LiveCapturePart, LiveCaptureSession, LiveCaptureListing, AuditFollowOptions } from './api';

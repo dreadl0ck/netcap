@@ -46,7 +46,7 @@ import {
   Typography,
   type SelectChangeEvent,
 } from '@mui/material';
-import { CheckCircle as CheckCircleIcon, Visibility as VisibilityIcon, HourglassEmpty as HourglassEmptyIcon, Error as ErrorIcon, Share as ShareIcon, Description as DescriptionIcon, BubbleChart as VisualizeIcon, Report as ReportIcon, BugReport as BugReportIcon, Download as DownloadIcon, Notifications as NotificationsIcon, Refresh as RefreshIcon, Close as CloseIcon } from '@mui/icons-material';
+import { CheckCircle as CheckCircleIcon, Visibility as VisibilityIcon, HourglassEmpty as HourglassEmptyIcon, Error as ErrorIcon, Share as ShareIcon, Description as DescriptionIcon, BubbleChart as VisualizeIcon, Report as ReportIcon, BugReport as BugReportIcon, Download as DownloadIcon, Notifications as NotificationsIcon, Refresh as RefreshIcon, Close as CloseIcon, FiberManualRecord as LiveIcon, Stop as StopIcon } from '@mui/icons-material';
 import { useNetcapRouter, useNetcapApi, useIsMobile } from '../hooks';
 import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
@@ -59,6 +59,7 @@ import { parseSearchQuery, matchesSingleValue } from '../lib/tableSearch';
 import ReportIssueDialog from '../components/ReportIssueDialog';
 import SearchInput from '../components/SearchInput';
 import ReproductionDownload from '../components/ReproductionDownload';
+import { LIVE_REFRESH_MS, captureLabel, formatPacketRate, liveCoverageText, livePartsByInput, liveStopId } from '../lib/liveCapture';
 import { translate as i18nText, renderText as i18nRenderText, richText as i18nRichText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 import { translate, message, displayError } from "../lib/i18n";
@@ -129,6 +130,42 @@ export default function PCAPs() {
   const [selectionStart, setSelectionStart] = useState('');
   const [selectionEnd, setSelectionEnd] = useState('');
   const [reanalysisError, setReanalysisError] = useState<UIMessageText>('');
+  const [stoppingLive, setStoppingLive] = useState<string | null>(null);
+  const hasLive = !!files?.some(f => f.live);
+  const { data: liveListing, mutate: mutateLive } = useSWR(hasLive ? 'liveCaptures' : null, () => api.getLiveCaptures(), { refreshInterval: LIVE_REFRESH_MS });
+  const liveParts = livePartsByInput(liveListing);
+
+  const handleStopLive = async (file: FileInfo) => {
+    setStoppingLive(file.path);
+    try {
+      await api.stopLiveCapture(liveStopId(file));
+      await Promise.all([mutate(), mutateLive()]);
+    } catch (err) {
+      setReanalysisError(translate("ui:m_2f80dbcc46c5ae289dfc", { arg0: err instanceof Error ? errorText(err) : String(err) }));
+    } finally {
+      setStoppingLive(null);
+    }
+  };
+
+  // Live parts: rate, drops and coverage beside the name; no progress bar.
+  const liveDetails = (file: FileInfo) => {
+    const part = liveParts.get(file.path);
+    const coverage = liveCoverageText(part);
+    return <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
+      <Chip size="small" color="error" variant="outlined" icon={<LiveIcon sx={{ fontSize: '0.7rem' }} />} label={i18nText("ui:m_4bc58e511a5e351cbb30")} sx={{ height: 20, fontSize: '0.7rem' }} />
+      {part && <Typography variant="caption" color="text.secondary">{formatPacketRate(part.pps)}</Typography>}
+      {part?.drops !== undefined && <Typography variant="caption" color={part.drops > 0 ? 'warning.main' : 'text.secondary'}>{i18nText("ui:m_b2dfada6dfcede7a3af8", { arg0: part.drops })}</Typography>}
+      {coverage && <Typography variant="caption" color="warning.main">{coverage}</Typography>}
+    </Box>;
+  };
+  const liveStopButton = (file: FileInfo) => {
+    const stopping = stoppingLive === file.path || !!liveParts.get(file.path)?.stopping;
+    return <Button size="small" color="error" variant="outlined" startIcon={stopping ? <CircularProgress size={14} /> : <StopIcon />}
+      aria-label={i18nText("ui:m_9e8945cd4afdbae59e15", { arg0: file.captureInterface || file.name })}
+      disabled={stopping} onClick={(event) => { event.stopPropagation(); void handleStopLive(file); }}>
+      {stopping ? i18nText("ui:m_b256de0bc8a97f44d7e8") : i18nText("ui:m_5a7c1c8ab45ed3015c50")}
+    </Button>;
+  };
   
   // Listen for directory changes and refresh input files
   useEffect(() => {
@@ -148,7 +185,7 @@ export default function PCAPs() {
     }
 
     // Find files that are being processed (not completed and no error)
-    const processingFiles = files.filter(f => !f.isCompleted && !f.error);
+    const processingFiles = files.filter(f => !f.isCompleted && !f.error && !f.live);
     
     if (processingFiles.length === 0) {
       return;
@@ -553,7 +590,7 @@ export default function PCAPs() {
             onRowsPerPageChange={handleChangeRowsPerPageTable}
             rowsPerPageOptions={[10, 25, 50, 100]}
             onCardClick={(file) => {
-              if ((isMultiFile || status?.isServiceMode) && file.isCompleted) {
+              if (file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) {
                 handleSelectFile(file.path);
               }
             }}
@@ -574,14 +611,17 @@ export default function PCAPs() {
                       <TableRow key={file.path}
                         sx={{
                           backgroundColor: isActive(file.path) ? 'action.selected' : 'inherit',
-                          opacity: file.isCompleted ? 1 : 0.6,
-                          '&:hover': ((isMultiFile || status?.isServiceMode) && file.isCompleted) ? { backgroundColor: 'action.hover', cursor: 'pointer' } : {}
+                          opacity: file.isCompleted || file.live ? 1 : 0.6,
+                          '&:hover': (file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) ? { backgroundColor: 'action.hover', cursor: 'pointer' } : {}
                         }}
-                        onClick={((isMultiFile || status?.isServiceMode) && file.isCompleted) ? event => {
+                        data-live={file.live ? 'true' : undefined}
+                        onClick={(file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) ? event => {
                           if (event.target instanceof Element && event.target.closest("button, a, [role=\"button\"]")) return;
                           handleSelectFile(file.path);
                         } : undefined}><TableCell><Box display="flex" alignItems="center" gap={1}>{file.error ? (
                             <Tooltip title={i18nText("ui:m_d47fa33706b87799ca0e", { arg0: file.error })}><ErrorIcon color="error" fontSize="small" /></Tooltip>
+                          ) : file.live ? (
+                            <LiveIcon color="error" fontSize="small" />
                           ) : isActive(file.path) && file.isCompleted ? (
                             <CheckCircleIcon color="success" fontSize="small" />
                           ) : !file.isCompleted ? (
@@ -592,7 +632,7 @@ export default function PCAPs() {
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap'
-                              }}>{file.name}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption" sx={{ overflowWrap: 'anywhere' }}>{selectionLabel(file)}</Typography>}{!file.isCompleted && !file.error && (
+                              }}>{captureLabel(file)}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption" sx={{ overflowWrap: 'anywhere' }}>{selectionLabel(file)}</Typography>}{!file.isCompleted && !file.error && !file.live && (
                                 <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>{progressData[file.path]?.percent > 0 ? `(${formatNumber(progressData[file.path].percent, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })}%)` : i18nText("ui:m_6f3d643cb3020fb47d7e")}</Typography>
                               )}{file.error && (
                                 <Typography component="span" variant="caption" color="error" sx={{ ml: 1 }}>
@@ -606,7 +646,7 @@ export default function PCAPs() {
                               * seconds, so a determinate bar pinned at 0 was
                               * the whole feedback a short capture ever gave,
                               * and it is indistinguishable from a stall.
-                              */}{!file.isCompleted && !file.error && (
+                              */}{file.live && liveDetails(file)}{!file.isCompleted && !file.error && !file.live && (
                               <Box sx={{ mt: 0.5, width: '100%', maxWidth: 300 }}><LinearProgress variant={progressData[file.path]?.percent > 0 ? 'determinate' : 'indeterminate'}
                                   value={progressData[file.path]?.percent ?? 0}
                                   sx={{ height: 4, borderRadius: 1 }} />{progressData[file.path]?.message && (
@@ -629,9 +669,10 @@ export default function PCAPs() {
                           ) : (
                             <Typography variant="body2" color="text.secondary">-
                             </Typography>
-                          )}</TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box display="flex" justifyContent="flex-end" gap={1}><Tooltip title={file.error ? i18nText("ui:m_175cd4d3d587257ef916") : !file.isCompleted ? i18nText("ui:m_0447e249f8b47ede30a7") : isActive(file.path) ? i18nText("ui:m_d8b333a7d09371ab7120") : i18nText("ui:m_15a0f28508ec275a3deb")}><span><IconButton size="small"
+                          )}</TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box display="flex" justifyContent="flex-end" gap={1}>{file.live && liveStopButton(file)}<Tooltip title={file.live ? i18nText("ui:m_41778215f0fe2ad08aac") : file.error ? i18nText("ui:m_175cd4d3d587257ef916") : !file.isCompleted ? i18nText("ui:m_0447e249f8b47ede30a7") : isActive(file.path) ? i18nText("ui:m_d8b333a7d09371ab7120") : i18nText("ui:m_15a0f28508ec275a3deb")}><span><IconButton size="small"
+                                  aria-label={file.live ? i18nText("ui:m_41778215f0fe2ad08aac") : undefined}
                                   onClick={() => handleSelectFile(file.path)}
-                                  disabled={!file.isCompleted || activating === file.path || isActive(file.path) || !!file.error}
+                                  disabled={file.live ? activating === file.path : (!file.isCompleted || activating === file.path || isActive(file.path) || !!file.error)}
                                   color={isActive(file.path) ? "success" : file.error ? "error" : "default"}>{activating === file.path ? (
                                     <CircularProgress size={20} />
                                   ) : file.error ? (
@@ -722,19 +763,21 @@ export default function PCAPs() {
                       );
                     })}</TableBody></Table></TableContainer>}
             renderCard={(file) => (
-              <Card variant="outlined" sx={{ opacity: file.isCompleted ? 1 : 0.6 }}><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{file.error ? (
+              <Card variant="outlined" sx={{ opacity: file.isCompleted || file.live ? 1 : 0.6 }}><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{file.error ? (
                       <ErrorIcon color="error" fontSize="small" />
+                    ) : file.live ? (
+                      <LiveIcon color="error" fontSize="small" />
                     ) : isActive(file.path) && file.isCompleted ? (
                       <CheckCircleIcon color="success" fontSize="small" />
                     ) : !file.isCompleted ? (
                       <HourglassEmptyIcon color="disabled" fontSize="small" />
-                    ) : null}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flex: 1 }}>{file.name}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption">{selectionLabel(file)}</Typography>}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography>{file.isCompleted && !file.error && (
+                    ) : null}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flex: 1 }}>{captureLabel(file)}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption">{selectionLabel(file)}</Typography>}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography>{file.isCompleted && !file.error && (
                       <Chip label={i18nText("ui:m_73703ef405a907cfd2e4")} size="small" color="success" variant="outlined" sx={{ fontSize: '0.7rem' }} />
                     )}{file.error && (
                       <Chip label={i18nText("ui:m_f87e14c01921623b1b00")} size="small" color="error" variant="outlined" sx={{ fontSize: '0.7rem' }} />
-                    )}{!file.isCompleted && !file.error && (
+                    )}{!file.isCompleted && !file.error && !file.live && (
                       <Chip label={i18nText("ui:m_7f2a7d8bf9d246a87194")} size="small" color="warning" variant="outlined" sx={{ fontSize: '0.7rem' }} />
-                    )}</Box>{!file.isCompleted && !file.error && progressData[file.path]?.percent > 0 && (
+                    )}</Box>{file.live && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{liveDetails(file)}{liveStopButton(file)}</Box>}{!file.isCompleted && !file.error && !file.live && progressData[file.path]?.percent > 0 && (
                     <LinearProgress variant="determinate"
                       value={progressData[file.path].percent}
                       sx={{ mt: 0.5, height: 4, borderRadius: 1 }} />

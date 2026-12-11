@@ -35,6 +35,7 @@ import OverviewView from '../components/OverviewView';
 import CustomDashboardView from '../components/CustomDashboardView';
 import DashboardViewTabs, { OVERVIEW_VIEW_ID } from '../components/DashboardViewTabs';
 import DashboardPcapScopeSelector, { ALL_PCAPS_SCOPE } from '../components/DashboardPcapScopeSelector';
+import { isSelectableCapture } from '../lib/liveCapture';
 import { useNetcapApi, useNetcapRouter } from '../hooks';
 
 import { DashboardApiError, type Dashboard } from '../lib/api';
@@ -74,7 +75,7 @@ export default function DashboardPage() {
     const saved = typeof window === 'undefined' ? null : window.sessionStorage.getItem(SCOPE_STORAGE_KEY);
     return saved && saved !== 'current' ? saved : ALL_PCAPS_SCOPE;
   });
-  const localAvailable = inputFiles?.some(file => file.isCompleted && file.path === localScope);
+  const localAvailable = inputFiles?.some(file => isSelectableCapture(file) && file.path === localScope);
   const scopeChoice = service ? sessionId || ALL_PCAPS_SCOPE : localAvailable ? localScope : ALL_PCAPS_SCOPE;
   const scope = service && sessionId ? 'current' : scopeChoice;
   const changeScope = (value: string) => {

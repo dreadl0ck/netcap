@@ -59,6 +59,8 @@ import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import ConversationModal from '../components/ConversationModal';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -179,6 +181,7 @@ export default function HTTPPage() {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(0, LIVE_DATA_REFRESH_MS);
 
   // Initialize search query from URL parameter
   useEffect(() => {
@@ -192,8 +195,8 @@ export default function HTTPPage() {
     'http',
     () => api.getCaptureInventory<HTTPResponse>('http'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 
@@ -202,8 +205,8 @@ export default function HTTPPage() {
     'secrets',
     () => api.getCaptureInventory<SecretsResponse>('secrets'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 

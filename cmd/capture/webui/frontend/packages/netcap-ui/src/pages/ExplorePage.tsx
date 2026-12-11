@@ -55,6 +55,9 @@ import {
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
+import LiveRecordFeed from '../components/LiveRecordFeed';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { type ChartFieldsResponse, getBackendUrl } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi } from '../hooks';
@@ -210,7 +213,9 @@ export default function Explore() {
   const { type: urlType, field: urlField } = router.query;
 
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
-  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR('auditFiles', () => api.getAuditFiles());
+  const liveCapture = useActiveLiveCapture();
+  const [followLive, setFollowLive] = useState(true);
+  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR('auditFiles', () => api.getAuditFiles(), { refreshInterval: liveCapture.refreshInterval });
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
 
   const [selectedAuditType, setSelectedAuditType] = useState<string>('');
@@ -263,12 +268,8 @@ export default function Explore() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Explore] Auto-selecting first completed file:', completed[0].path);
@@ -783,6 +784,8 @@ export default function Explore() {
                       width: { xs: 110, sm: 130 },
                     }} /></Box></Box>
             )}</Box>
-        )}</Paper></Layout>
+        )}</Paper>{liveCapture.live && selectedAuditType && (
+        <Paper sx={{ p: 2, mt: 2 }}><LiveRecordFeed type={selectedAuditType} enabled={followLive} onEnabledChange={setFollowLive} maxHeight="40vh" /></Paper>
+      )}</Layout>
   );
 }

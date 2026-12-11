@@ -44,6 +44,7 @@ import {
 import { Close as CloseIcon } from '@mui/icons-material';
 import Layout from '../components/Layout';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import { formatBytes, formatTimestamp } from '../lib/api';
 import { useNetcapApi, useIsMobile } from '../hooks';
 
@@ -92,12 +93,8 @@ export default function Logs() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Logs] Auto-selecting first completed file:', completed[0].path);

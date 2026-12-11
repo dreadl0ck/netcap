@@ -69,6 +69,7 @@ import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { alpha, keyframes } from '@mui/material/styles';
 import useSWR from 'swr';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 
 import { useNetcapRouter } from '../hooks/useNetcapRouter';
 import { useNetcapApi } from '../hooks/useNetcapApi';
@@ -263,11 +264,13 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
 
   // Fetch all menu counts in a single efficient request
   // When filter is active, pass community IDs to get filtered counts
+  const liveCapture = useActiveLiveCapture();
   const { data: menuCounts, mutate: mutateMenuCounts } = useSWR(
     ['menuCounts', communityIDsKey],
     () => api.getMenuCounts(isFilterActive ? communityIDsArray : undefined),
     {
-      refreshInterval: 0,
+      // Counts grow while the selected capture is live.
+      refreshInterval: liveCapture.refreshInterval,
       revalidateOnFocus: false,
     }
   );

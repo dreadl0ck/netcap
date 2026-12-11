@@ -153,6 +153,22 @@ try {
     });
   }
 
+  await run('Finished captures open records without live follow or live polling', async page => {
+    const live = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/live-capture' || path.endsWith('/follow')) live.push(path);
+    });
+    await start(page, scoped('/records'));
+    await page.getByRole('button', { name: 'View Records: HTTP', exact: true }).click();
+    await check(page.getByRole('dialog').getByText(/Showing [\d,]+ of [\d,]+ records?/)).toBeVisible();
+    await check(page.getByTestId('live-record-feed')).toHaveCount(0);
+    await page.goto(scoped('/'));
+    await check(page.getByText('Total Records', { exact: true })).toBeVisible();
+    await check(page.getByTestId('overview-live-capture')).toHaveCount(0);
+    assert.deepEqual(live, []);
+  });
+
   await run('Alerts list omits coverage panel', async page => {
     await start(page, scoped('/alerts'));
     await check(page.getByRole('main').getByText(/Total Alerts|No alerts/i).first()).toBeVisible();

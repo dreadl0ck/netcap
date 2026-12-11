@@ -3221,6 +3221,10 @@
       "fr": "Protocol identifier or acronym kept verbatim: RName.",
       "es": "Protocol identifier or acronym kept verbatim: RName.",
       "zh-Hans": "Protocol identifier or acronym kept verbatim: RName."
+    },
+    "ui:m_888fbbff9776d945706b": {
+      "de": "Established de loanword or symbol: Live {arg0}.",
+      "nl": "Established nl loanword or symbol: Live {arg0}."
     }
   }
 }

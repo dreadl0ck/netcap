@@ -69,6 +69,8 @@ import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import DirectionalTraffic from '../components/DirectionalTraffic';
 import ConversationModal from '../components/ConversationModal';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
 import ProducerConsumerEvidence from '../components/ProducerConsumerEvidence';
 import RelatedEvidence from '../components/RelatedEvidence';
@@ -213,6 +215,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(0, LIVE_DATA_REFRESH_MS);
 
   // Initialize search query from URL parameter
   useEffect(() => {
@@ -240,8 +243,8 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
       return api.getCaptureInventory<ConnectionsResponse>(`connections?${params}`);
     },
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 
@@ -250,8 +253,8 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
     'secrets',
     () => api.getCaptureInventory<SecretsResponse>('secrets'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 

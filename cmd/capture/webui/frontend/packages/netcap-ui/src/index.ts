@@ -68,6 +68,8 @@ export type {
 export {
   useNetcapRouter,
   useNetcapApi,
+  useActiveLiveCapture,
+  useAuditFollow,
 } from './hooks';
 
 export type {
@@ -112,6 +114,15 @@ export {
   highlightFilterExpression,
   highlightBPFExpression,
   highlightRegexPattern,
+  LIVE_REFRESH_MS,
+  isLiveSource,
+  isSelectableCapture,
+  findCapture,
+  captureLabel,
+  formatPacketRate,
+  liveCoverageText,
+  livePartsByInput,
+  liveStopId,
 } from './lib';
 
 // Re-export all types from lib (simplified using export type *)

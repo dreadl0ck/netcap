@@ -58,6 +58,8 @@ import {
 import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
 import { formatBytes, formatTimestamp, getBackendUrl } from '../lib/api';
@@ -137,13 +139,14 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(10000, LIVE_DATA_REFRESH_MS);
 
   // Fetch services data
   const { data: servicesData, error, mutate } = useSWR<ServicesResponse>(
     'services',
     () => api.getCaptureInventory<ServicesResponse>('services'),
     {
-      refreshInterval: 10000,
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 

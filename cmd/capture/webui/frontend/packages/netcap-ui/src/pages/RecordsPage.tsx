@@ -58,6 +58,9 @@ import { useNetcapConfig } from '../providers';
 import { analystRequest, type AnalystSource, type CaptureBinding } from '../lib/analyst';
 import OccurrenceAction from '../components/OccurrenceAction';
 import FileSelectorHeader from '../components/FileSelectorHeader';
+import LiveRecordFeed from '../components/LiveRecordFeed';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import { formatBytes, getBackendUrl, FilteredAuditFileInfo } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi, useIsMobile } from '../hooks';
@@ -251,12 +254,16 @@ export default function AuditRecords() {
   const communityIDsArray = useMemo<string[]>(() => Array.from(selectedCommunityIDs), [selectedCommunityIDs]);
   
   // Fetch filtered or unfiltered files based on community ID filter
+  const liveCapture = useActiveLiveCapture();
+  // Per-type counts follow a running live capture.
   const { data: files, error, mutate } = useSWR(
     ['auditFiles', isCommunityIDFilterActive ? communityIDsArray.join(',') : ''],
     () => isCommunityIDFilterActive 
       ? api.getAuditFilesFiltered(communityIDsArray)
-      : api.getAuditFiles()
+      : api.getAuditFiles(),
+    { refreshInterval: liveCapture.refreshInterval }
   );
+  const [followLive, setFollowLive] = useState(true);
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
   const [selectedType, setSelectedType] = useState<string | null>(() => typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('type'));
@@ -291,12 +298,8 @@ export default function AuditRecords() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Audit] Auto-selecting first completed file:', completed[0].path);
@@ -1231,7 +1234,13 @@ export default function AuditRecords() {
                       {i18nRichText("ui:m_c7bfd06638a8584c5ecb", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}
                     </Typography><Typography variant="caption" color="text.secondary" display="block">
                       {i18nRichText("ui:m_7e7b6fb74fd485652d05", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}
-                    </Typography></Box></Box></Paper></Collapse></Box>{streamError ? (
+                    </Typography></Box></Box></Paper></Collapse></Box>{liveCapture.live && (
+            <Box sx={{ mb: 2 }}><LiveRecordFeed type={selectedType} enabled={followLive} onEnabledChange={setFollowLive} filter={activeFilter || undefined}
+              communityIds={isCommunityIDFilterActive ? communityIDsArray : undefined}
+              renderRecord={record => viewMode === 'json'
+                ? <pre style={{ margin: 0, fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} dangerouslySetInnerHTML={{ __html: syntaxHighlightJSON(JSON.stringify(convertTimestamps(record), null, 2)) }} />
+                : <RecordUI data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />} /></Box>
+          )}{liveCapture.live && followLive ? null : streamError ? (
             <Box p={3}><Typography color="error" variant="h6" gutterBottom>
                 {i18nText("ui:m_7230ad509765abc55b6d")}
               </Typography><Typography color="text.secondary" paragraph>{i18nRenderText(streamError)}</Typography>{messageSource(streamError).includes('incomplete') && (

@@ -167,6 +167,9 @@ function createNoOpApi(): NetcapApiClient {
     streamAuditRecords: () => new EventSource('about:blank'),
     getNetworkInterfaces: noOpReturn([]),
     stopCapture: noOpReturn({ success: false, message: '' }),
+    getLiveCaptures: noOpReturn({ captures: [], sessions: [] }),
+    stopLiveCapture: noOp,
+    followAuditRecords: () => new EventSource('about:blank'),
     getChartData: noOpReturn({ type: '', field: '', interval: '', data: [], count: 0, minValue: 0, maxValue: 0, avgValue: 0 }),
     getChartFields: noOpReturn({ type: '', fields: [], totalFields: 0, filteredCount: 0 }),
     listDashboards: noOpReturn([]),
@@ -286,9 +289,12 @@ export interface FileError {
 export interface StatsResponse {
   processingStats: ProcessingStats;
   fileErrors: {[key: string]: FileError};
+  /** Present while the selected capture is a running live capture. */
+  live?: LiveCounters;
 }
 
 export interface AuditStatsResponse {
+  live?: LiveCounters;
   totalRecords: number;
   exploitCount: number;
   vulnerabilityCount: number;
@@ -517,6 +523,79 @@ export interface FileInfo {
   processingTime?: number;  // Optional, processing duration in seconds
   hash?: string;  // Optional, SHA256 hash of the file
   hasReportedIssue?: boolean;  // Optional, whether an issue has been reported for this file
+  coverage?: string;
+  /** "live-retained-segments" for owned live captures. */
+  sourceKind?: string;
+  /** True while the live capture writing this source is running. */
+  live?: boolean;
+  captureInterface?: string;
+  /** Continuous capture owning this part, and its 1-based part number. */
+  liveSession?: string;
+  livePart?: number;
+}
+
+/** Checkpoint counters of a running live capture. */
+export interface LiveCounters {
+  packets: number;
+  admittedPackets: number;
+  kernelDrops?: number;
+  capturedBytes: number;
+  firstNs?: number;
+  lastNs?: number;
+  packetsPerSecond: number;
+  recordCounts?: Record<string, number>;
+  warning?: string;
+  coverage?: string;
+}
+
+export interface LiveCapturePart {
+  session_id: string;
+  interface: string;
+  inputFile: string;
+  completed: boolean;
+  stopping: boolean;
+  error?: string;
+  warning?: string;
+  coverage?: string;
+  started_at?: string;
+  continuous?: boolean;
+  liveSession?: string;
+  part?: number;
+  packets?: number;
+  drops?: number;
+  bytes?: number;
+  pps?: number;
+  recordCounts?: Record<string, number>;
+}
+
+export interface LiveCaptureSession {
+  session_id: string;
+  interface: string;
+  continuous: boolean;
+  started_at?: string;
+  partMinutes?: number;
+  partMB?: number;
+  totalMB?: number;
+  stopping: boolean;
+  completed: boolean;
+  error?: string;
+  deletedParts?: number;
+  currentPart?: string;
+  parts: LiveCapturePart[];
+}
+
+export interface LiveCaptureListing {
+  capture?: LiveCapturePart | null;
+  captures?: LiveCapturePart[];
+  sessions?: LiveCaptureSession[];
+  is_live_mode?: boolean;
+}
+
+export interface AuditFollowOptions {
+  filter?: string;
+  communityIds?: readonly string[];
+  /** Resume after this cursor; without one the stream starts at the newest committed record. */
+  cursor?: string;
 }
 
 export interface ChildAnalysisOptions {
@@ -2033,6 +2112,30 @@ function createApiWithBase(apiBase: string) {
     });
     if (!res.ok) throw displayError(message("ui:m_fcfb361562d5e7558310"));
     return res.json();
+  },
+
+  /** Owned live captures; hosted service mode answers 403 and lists none. */
+  async getLiveCaptures(): Promise<LiveCaptureListing> {
+    const res = await fetch(`${apiBase}/live-capture`);
+    if (res.status === 403 || res.status === 404) return { captures: [], sessions: [] };
+    if (!res.ok) throw displayError(await describeFailure(res, message("ui:m_fcfb361562d5e7558310")));
+    return res.json();
+  },
+
+  /** Stops a live capture: a continuous session by its id, or a bounded capture by its session id. */
+  async stopLiveCapture(sessionId: string): Promise<void> {
+    const res = await fetch(`${apiBase}/stop-capture?sessionId=${encodeURIComponent(sessionId)}`, { method: 'POST' });
+    if (!res.ok) throw displayError(await describeFailure(res, message("ui:m_fcfb361562d5e7558310")));
+  },
+
+  /** Follows committed records of the selected live capture (events: record, heartbeat, gap, complete, error). */
+  followAuditRecords(type: string, options: AuditFollowOptions = {}): EventSource {
+    const params = new URLSearchParams();
+    if (options.cursor) params.set('cursor', options.cursor);
+    else params.set('from', 'now');
+    if (options.filter) params.set('filter', options.filter);
+    options.communityIds?.forEach(id => params.append('communityId', id));
+    return new EventSource(localeURL(`${apiBase}/audit/${encodeURIComponent(type)}/follow?${params}`));
   },
 
   async getChartData(type: string, field: string, interval: string): Promise<ChartDataResponse> {

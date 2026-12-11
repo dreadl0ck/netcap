@@ -31,6 +31,9 @@ import {
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { formatBytes } from '../lib/api';
 import type { FileInfo, StatusResponse } from '../lib/api';
+import { useNetcapApi } from '../hooks/useNetcapApi';
+import { usePresentationSWR as useSWR } from '../lib/i18n';
+import { LIVE_REFRESH_MS, captureLabel, findCapture, formatPacketRate, isSelectableCapture, livePartsByInput } from '../lib/liveCapture';
 import { translate as i18nText, useLocale as useUILocale } from "../lib/i18n";
 import { translate, renderText, type MessageText } from "../lib/i18n";
 
@@ -81,6 +84,18 @@ const CHIP_SX = {
   fontSize: '0.7rem',
 };
 
+const LIVE_DOT_SX = { color: 'error.main', fontSize: '0.8rem', lineHeight: 1 };
+
+function LiveLabel({ file, pps }: { file: FileInfo; pps?: number }) {
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+      <Box component="span" aria-hidden sx={LIVE_DOT_SX}>●</Box>
+      <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{captureLabel(file)}</Box>
+      {pps !== undefined && <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>{formatPacketRate(pps)}</Box>}
+    </Box>
+  );
+}
+
 export interface FileSelectorHeaderProps {
   inputFiles: FileInfo[];
   status: StatusResponse | undefined;
@@ -101,25 +116,22 @@ export function FileSelectorHeader({
   learnHint = translate("ui:m_451bce0dfff5c0d68499")
 }: FileSelectorHeaderProps) {
   const __uiLocale = useUILocale();
-  // Memoize completed files computation
+  const api = useNetcapApi();
+  // Finished captures plus running live parts, live first.
   const completedFiles = useMemo(() =>
-    (inputFiles?.filter((f) => f.isCompleted) || [])
-      .sort((a, b) => a.path.localeCompare(b.path)),
+    (inputFiles?.filter(isSelectableCapture) || [])
+      .sort((a, b) => Number(!!b.live) - Number(!!a.live) || a.path.localeCompare(b.path)),
     [inputFiles]
   );
+  const hasLive = completedFiles.some(f => f.live);
+  const { data: liveListing } = useSWR(hasLive ? 'liveCaptures' : null, () => api.getLiveCaptures(), { refreshInterval: LIVE_REFRESH_MS });
+  const liveParts = useMemo(() => livePartsByInput(liveListing), [liveListing]);
 
   // Current selected value
   const selectedValue = status?.activeInputFile || completedFiles[0]?.path || '';
   
   // Memoize selected file lookup
-  const selectedFile = useMemo(() =>
-    completedFiles.find((f) => 
-      f.path === selectedValue || 
-      f.name === selectedValue || 
-      f.path.endsWith('/' + selectedValue)
-    ),
-    [completedFiles, selectedValue]
-  );
+  const selectedFile = useMemo(() => findCapture(completedFiles, selectedValue), [completedFiles, selectedValue]);
 
   // Memoize change handler
   const handleChange = useCallback(async (event: SelectChangeEvent<string>) => {
@@ -128,8 +140,8 @@ export function FileSelectorHeader({
 
   // Memoize renderValue
   const renderValue = useCallback(() => (
-    <Box display="flex" alignItems="center" gap={1} minWidth={0} flex={1}><Typography sx={FILE_NAME_SX}>{selectedFile?.name}</Typography></Box>
-  ), [selectedFile, __uiLocale]);
+    <Box display="flex" alignItems="center" gap={1} minWidth={0} flex={1}><Typography sx={FILE_NAME_SX}>{selectedFile?.live ? <LiveLabel file={selectedFile} pps={liveParts.get(selectedFile.path)?.pps} /> : selectedFile?.name}</Typography></Box>
+  ), [selectedFile, liveParts, __uiLocale]);
 
   // Don't render if only one file or no file selected
   if (completedFiles.length <= 1 || !selectedFile) {
@@ -153,7 +165,7 @@ export function FileSelectorHeader({
                   size="small"
                   color="success"
                   sx={CHIP_SX} />
-              )}<Typography sx={MENU_ITEM_FILE_NAME_SX}>{file.name}</Typography><Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography></Box></MenuItem>
+              )}<Typography sx={MENU_ITEM_FILE_NAME_SX}>{file.live ? <LiveLabel file={file} pps={liveParts.get(file.path)?.pps} /> : file.name}</Typography>{!file.live && <Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography>}</Box></MenuItem>
         ))}</Select></FormControl>
   );
 }

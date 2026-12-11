@@ -15,6 +15,7 @@ import PublicIcon from '@mui/icons-material/Public';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 
 import type { FileInfo } from '../lib/api';
+import { captureLabel, isSelectableCapture } from '../lib/liveCapture';
 import { translate as i18nText, richText as i18nRichText, useLocale as useUILocale } from "../lib/i18n";
 import { translate } from "../lib/i18n";
 
@@ -32,7 +33,7 @@ interface Props {
 export default function DashboardPcapScopeSelector({ value, onChange, inputFiles, useSessionIds }: Props) {
   const __uiLocale = useUILocale();
   const completed = useMemo(
-    () => (inputFiles || []).filter((f) => f.isCompleted && (!useSessionIds || f.sessionId))
+    () => (inputFiles || []).filter((f) => isSelectableCapture(f) && (!useSessionIds || f.sessionId))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(file => ({ file, value: useSessionIds ? file.sessionId! : file.path })),
     [inputFiles, useSessionIds],
@@ -41,7 +42,7 @@ export default function DashboardPcapScopeSelector({ value, onChange, inputFiles
   const handleChange = (e: SelectChangeEvent<string>) => onChange(e.target.value);
 
   const current = completed.find(option => option.value === value);
-  const currentLabel = value === ALL_PCAPS_SCOPE ? translate("ui:m_2e9a446e47941ebe828a") : current?.file.name;
+  const currentLabel = value === ALL_PCAPS_SCOPE ? translate("ui:m_2e9a446e47941ebe828a") : current && captureLabel(current.file);
 
   return (
     <FormControl size="small" fullWidth sx={{ minWidth: { sm: 280 }, maxWidth: { xs: '100%', sm: 420 } }}><InputLabel id="dashboard-pcap-scope-label">{i18nText("ui:m_b0a6d8ea700eac59739c")}</InputLabel><Select labelId="dashboard-pcap-scope-label"
@@ -54,7 +55,7 @@ export default function DashboardPcapScopeSelector({ value, onChange, inputFiles
             </Typography></Box></MenuItem>{completed.length === 0 && (
           <MenuItem value="" disabled><Typography variant="caption" color="text.secondary">{i18nText("ui:m_f0593356bc9adc0eaa51")}</Typography></MenuItem>
         )}{completed.map(({ file, value }) => (
-          <MenuItem key={value} value={value}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}><InsertDriveFileIcon fontSize="small" /><Typography variant="body2" sx={{ fontFamily: 'monospace', flex: 1 }} noWrap>{file.name}</Typography></Box></MenuItem>
+          <MenuItem key={value} value={value}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}><InsertDriveFileIcon fontSize="small" /><Typography variant="body2" sx={{ fontFamily: 'monospace', flex: 1 }} noWrap>{file.live && <Box component="span" aria-hidden sx={{ color: 'error.main', mr: 0.75 }}>●</Box>}{captureLabel(file)}</Typography></Box></MenuItem>
         ))}</Select></FormControl>
   );
 }

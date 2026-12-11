@@ -11,6 +11,7 @@ import CardContent from '@mui/material/CardContent';
 import Grid from '@mui/material/GridLegacy';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
+import Alert from '@mui/material/Alert';
 import SpeedIcon from '@mui/icons-material/Speed';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import MemoryIcon from '@mui/icons-material/Memory';
@@ -28,6 +29,8 @@ import { ChartFrame } from './ChartFrame';
 import { ShowcaseStory } from './ShowcaseStory';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { captureLabel, formatPacketRate, liveCoverageText } from '../lib/liveCapture';
 
 
 interface Props {
@@ -39,17 +42,19 @@ export default function OverviewView({ scope }: Props) {
   const api = useNetcapApi();
 
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus(), { refreshInterval: 2000 });
+  const liveCapture = useActiveLiveCapture();
   const { data: stats, mutate: mutateStats } = useSWR(['stats', scope], () => api.getStats(), {
-    refreshInterval: status?.isProcessing ? 1000 : 0,
+    refreshInterval: status?.isProcessing ? 1000 : liveCapture.refreshInterval,
   });
+  const live = stats?.live;
   // Scope is forwarded to audit-stats / audit-files; "all" maps to backend's
   // aggregate path, anything else to a per-pcap subset.
   const auditScope = scope;
   const { data: auditStats, mutate: mutateAuditStats } = useSWR(['auditStats', scope], () => api.getAuditStats(scope), {
-    refreshInterval: status?.isProcessing ? 5000 : 10000,
+    refreshInterval: liveCapture.live ? liveCapture.refreshInterval : status?.isProcessing ? 5000 : 10000,
   });
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
-  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR(['auditFiles', scope], () => api.getAuditFiles(scope));
+  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR(['auditFiles', scope], () => api.getAuditFiles(scope), { refreshInterval: liveCapture.refreshInterval });
   const { data: logFiles, mutate: mutateLogFiles } = useSWR(['logFiles', scope], () => api.getLogFiles(scope));
   const { data: systemInfo } = useSWR('systemInfo', () => api.getSystemInfo());
 
@@ -76,7 +81,9 @@ export default function OverviewView({ scope }: Props) {
   const geoSrc = `${getBackendUrl()}/api/visualize/geo-all?showLegend=false${auditScope ? `&scope=${encodeURIComponent(auditScope)}` : ''}`;
 
   return (
-    <Box>{scope === 'current' && <ShowcaseStory sessionId={status?.sessionId} />}{status?.isProcessing && stats?.processingStats && (
+    <Box>{scope === 'current' && <ShowcaseStory sessionId={status?.sessionId} />}{live && (
+        <Box mb={3}><Card data-testid="overview-live-capture"><CardContent><Box display="flex" alignItems="center" gap={1} mb={1.5}><SpeedIcon color="error" /><Typography variant="h6">{i18nText("ui:m_885a2f4d1a9b018f38ec")}</Typography><Typography variant="body2" sx={{ ml: 'auto', fontFamily: 'var(--netcap-mono)' }}>{liveCapture.file ? captureLabel(liveCapture.file) : stats?.processingStats?.currentFile}</Typography></Box><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}><Typography variant="body2">{i18nText("ui:m_94ab2e0e70b26bb01a5b", { arg0: live.packets })}</Typography><Typography variant="body2">{formatPacketRate(live.packetsPerSecond)}</Typography><Typography variant="body2">{i18nText("ui:m_b51187a1af8edb545759", { arg0: formatBytes(live.capturedBytes) })}</Typography>{live.kernelDrops !== undefined && <Typography variant="body2" color={live.kernelDrops > 0 ? 'warning.main' : undefined}>{i18nText("ui:m_b2dfada6dfcede7a3af8", { arg0: live.kernelDrops })}</Typography>}</Box>{liveCoverageText(live) && <Alert severity="warning" sx={{ mt: 1.5 }}>{liveCoverageText(live)}</Alert>}</CardContent></Card></Box>
+      )}{status?.isProcessing && !live && stats?.processingStats && (
         <Box mb={3}><Card data-learn={i18nText("ui:m_84c137a7305554d87b6c")} sx={{ borderColor: 'rgba(59,130,246,.42)', boxShadow: '0 16px 50px rgba(59,130,246,.08)' }}><CardContent><Box display="flex" alignItems="center" gap={1} mb={2}><SpeedIcon color="primary" /><Typography variant="h6">{i18nText("ui:m_edb9732a0e38a2035859")}</Typography><Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, color: 'success.main', fontFamily: 'var(--netcap-mono)', fontSize: '0.68rem' }}><Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', boxShadow: '0 0 12px currentColor' }} />{i18nText("ui:m_1c60a0eefc2b38261cab")}
                 </Box></Box>{status.isServiceMode ? (
                 <Grid container spacing={3}><Grid item xs={12} md={6}><Box display="flex" alignItems="center" gap={2} mb={1}><InsertDriveFileIcon fontSize="small" color="action" /><Typography variant="body2">{i18nRichText("ui:m_450817484cf1f3043c75", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</Typography></Box><Typography variant="h6" sx={{ ml: 4, fontFamily: 'monospace' }}>{stats.processingStats.currentFile || i18nText("ui:m_a5d19b9b86ff54945f03")}</Typography></Grid><Grid item xs={12} md={6}><Box display="flex" alignItems="center" gap={2} mb={1}><Typography variant="body2">{i18nRichText("ui:m_b2eca18914dff22e0975", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</Typography></Box><Typography variant="h6" sx={{ ml: 4 }}>
