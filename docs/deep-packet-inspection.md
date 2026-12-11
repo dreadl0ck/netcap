@@ -43,7 +43,27 @@ Netcap does not use Nmap's `nmap-service-probes`. The built-in signatures (`netc
 
 A bare `220` greeting does not separate SMTP from FTP, so Netcap only labels greetings that are clear. The catalogue status lists missing optional inputs.
 
-A custom catalogue uses the same format. Keep it outside the signed archive directory so an update does not overwrite your file.
+### Your own signatures
+
+Add your own signatures in the web UI's Service Signatures page, or in `service-signatures-user.json` in the Netcap config directory. They are checked before the built-in ones and apply to captures started afterwards.
+
+```json
+{"format": "netcap-user-service-signatures", "schema_version": 1, "signatures": [
+  {"id": "lab.openssh", "protocol": "ssh", "transport": "tcp", "ports": [22],
+   "pattern": "^SSH-2\\.0-OpenSSH_(\\S+)", "product": "OpenSSH", "version": "$1"}
+]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Lowercase letters, digits, `.`, `_` and `-`; `netcap.` is reserved |
+| `protocol` | Service name written to the Service record |
+| `transport` | `tcp` or `udp` |
+| `ports` | Optional server ports; empty matches any port |
+| `pattern` | Go RE2 regular expression over the first 8 KiB the server sent; must not match an empty greeting |
+| `product`, `version` | Optional; `$1` or `${name}` insert capture groups |
+
+An invalid file is ignored with a warning, and the capture's signature status reports it.
 
 ## Limits
 

@@ -25,6 +25,8 @@ func registerEditionRoutes(mux *http.ServeMux, s *Server) {
 	mux.HandleFunc("/api/service-probes/import", s.handleImportServiceProbes)
 	mux.HandleFunc("/api/service-signatures", s.handleServiceSignatures)
 	mux.HandleFunc("/api/service-signatures/status", s.handleServiceSignatureStatus)
+	mux.HandleFunc("/api/service-signatures/user", s.handleUserServiceSignatures)
+	mux.HandleFunc("/api/service-signatures/test", s.handleTestServiceSignature)
 	if s.runtimeConfig == nil || !s.runtimeConfig.DisableInjectionAPI {
 		mux.HandleFunc("/api/injection-rules", s.handleInjectionRules)
 		mux.HandleFunc("/api/injection-rules/", s.handleInjectionRule)

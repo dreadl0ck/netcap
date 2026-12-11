@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -27,7 +28,10 @@ type Inventory struct {
 	RuleCount     int        `json:"rule_count"`
 	Protocols     []string   `json:"protocols"`
 	Catalogue     *Catalogue `json:"catalogue,omitempty"`
-	Limitations   []string   `json:"limitations"`
+	// User holds the operator signatures active for this capture.
+	User        []UserSignature `json:"user,omitempty"`
+	UserWarning string          `json:"user_warning,omitempty"`
+	Limitations []string        `json:"limitations"`
 }
 
 func (e *Engine) Inventory(scope string, loadError error) Inventory {
@@ -41,6 +45,14 @@ func (e *Engine) Inventory(scope string, loadError error) Inventory {
 	}
 	for _, r := range c.Rules {
 		i.Protocols = append(i.Protocols, r.Protocol)
+	}
+	if user := e.User(); len(user) > 0 {
+		i.User = user
+		for _, r := range user {
+			if !slices.Contains(i.Protocols, r.Protocol) {
+				i.Protocols = append(i.Protocols, r.Protocol)
+			}
+		}
 	}
 	sort.Strings(i.Protocols)
 	return i
@@ -114,6 +126,9 @@ func ReadInventory(path string) (Inventory, error) {
 			return Inventory{}, err
 		}
 		if _, err = Parse(bytes.NewReader(encoded)); err != nil {
+			return Inventory{}, err
+		}
+		if err = ValidateUser(i.User); err != nil {
 			return Inventory{}, err
 		}
 	} else if (i.State != "disabled" && i.State != "not-recorded" && i.State != "not-initialized") || i.Source != "none" || i.Catalogue != nil || i.RuleCount != 0 || i.SourceSHA256 != "" {
