@@ -1,3 +1,21 @@
+## v0.16.23 — consistent alerts and stronger showcase findings
+
+| Area | Change |
+| --- | --- |
+| Rule replay | CLI file captures with `--rules` use the service's time-ordered post-capture evaluator. CLI/service counts match by rule, severity and kind on all 20 showcase inputs. Live capture and explicit `capture_time` packs keep inline evaluation. External index runs remove the old one-million-row ordering cap. |
+| DPI | Deferred Host/Device enrichment reads accumulated flow labels instead of advancing live DPI state with copied packets. Evicted flows use private inspection; packet-decoder teardown order is deterministic. |
+| HTTP direction | `HTTP.TCPRole` preserves observed TCP initiation independently of HTTP request direction. A high-severity backconnect finding identifies requests from the TCP responder. Reversing IPv6 flows preserves their identifiers. |
+| Loader findings | High-confidence host-profile check-ins and subsequent binary fetches surface both Hancitor showcases. Encoded-email lure detection accepts alternate PHP paths and query parameters. |
+| Alert volume | HTTP technology inventory is once per server endpoint. Cleartext exposure groups by client/server/service, with a separate many-account finding that omits credential values. Traversal and DNS-beacon findings have explicit cooldowns. Saved stock rules migrate by exact historical metadata. |
+| Tor evidence | Connection records retain BSD-licensed client JA4 and distinguish DPI, certificate and scoped client/JA4/SNI correlation evidence. Tor-associated TLS flows no longer raise SHOUTcast or unrelated port findings. |
+| Audit evidence | The sealed `Alert` stage counts the stored alerts, including network detections. Service post-capture rules republish the stage generation after appending; previously its seal went stale and stage-bound reads failed. |
+| Corrections | `MSFT 5.0` DHCP vendor class alone no longer implies legacy Windows. HTTPS hygiene and secure-WebSocket rules require observed TLS decryption; rule alerts retain endpoint ports. |
+| Capabilities | Analysis settings record JA4+ build availability. Official artifacts still exclude JA4S/JA4X and other separately licensed JA4+ variants; the MCP description now states that boundary. |
+
+For CLI file replay, alerts appear at file completion and require protobuf output; replay failure prevents the ready marker. Local replay scratch is limited to 16 GiB. The replay is a sequential pass after capture: with the stock rules, wall time rose 13% on `download-fast.pcapng` and 21% on the neris capture, while CPU time stayed within 7%. Certificate shape and client-profile correlation remain supporting evidence, not proof of Tor use.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.22...v0.16.23
+
 ## v0.16.22 — stable records, sender-only fingerprints and faster aggregate state
 
 | Area | Change |
