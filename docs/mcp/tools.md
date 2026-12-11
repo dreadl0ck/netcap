@@ -7454,7 +7454,7 @@ Map a port to a loaded custom Protobuf message type. Paths/mappings/preferences 
 
 ### `start_live_capture`
 
-Start one owned bounded local-host capture. Requires an existing interface, durationSeconds 1..300, retentionMB 1..512. Returns session_id; poll get_live_capture_status and stop_live_capture with that ID. Promiscuous mode is disabled. Hosted service mode cannot mix host traffic into tenant captures.
+Start one owned local-host capture; at most one runs at a time and offline analysis may run beside it. Bounded mode requires an existing interface, durationSeconds 1..300 and retentionMB 1..512. continuous=true runs until stop_live_capture, rotating parts after partMinutes (default 15) or partMB (default 512) and deleting the oldest finished parts above totalMB (default 4096); each part is a capture input and the running part is the live source. Enabled rules evaluate during capture. Returns session_id; poll get_live_capture_status and stop_live_capture with that ID. Promiscuous mode is disabled. Hosted service mode cannot mix host traffic into tenant captures.
 
 **Arguments (JSON Schema):**
 
@@ -7466,10 +7466,14 @@ Start one owned bounded local-host capture. Requires an existing interface, dura
       "description": "Optional BPF.",
       "type": "string"
     },
+    "continuous": {
+      "description": "Run until stopped, rotating into parts.",
+      "type": "boolean"
+    },
     "durationSeconds": {
-      "description": "Maximum duration.",
+      "description": "Maximum duration of a bounded capture; ignored when continuous.",
       "maximum": 300,
-      "minimum": 1,
+      "minimum": 0,
       "multipleOf": 1,
       "type": "number"
     },
@@ -7477,18 +7481,37 @@ Start one owned bounded local-host capture. Requires an existing interface, dura
       "description": "Interface from list_network_interfaces.",
       "type": "string"
     },
+    "partMB": {
+      "description": "Continuous: MiB per part before rotation.",
+      "maximum": 65536,
+      "minimum": 16,
+      "multipleOf": 1,
+      "type": "number"
+    },
+    "partMinutes": {
+      "description": "Continuous: minutes per part.",
+      "maximum": 1440,
+      "minimum": 1,
+      "multipleOf": 1,
+      "type": "number"
+    },
     "retentionMB": {
-      "description": "Rotating packet disk budget in MiB; additional audit output has a maintenance-time guard.",
+      "description": "Rotating packet disk budget in MiB per capture or part; additional audit output has a maintenance-time guard. Optional when continuous.",
       "maximum": 512,
       "minimum": 1,
+      "multipleOf": 1,
+      "type": "number"
+    },
+    "totalMB": {
+      "description": "Continuous: MiB kept across finished parts; at least partMB.",
+      "maximum": 1048576,
+      "minimum": 16,
       "multipleOf": 1,
       "type": "number"
     }
   },
   "required": [
-    "interface",
-    "durationSeconds",
-    "retentionMB"
+    "interface"
   ],
   "type": "object"
 }
