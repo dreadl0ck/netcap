@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dreadl0ck/netcap/internal/rules"
@@ -145,13 +146,40 @@ func (s *Server) handleAlertsStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	dir, ok := s.behaviorDirectory(w, r)
-	if !ok {
+	q := r.URL.Query()
+	liveSource := q.Get("liveSource")
+	var dir string
+	if liveSource == "" {
+		var ok bool
+		if dir, ok = s.behaviorDirectory(w, r); !ok {
+			return
+		}
+	} else if s.isServiceMode {
+		http.Error(w, "live sources are local-mode only", http.StatusForbidden)
 		return
 	}
 	if _, ok := w.(http.Flusher); !ok {
 		http.Error(w, "streaming unavailable", http.StatusInternalServerError)
 		return
+	}
+	cursor := r.Header.Get("Last-Event-ID")
+	if cursor == "" {
+		cursor = q.Get("cursor")
+	}
+	if len(cursor) > 240 || liveSource == "" && len(cursor) > 160 {
+		http.Error(w, "invalid alert cursor", http.StatusBadRequest)
+		return
+	}
+	fromNow := q.Get("from") == "now" && cursor == ""
+	var follow *livePartFollower
+	if liveSource != "" {
+		var status int
+		var err error
+		if follow, cursor, status, err = s.newLivePartFollower(liveSource, cursor, fromNow); err != nil {
+			http.Error(w, err.Error(), status)
+			return
+		}
+		dir = follow.dir()
 	}
 	s.mu.Lock()
 	if s.alertStreams >= 8 {
@@ -163,16 +191,8 @@ func (s *Server) handleAlertsStream(w http.ResponseWriter, r *http.Request) {
 	shutdown := s.shutdownChan
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.alertStreams--; s.mu.Unlock() }()
-	cursor := r.Header.Get("Last-Event-ID")
-	if cursor == "" {
-		cursor = r.URL.Query().Get("cursor")
-	}
-	if len(cursor) > 160 {
-		http.Error(w, "invalid alert cursor", http.StatusBadRequest)
-		return
-	}
 	path := filepath.Join(dir, "Alert.ncap.gz")
-	tail, err := rules.OpenAlertTail(path, cursor)
+	tail, err := openAlertTail(path, cursor, fromNow)
 	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, rules.ErrAlertNotReady) {
 		status := http.StatusInternalServerError
 		if errors.Is(err, rules.ErrAlertCursor) {
@@ -193,21 +213,28 @@ func (s *Server) handleAlertsStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
-	if err := writeAlertSSE(w, "connected", "", map[string]any{"pollMilliseconds": 50}); err != nil {
+	connected := map[string]any{"pollMilliseconds": 50}
+	if follow != nil {
+		connected["part"], connected["partSessionId"] = follow.part.Part, follow.part.SessionID
+	}
+	if err := writeAlertSSE(w, "connected", "", connected); err != nil {
 		return
 	}
 	poll := time.NewTicker(50 * time.Millisecond)
 	defer poll.Stop()
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
+	finalPass := false
 	for {
 		if tail == nil {
+			// An alert file that appears later is read from its start.
 			tail, err = rules.OpenAlertTail(path, cursor)
 			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, rules.ErrAlertNotReady) {
 				_ = writeAlertSSE(w, "gap", "", map[string]string{"error": err.Error()})
 				return
 			}
 		}
+		drained := tail == nil
 		if tail != nil {
 			for range 128 {
 				select {
@@ -219,15 +246,36 @@ func (s *Server) handleAlertsStream(w http.ResponseWriter, r *http.Request) {
 				}
 				event, err := tail.Next()
 				if errors.Is(err, rules.ErrAlertNotReady) {
+					drained = true
 					break
 				}
 				if err != nil {
 					_ = writeAlertSSE(w, "gap", "", map[string]string{"error": err.Error()})
 					return
 				}
-				if err := writeAlertSSE(w, "alert", event.Cursor, alertResponse(event.Alert)); err != nil {
+				if err := writeAlertSSE(w, "alert", follow.cursor(event.Cursor), alertResponse(event.Alert)); err != nil {
 					return
 				}
+			}
+		}
+		// A finished part is followed by its successor once fully read.
+		if follow != nil && drained {
+			if next := s.nextLivePart(follow); next != nil {
+				// The part completed after this drain began; read it once more.
+				if !finalPass {
+					finalPass = true
+					continue
+				}
+				finalPass = false
+				if tail != nil {
+					_ = tail.Close()
+				}
+				tail, cursor, follow.part = nil, "", *next
+				path = filepath.Join(follow.dir(), "Alert.ncap.gz")
+				if err := writeAlertSSE(w, "part", follow.cursor(""), map[string]any{"part": next.Part, "partSessionId": next.SessionID, "liveSession": next.LiveSession}); err != nil {
+					return
+				}
+				continue
 			}
 		}
 		select {
@@ -242,4 +290,90 @@ func (s *Server) handleAlertsStream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// openAlertTail opens a tail; fromNow skips every complete alert already written.
+func openAlertTail(path, cursor string, fromNow bool) (*rules.AlertTail, error) {
+	tail, err := rules.OpenAlertTail(path, cursor)
+	if err != nil || !fromNow {
+		return tail, err
+	}
+	for {
+		if _, err := tail.Next(); err != nil {
+			if errors.Is(err, rules.ErrAlertNotReady) {
+				return tail, nil
+			}
+			_ = tail.Close()
+			return nil, err
+		}
+	}
+}
+
+// livePartFollower tracks the part of a continuous capture an alert stream reads.
+type livePartFollower struct {
+	session string
+	part    ownedLiveCapture
+}
+
+func (f *livePartFollower) dir() string { return f.part.Output }
+
+// cursor prefixes a tail cursor with the part's number and ID:
+// "p<N>.<partId>:<tail cursor>". Without a follower it is the tail cursor.
+func (f *livePartFollower) cursor(inner string) string {
+	if f == nil {
+		return inner
+	}
+	return fmt.Sprintf("p%d.%s:%s", f.part.Part, f.part.SessionID, inner)
+}
+
+// newLivePartFollower resolves where a stream starts: the cursor's part, the
+// running part for from=now, else the oldest retained part.
+func (s *Server) newLivePartFollower(id, cursor string, fromNow bool) (*livePartFollower, string, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	session := s.liveSessions[id]
+	if session == nil || len(session.Parts) == 0 {
+		return nil, "", http.StatusNotFound, fmt.Errorf("unknown live source")
+	}
+	follow := &livePartFollower{session: id}
+	if cursor != "" {
+		prefix, inner, ok := strings.Cut(cursor, ":")
+		_, partID, dotted := strings.Cut(prefix, ".")
+		if !ok || !dotted || !strings.HasPrefix(prefix, "p") || len(inner) > 160 {
+			return nil, "", http.StatusBadRequest, fmt.Errorf("invalid live alert cursor")
+		}
+		for _, part := range session.Parts {
+			if part.SessionID == partID {
+				follow.part = *part
+				return follow, inner, 0, nil
+			}
+		}
+		return nil, "", http.StatusConflict, fmt.Errorf("alert history is unavailable: the part was deleted")
+	}
+	follow.part = *session.Parts[0]
+	if fromNow {
+		follow.part = *session.Parts[len(session.Parts)-1]
+	}
+	return follow, "", 0, nil
+}
+
+// nextLivePart returns the part after the followed one once that part is
+// complete, skipping parts deleted meanwhile.
+func (s *Server) nextLivePart(f *livePartFollower) *ownedLiveCapture {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	session := s.liveSessions[f.session]
+	if session == nil {
+		return nil
+	}
+	for _, part := range session.Parts {
+		if part.SessionID == f.part.SessionID && !part.Completed {
+			return nil
+		}
+		if part.Part > f.part.Part {
+			copied := *part
+			return &copied
+		}
+	}
+	return nil
 }

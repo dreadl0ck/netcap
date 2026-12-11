@@ -76,6 +76,7 @@ func (s *Server) handleAuditStats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		stats.AnalysisPhase, stats.TimelineGeneration = s.selectedAnalysisPhase(selection)
+		stats.Live = s.liveAuditCounters(r)
 		RespondJSON(w, http.StatusOK, stats)
 		return
 	}
@@ -83,6 +84,12 @@ func (s *Server) handleAuditStats(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	outDir := s.outDir
 	s.mu.RUnlock()
+	if live := s.liveAuditCounters(r); live != nil {
+		stats := getAuditStatsForDirectory(r.Context(), outDir)
+		stats.Live = live
+		RespondJSON(w, http.StatusOK, stats)
+		return
+	}
 
 	HandleAuditStats(outDir)(w, r)
 }
@@ -186,4 +193,15 @@ func getAuditStatsForDirectory(ctx context.Context, outputDir string) AuditStats
 	}
 
 	return stats
+}
+
+func (s *Server) liveAuditCounters(r *http.Request) *liveCounters {
+	live := s.runningLiveFor(r)
+	if live == nil {
+		return nil
+	}
+	if counters, ok := s.readLiveCounters(r.Context(), live.Output); ok {
+		return &counters
+	}
+	return nil
 }

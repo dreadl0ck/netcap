@@ -32,6 +32,8 @@ type FileInfo struct {
 	SourceKind       string                `json:"sourceKind,omitempty"`
 	Live             bool                  `json:"live,omitempty"`
 	CaptureInterface string                `json:"captureInterface,omitempty"`
+	LiveSession      string                `json:"liveSession,omitempty"` // continuous capture owning this part
+	LivePart         int                   `json:"livePart,omitempty"`
 	Error            *string               `json:"error,omitempty"`
 	ErrorLogPath     *string               `json:"errorLogPath,omitempty"`   // Path to detailed error log file
 	Coverage         string                `json:"coverage,omitempty"`       // Why a completed analysis is partial
@@ -87,13 +89,15 @@ type StatusResponse struct {
 
 // AuditStatsResponse represents the audit record statistics response
 type AuditStatsResponse struct {
-	AnalysisPhase      string `json:"analysisPhase,omitempty"`
-	TimelineGeneration string `json:"timelineGeneration,omitempty"`
-	TotalRecords       int64  `json:"totalRecords"`
-	ExploitCount       int64  `json:"exploitCount"`
-	VulnerabilityCount int64  `json:"vulnerabilityCount"`
-	SecretCount        int64  `json:"secretCount"`
-	SoftwareCount      int64  `json:"softwareCount"`
+	// Live carries checkpoint counters while the selected capture is running.
+	Live               *liveCounters `json:"live,omitempty"`
+	AnalysisPhase      string        `json:"analysisPhase,omitempty"`
+	TimelineGeneration string        `json:"timelineGeneration,omitempty"`
+	TotalRecords       int64         `json:"totalRecords"`
+	ExploitCount       int64         `json:"exploitCount"`
+	VulnerabilityCount int64         `json:"vulnerabilityCount"`
+	SecretCount        int64         `json:"secretCount"`
+	SoftwareCount      int64         `json:"softwareCount"`
 }
 
 // LayerType represents the encapsulation layer of a protocol

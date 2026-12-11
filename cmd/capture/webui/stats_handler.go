@@ -24,12 +24,15 @@ import (
 	"maps"
 	"net/http"
 	"sync/atomic"
+	"time"
 )
 
 // StatsResponse represents the processing statistics response
 type StatsResponse struct {
 	ProcessingStats ProcessingStats      `json:"processingStats"`
 	FileErrors      map[string]FileError `json:"fileErrors"`
+	// Live carries checkpoint counters while the selected capture is running.
+	Live *liveCounters `json:"live,omitempty"`
 }
 
 // handleStats returns the current processing statistics
@@ -76,6 +79,15 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	response := StatsResponse{
 		ProcessingStats: stats,
 		FileErrors:      errors,
+	}
+	if live := s.runningLiveFor(r); live != nil {
+		if counters, ok := s.readLiveCounters(r.Context(), live.Output); ok {
+			response.Live = &counters
+			response.ProcessingStats.CurrentFile = "Live " + live.Interface
+			response.ProcessingStats.PacketsProcessed = int64(counters.Packets)
+			response.ProcessingStats.PacketsPerSecond = int64(counters.PacketsPerSecond)
+			response.ProcessingStats.LastUpdate = time.Now().Unix()
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

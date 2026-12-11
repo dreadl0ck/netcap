@@ -44,4 +44,33 @@ Connections and Hosts show the latest observed snapshot instead of counting
 periodic snapshots as separate hosts or flows. An explicit connection
 `observationId` plus `snapshotSequence` still reads the older evidence snapshot.
 `follow` waits up to 30 seconds for the first checkpoint; CSV/JSON outputs do not
-publish these protobuf checkpoints.
+publish these protobuf checkpoints. A live flush rewrites only Connection, Host
+and DeviceProfile entries changed since the previous flush; the final close
+writes complete state.
+
+## Continuous WebUI capture
+
+`POST /api/live-capture` with `"continuous": true` runs until stopped. One owned
+live capture runs at a time, in its own helper lane beside offline analysis.
+
+| Field | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `partMinutes` | 15 | 1..1440 | Close the part after this time |
+| `partMB` | 512 | 16..65536 | Close the part when its directory exceeds this size |
+| `totalMB` | 4096 | `partMB`..1048576 | Delete the oldest finished parts above this total |
+| `retentionMB` | min(512, `partMB`) | 1..512 | Retained packet budget per part |
+
+Each part (`live-<id>/part-NNNN`) is a capture input named `Live en0 · part N`;
+the session ID selects the running part. Parts evaluate the enabled YAML rules
+(`live-rules.yml`, without `after_type` joins unless `capture_time` is set) and,
+when enabled, behavioral monitoring against a per-interface baseline in
+`.live-behavior/`. While a part runs, `/api/stats` and `/api/audit-stats` add
+`live` counters from its `capture-manifest.json` checkpoint, and
+`GET /api/live-capture` entries carry `packets`, `drops`, `bytes`, `pps` and
+committed `recordCounts` per type.
+
+`GET /api/alerts/stream?liveSource=<session>` follows every part in order and
+emits `part` on each switch; its cursors read `p<N>.<partId>:<cursor>`.
+`from=now` starts at the current end without replay. A rule action
+`iptables_block` or `iptables_reject` without a firewall manager records its
+intent in the alert's `response`.

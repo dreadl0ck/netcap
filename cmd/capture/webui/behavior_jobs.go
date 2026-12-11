@@ -9,22 +9,13 @@ import (
 
 func (s *Server) behaviorOptionsForJob(job *AnalysisJob) (BehaviorOptions, error) {
 	s.mu.RLock()
-	var options BehaviorOptions
 	runtimeConfig := s.runtimeConfig
 	if job.settings != nil {
 		runtimeConfig = &job.settings.Runtime
 	}
-	if runtimeConfig != nil && runtimeConfig.Behavior != nil {
-		options = *runtimeConfig.Behavior
-		options.Prefixes = append([]string(nil), options.Prefixes...)
-		if options.Policy != nil {
-			policy := *options.Policy
-			policy.ApprovedSources = append([]string(nil), options.Policy.ApprovedSources...)
-			policy.DeniedCountries = append([]string(nil), options.Policy.DeniedCountries...)
-			policy.DeniedASNs = append([]string(nil), options.Policy.DeniedASNs...)
-			policy.Maintenance = append([]behavior.Maintenance(nil), options.Policy.Maintenance...)
-			options.Policy = &policy
-		}
+	var options BehaviorOptions
+	if runtimeConfig != nil {
+		options = copyBehaviorOptions(runtimeConfig.Behavior)
 	}
 	s.mu.RUnlock()
 	if options.Enabled && options.Baseline != "" {
@@ -62,4 +53,22 @@ func behaviorJobArgs(options BehaviorOptions) []string {
 		}
 	}
 	return args
+}
+
+// copyBehaviorOptions deep-copies configured options; nil yields disabled ones.
+func copyBehaviorOptions(configured *BehaviorOptions) BehaviorOptions {
+	if configured == nil {
+		return BehaviorOptions{}
+	}
+	options := *configured
+	options.Prefixes = append([]string(nil), options.Prefixes...)
+	if options.Policy != nil {
+		policy := *options.Policy
+		policy.ApprovedSources = append([]string(nil), options.Policy.ApprovedSources...)
+		policy.DeniedCountries = append([]string(nil), options.Policy.DeniedCountries...)
+		policy.DeniedASNs = append([]string(nil), options.Policy.DeniedASNs...)
+		policy.Maintenance = append([]behavior.Maintenance(nil), options.Policy.Maintenance...)
+		options.Policy = &policy
+	}
+	return options
 }

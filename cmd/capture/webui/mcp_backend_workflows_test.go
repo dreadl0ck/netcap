@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -197,39 +196,41 @@ func TestMCPSourceGrammarAndTLSUseBoundSnapshots(t *testing.T) {
 	}
 }
 
-func TestMCPLiveCaptureRejectsOfflinePreparation(t *testing.T) {
-	interfaces, err := net.Interfaces()
+func TestMCPLiveCaptureRunsBesideOfflinePreparation(t *testing.T) {
+	interfaces, err := liveInterfaces()
 	if err != nil || len(interfaces) == 0 {
 		t.Skip("no interface discovery available")
 	}
 	nic := interfaces[0].Name
 	t.Setenv("NC_LIVE_INTERFACES", nic)
 	s := NewServer("127.0.0.1:0", t.TempDir(), nil, "", false, false, false, nil, nil, false)
-	s.liveRunner = func(context.Context, []string, string) (func() error, error) {
-		t.Fatal("live helper started while offline preparation was active")
-		return nil, nil
+	s.liveRunner = func(ctx context.Context, _ []string, _ string) (func() error, error) {
+		return func() error { <-ctx.Done(); return nil }, nil
 	}
 	s.rulesConfigMutex.Lock()
 	release := sync.OnceFunc(s.rulesConfigMutex.Unlock)
 	done := make(chan error, 1)
 	go func() { done <- s.enqueueAnalysis(&AnalysisJob{InputFile: "offline"}, false) }()
-	defer func() {
-		release()
-		if err := <-done; err != nil {
-			t.Errorf("offline admission: %v", err)
-		}
-		s.stopProcessingAdmission()
-	}()
+	defer s.stopProcessingAdmission()
 	processingAwait(t, s.IsProcessing)
-	if len(s.jobQueue) != 0 {
-		t.Fatal("fixture queued the offline job before the rules lock was released")
+	release()
+	if err := <-done; err != nil {
+		t.Fatalf("offline admission: %v", err)
 	}
 	w := httptest.NewRecorder()
 	body := fmt.Sprintf(`{"interface":%q,"durationSeconds":30,"retentionMB":2}`, nic)
 	s.handleOwnedLiveCapture(w, httptest.NewRequest(http.MethodPost, "/api/live-capture", strings.NewReader(body)))
-	if w.Code != http.StatusConflict {
-		t.Fatalf("live admission during offline preparation: %d %s", w.Code, w.Body)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("live admission beside offline analysis: %d %s", w.Code, w.Body)
 	}
+	s.mu.RLock()
+	hijacked := s.activeInputFile == s.ownedLive.InputFile || s.outDir == s.ownedLive.Output
+	s.mu.RUnlock()
+	if hijacked {
+		t.Fatal("starting a live capture changed the selected capture")
+	}
+	s.ownedLive.Cancel()
+	s.wg.Wait()
 }
 
 func TestMCPOwnedLiveCaptureFakeRunnerLifecycle(t *testing.T) {
@@ -253,8 +254,8 @@ func TestMCPOwnedLiveCaptureFakeRunnerLifecycle(t *testing.T) {
 	if w.Code != 202 {
 		t.Fatalf("live admission: %d %s", w.Code, w.Body)
 	}
-	if startupAdmissionError != errAnalysisUnavailable || len(s.jobQueue) != 0 {
-		t.Fatalf("offline analysis was admitted during live startup: %v", startupAdmissionError)
+	if startupAdmissionError != nil || len(s.jobQueue) != 1 {
+		t.Fatalf("offline analysis was refused during live startup: %v", startupAdmissionError)
 	}
 	var result struct {
 		ID string `json:"session_id"`

@@ -41,10 +41,14 @@ func (s *Server) startLiveHelper(ctx context.Context, args []string, out string)
 		log.Close()
 		return nil, err
 	}
+	// A stopping helper drains in its own slot so the next part can start.
+	stopDrain := context.AfterFunc(ctx, func() { s.drainLiveProcess(cmd.Process) })
 	return func() error {
 		defer log.Close()
 		err := cmd.Wait()
+		stopDrain()
 		s.releaseCaptureProcess(cmd.Process, captureLive)
+		s.releaseCaptureProcess(cmd.Process, captureLiveDraining)
 		if ctx.Err() != nil && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 			return nil
 		}
@@ -61,8 +65,11 @@ func (s *Server) startCaptureProcess(cmd *exec.Cmd, lane captureProcessLane) err
 	if stopping {
 		return errAnalysisStopping
 	}
-	if s.captureProcesses[lane] != nil || s.captureProcesses[captureLive] != nil ||
-		(lane == captureLive && (s.captureProcesses[captureOffline] != nil || s.captureProcesses[captureAuxiliary] != nil)) {
+	// Live capture runs in its own lane beside offline analysis.
+	if s.captureProcesses[lane] != nil {
+		if lane == captureLive {
+			return errLiveLaneBusy
+		}
 		return fmt.Errorf("capture helper is already running")
 	}
 	if err := cmd.Start(); err != nil {
@@ -77,5 +84,15 @@ func (s *Server) releaseCaptureProcess(process *os.Process, lane captureProcessL
 	defer s.currentCmdMutex.Unlock()
 	if s.captureProcesses[lane] == process {
 		s.captureProcesses[lane] = nil
+	}
+}
+
+// drainLiveProcess moves a stopping live helper out of the live lane.
+func (s *Server) drainLiveProcess(process *os.Process) {
+	s.currentCmdMutex.Lock()
+	defer s.currentCmdMutex.Unlock()
+	if s.captureProcesses[captureLive] == process && s.captureProcesses[captureLiveDraining] == nil {
+		s.captureProcesses[captureLive] = nil
+		s.captureProcesses[captureLiveDraining] = process
 	}
 }

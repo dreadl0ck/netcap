@@ -272,6 +272,10 @@ type Server struct {
 	ownedLiveStarting    bool
 	liveInputs           map[string]*ownedLiveCapture
 	liveRunner           func(context.Context, []string, string) (func() error, error)
+	liveSessions         map[string]*liveSession // continuous captures by session ID
+	liveRotationPoll     time.Duration           // part size poll; tests shorten it
+	livePartDuration     time.Duration           // overrides partMinutes in tests
+	liveRates            map[string]liveRateSample
 	tlsAnalyzer          func(context.Context, string, string, int) (protocoltest.TLSCaptureResult, error)
 	mcpCleanup           func()
 	mcpAdminToken        *string
