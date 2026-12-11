@@ -5,6 +5,7 @@ package dpi
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"runtime"
 	"sync"
 	"time"
@@ -84,6 +85,7 @@ type incrementalEntry struct {
 	native           wrappers.IncrementalFlow
 	goFlow           *dpitypes.Flow
 	goResults        []dpitypes.ClassificationResult
+	seen             map[string]dpitypes.ClassificationResult
 	packets          uint8
 	initialDirection uint8
 	lastSeen         time.Time
@@ -264,6 +266,20 @@ func (p *incrementalPool) classify(packet gopacket.Packet) map[string]dpitypes.C
 	}
 	s.touch(f, now)
 	s.lastMetadata, s.lastEntry = packet.Metadata(), f
+	s.inspect(f, packet, direction)
+	results := f.protocols()
+	for name, result := range results {
+		if f.seen == nil {
+			f.seen = make(map[string]dpitypes.ClassificationResult)
+		}
+		if _, ok := f.seen[name]; !ok {
+			f.seen[name] = result
+		}
+	}
+	return results
+}
+
+func (s *incrementalShard) inspect(f *incrementalEntry, packet gopacket.Packet, direction int) {
 	if f.packets < dpitypes.MaxPacketsPerFlow && (!s.worker.Complete(&f.native) || f.goFlow != nil) {
 		f.packets++
 		final := f.packets == dpitypes.MaxPacketsPerFlow
@@ -300,7 +316,68 @@ func (p *incrementalPool) classify(packet gopacket.Packet) map[string]dpitypes.C
 			}
 		}
 	}
-	return f.protocols()
+}
+
+// Replay reads accumulated live labels, using private inspection after eviction.
+// Close the batch to release its native state and lifecycle lock.
+type Replay struct {
+	shard  *incrementalShard
+	entry  *incrementalEntry
+	locked bool // holds the native pool alive until Close
+}
+
+func (r *Replay) Protocols(packet gopacket.Packet) map[string]dpitypes.ClassificationResult {
+	if !r.locked {
+		if disableDPI.Load() {
+			return nil
+		}
+		dpiMu.RLock()
+		if disableDPI.Load() {
+			dpiMu.RUnlock()
+			return nil
+		}
+		r.locked = true
+	}
+	key, direction, ok := packetKey(packet)
+	if disableDPI.Load() || !ok {
+		return nil
+	}
+	s := dpiPool.shards[key.hash()%uint64(len(dpiPool.shards))]
+	if r.entry != nil && (r.entry.key != key || int(r.entry.initialDirection) != direction) {
+		r.release()
+	}
+	s.Lock()
+	defer s.Unlock()
+	if live := s.flows[key]; live != nil {
+		return maps.Clone(live.seen)
+	}
+	if r.entry == nil {
+		r.shard, r.entry = s, &incrementalEntry{key: key, initialDirection: uint8(direction)}
+		if s.goModule != nil {
+			r.entry.goFlow = dpitypes.NewFlow()
+		}
+	}
+	processed := s.processed
+	s.inspect(r.entry, packet, direction)
+	s.processed = processed
+	return r.entry.protocols()
+}
+
+func (r *Replay) release() {
+	if r.entry != nil {
+		r.shard.Lock()
+		r.shard.worker.Free(&r.entry.native)
+		r.shard.Unlock()
+		r.shard, r.entry = nil, nil
+	}
+}
+
+func (r *Replay) Close() {
+	r.release()
+	if r.locked {
+		r.locked = false
+		dpiMu.RUnlock()
+	}
 }
 
 func (f *incrementalEntry) protocols() map[string]dpitypes.ClassificationResult {

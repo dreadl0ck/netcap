@@ -158,18 +158,18 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 
 	var (
 		wg sync.WaitGroup
-		mu sync.Mutex
 	)
 
 	// initialize decoders
-	for _, d := range active {
+	decoders = make([]DecoderAPI, len(active))
+	for i, d := range active {
 
 		// reset decoder stat in case it is reinitialized at runtime.
 		d.(*Decoder).NumRecordsWritten = 0
 
 		wg.Add(1)
 
-		go func(dec DecoderAPI) {
+		go func(i int, dec DecoderAPI) {
 			// Use shared writer to handle potential file sharing across decoders
 			w := netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
 				UnixSocket: c.UnixSocket,
@@ -222,13 +222,10 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 				log.Fatal(errors.Wrap(errInit, "failed to write header for audit record "+dec.GetName()))
 			}
 
-			// append to packet decoders slice
-			mu.Lock()
-			decoders = append(decoders, dec)
-			mu.Unlock()
+			decoders[i] = dec
 
 			wg.Done()
-		}(d)
+		}(i, d)
 	}
 
 	wg.Wait()

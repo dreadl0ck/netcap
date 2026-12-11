@@ -190,6 +190,8 @@ func loadDeviceFields(tx *aggregate.Tx, p *types.DeviceProfile) (map[string]stru
 }
 
 func processStoredDeviceDPI(tx *aggregate.Tx, prefix string, clear bool) error {
+	var replay dpi.Replay
+	defer replay.Close()
 	if err := tx.EachStable(prefix+"dpi/packets/", func(_ string, wire []byte) error {
 		packet, err := unmarshalBufferedPacket(wire)
 		if err != nil {
@@ -198,7 +200,7 @@ func processStoredDeviceDPI(tx *aggregate.Tx, prefix string, clear bool) error {
 		if len(packet.data) == 0 {
 			return nil
 		}
-		for name := range dpi.GetProtocols(packet.packet()) {
+		for name := range replay.Protocols(packet.packet()) {
 			if err = tx.Put(prefix+"applications/"+storageKey(name), []byte(name)); err != nil {
 				return err
 			}

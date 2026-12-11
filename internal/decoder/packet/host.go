@@ -344,13 +344,14 @@ func processHostDeferredDPI(p *hostEntry) {
 
 	// Process each stream's buffered packets
 	for _, packets := range p.streamPackets {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol, res := range dpiResults {
 				if prot, ok := p.Protocols[protocol]; ok {
 					prot.Packets++
@@ -362,6 +363,7 @@ func processHostDeferredDPI(p *hostEntry) {
 				}
 			}
 		}
+		replay.Close()
 	}
 
 	// Clear stream buffers after processing to free memory
@@ -377,13 +379,14 @@ func processHostDeferredDPIWithoutClear(p *hostEntry) {
 
 	// Process each stream's buffered packets
 	for _, packets := range p.streamPackets {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol, res := range dpiResults {
 				if prot, ok := p.Protocols[protocol]; ok {
 					prot.Packets++
@@ -395,6 +398,7 @@ func processHostDeferredDPIWithoutClear(p *hostEntry) {
 				}
 			}
 		}
+		replay.Close()
 	}
 	// Note: We do NOT clear stream buffers here to allow continued tracking
 }

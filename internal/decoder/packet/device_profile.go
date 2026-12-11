@@ -704,17 +704,19 @@ func processDeferredDPI(p *deviceProfile) {
 
 	// Process each stream's buffered packets
 	for _, streamBuf := range p.streamBuffers {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range streamBuf.packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol := range dpiResults {
 				p.applications[protocol] = struct{}{}
 			}
 		}
+		replay.Close()
 	}
 
 	// Clear stream buffers after processing to free memory
@@ -730,17 +732,19 @@ func processDeferredDPIWithoutClear(p *deviceProfile) {
 
 	// Process each stream's buffered packets
 	for _, streamBuf := range p.streamBuffers {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range streamBuf.packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol := range dpiResults {
 				p.applications[protocol] = struct{}{}
 			}
 		}
+		replay.Close()
 	}
 	// Note: We do NOT clear stream buffers here to allow continued tracking
 }

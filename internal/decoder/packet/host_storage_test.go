@@ -88,7 +88,7 @@ func compareStoredHosts(t *testing.T, initDPI func()) {
 			t.Fatal("native DPI fixture produced no classifications")
 		}
 	}
-	for _, limit := range []int64{1, 2048, 1 << 20} {
+	for _, limit := range []int64{1, 2048, 4 << 20} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			store, err := aggregate.Open(t.TempDir(), limit, nil)
 			if err != nil {
@@ -105,8 +105,8 @@ func compareStoredHosts(t *testing.T, initDPI func()) {
 					t.Fatalf("host %d differs\ngot: %s\nwant: %s", i, got[i], want[i])
 				}
 			}
-			// 1 MiB holds the fixture, so that store never touches its file.
-			if h := store.Health(); h.PeakBytes > limit || (limit < 1<<20) != (h.DiskWrites > 0) || limit >= 1<<20 && h.DiskReads > 0 {
+			// 4 MiB holds the native-DPI fixture too; that store stays in memory.
+			if h := store.Health(); h.PeakBytes > limit || (limit < 4<<20) != (h.DiskWrites > 0) || limit >= 4<<20 && h.DiskReads > 0 {
 				t.Fatal(h)
 			}
 			if hosts.Size() != 301 {

@@ -120,6 +120,8 @@ func updateStoredHost(addr string, i *decoderutils.PacketInfo, source bool) {
 }
 
 func processStoredHostDPI(tx *aggregate.Tx, prefix string, clear bool) error {
+	var replay dpi.Replay
+	defer replay.Close()
 	if err := tx.EachStable(prefix+"dpi/packets/", func(_ string, wire []byte) error {
 		packet, err := unmarshalBufferedPacket(wire)
 		if err != nil {
@@ -128,7 +130,7 @@ func processStoredHostDPI(tx *aggregate.Tx, prefix string, clear bool) error {
 		if len(packet.data) == 0 {
 			return nil
 		}
-		for name, result := range dpi.GetProtocols(packet.packet()) {
+		for name, result := range replay.Protocols(packet.packet()) {
 			key := prefix + "protocols/" + storageKey(name)
 			wire, found, err := tx.Get(key)
 			if err != nil {
