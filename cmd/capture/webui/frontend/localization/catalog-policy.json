@@ -1557,18 +1557,18 @@
       "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DeviceProfile."
     },
     "ui:m_e9b559684a422a78ef4e": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv4.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv4.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv4.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv4.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv4."
+      "de": "Protocol identifier or acronym kept verbatim: DHCPv4.",
+      "nl": "Protocol identifier or acronym kept verbatim: DHCPv4.",
+      "fr": "Protocol identifier or acronym kept verbatim: DHCPv4.",
+      "es": "Protocol identifier or acronym kept verbatim: DHCPv4.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: DHCPv4."
     },
     "ui:m_9920adcc450807b016dc": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv6.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv6.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv6.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv6.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DHCPv6."
+      "de": "Protocol identifier or acronym kept verbatim: DHCPv6.",
+      "nl": "Protocol identifier or acronym kept verbatim: DHCPv6.",
+      "fr": "Protocol identifier or acronym kept verbatim: DHCPv6.",
+      "es": "Protocol identifier or acronym kept verbatim: DHCPv6.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: DHCPv6."
     },
     "ui:m_241ea6e69aea860ab57a": {
       "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: DNP3.",
@@ -1662,11 +1662,11 @@
       "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: TLSRecord."
     },
     "ui:m_7e3752209583fe744c65": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv4.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv4.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv4.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv4.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv4."
+      "de": "Protocol identifier or acronym kept verbatim: ICMPv4.",
+      "nl": "Protocol identifier or acronym kept verbatim: ICMPv4.",
+      "fr": "Protocol identifier or acronym kept verbatim: ICMPv4.",
+      "es": "Protocol identifier or acronym kept verbatim: ICMPv4.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: ICMPv4."
     },
     "ui:m_0246db9b4eb8aad97318": {
       "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: ICMPv6Echo.",
@@ -1795,18 +1795,18 @@
       "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OPCUA."
     },
     "ui:m_645051a16d39de2072e0": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv2.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv2.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv2.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv2.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv2."
+      "de": "Protocol identifier or acronym kept verbatim: OSPFv2.",
+      "nl": "Protocol identifier or acronym kept verbatim: OSPFv2.",
+      "fr": "Protocol identifier or acronym kept verbatim: OSPFv2.",
+      "es": "Protocol identifier or acronym kept verbatim: OSPFv2.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: OSPFv2."
     },
     "ui:m_0d72257f29beac184598": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv3.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv3.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv3.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv3.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: OSPFv3."
+      "de": "Protocol identifier or acronym kept verbatim: OSPFv3.",
+      "nl": "Protocol identifier or acronym kept verbatim: OSPFv3.",
+      "fr": "Protocol identifier or acronym kept verbatim: OSPFv3.",
+      "es": "Protocol identifier or acronym kept verbatim: OSPFv3.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: OSPFv3."
     },
     "ui:m_a8c335a6fd13e3bf414c": {
       "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPP.",
@@ -3225,6 +3225,33 @@
     "ui:m_888fbbff9776d945706b": {
       "de": "Established de loanword or symbol: Live {arg0}.",
       "nl": "Established nl loanword or symbol: Live {arg0}."
+    },
+    "ui:m_4f81684fd20141cfd0e0": {
+      "de": "Protocol identifier or acronym kept verbatim: ICMPv6.",
+      "nl": "Protocol identifier or acronym kept verbatim: ICMPv6.",
+      "fr": "Protocol identifier or acronym kept verbatim: ICMPv6.",
+      "es": "Protocol identifier or acronym kept verbatim: ICMPv6.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: ICMPv6."
+    },
+    "ui:m_e406517c37147d1393ed": {
+      "de": "Protocol identifier or acronym kept verbatim: IPsec AH.",
+      "nl": "Protocol identifier or acronym kept verbatim: IPsec AH.",
+      "fr": "Protocol identifier or acronym kept verbatim: IPsec AH.",
+      "es": "Protocol identifier or acronym kept verbatim: IPsec AH.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: IPsec AH."
+    },
+    "ui:m_99497e41b2c2c85dc14c": {
+      "de": "Protocol identifier or acronym kept verbatim: IPsec ESP.",
+      "nl": "Protocol identifier or acronym kept verbatim: IPsec ESP.",
+      "fr": "Protocol identifier or acronym kept verbatim: IPsec ESP.",
+      "es": "Protocol identifier or acronym kept verbatim: IPsec ESP.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: IPsec ESP."
+    },
+    "ui:m_0d838f345697039fe41e": {
+      "de": "Protocol identifier or acronym kept verbatim: LSAs."
+    },
+    "ui:m_1da8748555554fad7baa": {
+      "de": "Protocol identifier or acronym kept verbatim: SNIs."
     }
   }
 }

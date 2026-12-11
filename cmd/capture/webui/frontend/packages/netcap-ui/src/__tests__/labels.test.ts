@@ -18,4 +18,11 @@ it('keeps mixed-case acronyms whole in schema labels', () => {
   expect(fieldLabel('DoHPath')).toBe('DoH Path');
   expect(fieldLabel('InterAPrefixLSA')).toBe('Inter-Area Prefix LSA');
   expect(fieldLabel('MName')).toBe('MName');
+  expect(recordTypeLabel('ICMPv4')).toBe('ICMPv4');
+  expect(recordTypeLabel('ICMPv6NeighborSolicitation')).toBe('ICMPv6 Neighbor Solicitation');
+  expect(recordTypeLabel('DHCPv6')).toBe('DHCPv6');
+  expect(recordTypeLabel('IPSecESP')).toBe('IPsec ESP');
+  expect(fieldLabel('SSLv2Challenge')).toBe('SSLv2 Challenge');
+  expect(fieldLabel('NumOfLSAs')).toBe('Num Of LSAs');
+  expect(fieldLabel('SNIs')).toBe('SNIs');
 });
