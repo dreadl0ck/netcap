@@ -219,9 +219,19 @@ Tags for organizing rules, for example `["ssh", "bruteforce", "authentication"]`
 
 An HTTP record whose request was not captured has empty request fields and `ParseQualifications` containing `response-without-request`; an unanswered request carries `request-without-response`. Request-side rules check `Method != ""`.
 
+`HTTP.TCPRole` identifies the TCP role of `SrcIP:SrcPort`: `initiator` or `responder`, only when a SYN/SYN-ACK established the role. Empty means unknown. HTTP endpoints still describe the HTTP request direction, so a backconnect request can have `TCPRole: responder`. HTTP inventory keys `ServerIP`/`ServerPort` select the response source for response-only records and the request destination otherwise; Secret keys `SrcIP`/`DstIP` come from `Flow`. These derived fields are available in grouping keys, not expressions.
+
+| Rule execution | Ordering and limits |
+| --- | --- |
+| `capture -read … -rules embedded` or a saved rule pack | After audit writers close, replay each type by timestamp and record digest, through the service's evaluator. Alerts appear at file completion; replay failure prevents the ready marker. Requires local protobuf output. External index runs bound resident ordering state; local scratch is limited to 16 GiB. |
+| Service post-analysis | Same ordering and evaluator; a shared 2 GiB scratch budget covers concurrent jobs. `make try-parity` compares CLI/service counts by rule, severity and kind on all 20 showcase captures. |
+| Live capture or an explicit `capture_time` pack | Evaluated as records arrive, preserving observed capture scopes. |
+
 `kind: finding|inventory` says whether an alert is for triage. Unset, info-severity rules are inventory. Alert views (`/api/alerts*`, MCP `list_alerts`, `list_alerts_grouped`, `get_alert_stats`) show findings unless given `kind=inventory` or `kind=all`; the WebUI has a Show inventory button. Grouped findings with two IP endpoints separate source/destination pairs. Use the returned group ID to page or resolve that pair.
 
 A single-match rule alerts once per source/destination pair per five minutes of record time. `dedupe_by: [SrcIP, DstIP, DstPort]` replaces that key with the listed fields, and `dedupe_window` (seconds, 0 = the whole run) re-arms it. Grouped threshold rules may also use `dedupe_by` to suppress repeated hits without changing the threshold itself. Threshold and distinct alerts report the effective window, `Count`, `FirstSeen`, `LastSeen`, the group in `AggregateKey` and up to 64 distinct values in `Examples`.
+
+Secret cardinality alerts retain counts and timestamps but omit credential values from `Examples`. HTTP technology inventory uses one row per `ServerIP`/`ServerPort` per run. `legacy_defaults.yml` and the immutable normalized metadata hashes in `legacy_v01622.json` recognize unchanged saved defaults for migration; historical definitions are comparison data, never an additional loaded rule pack.
 
 Alert only after `threshold` matches within `threshold_window` seconds (default 60). Without `group_by` these counters are shared per rule name and are not grouped by host; add `group_by: [SrcIP]` to count per host. They use record timestamps when available, but arrival order and wall-clock suppression still apply. For deterministic counting per entity on finalized records, use [offline grouped thresholds](RULES_ENGINE.md#offline-grouped-thresholds).
 
