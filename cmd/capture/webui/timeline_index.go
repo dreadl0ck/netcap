@@ -236,19 +236,25 @@ type timelineFileRef struct {
 	info os.FileInfo
 }
 
-func (ref timelineFileRef) matches(info os.FileInfo) bool {
-	return os.SameFile(ref.info, info) && ref.info.Size() == info.Size() && ref.info.ModTime().Equal(info.ModTime())
+// matches reports whether info is the same snapshot. A live audit file stays
+// readable while it grows past the committed prefix the reference was taken at.
+func (ref timelineFileRef) matches(info os.FileInfo, allowGrowth bool) bool {
+	return sameAuditSnapshot(info, ref.info, allowGrowth)
 }
 
 var errTimelineInputChanged = errors.New("timeline input changed")
 
 func (ref timelineFileRef) open() (*os.File, error) {
 	f, info, err := artifactio.Open(filepath.Dir(ref.path), filepath.Base(ref.path))
-	if err == nil && !ref.matches(info) {
+	if err != nil {
+		return nil, err
+	}
+	snapshot, err := auditSnapshotInfo(f, info)
+	if err != nil || !ref.matches(snapshot, true) {
 		f.Close()
 		return nil, errTimelineInputChanged
 	}
-	return f, err
+	return f, nil
 }
 
 func sameTimelineFiles(a, b []timelineFileRef) bool {
@@ -256,7 +262,30 @@ func sameTimelineFiles(a, b []timelineFileRef) bool {
 		return false
 	}
 	for i, ref := range a {
-		if ref.path != b[i].path || !ref.matches(b[i].info) {
+		if ref.path != b[i].path || !ref.matches(b[i].info, false) {
+			return false
+		}
+	}
+	return true
+}
+
+// timelineFilesStillCommitted reports whether every indexed prefix is intact in
+// current. Live files may have grown and new live files may have appeared; the
+// next request indexes that as a new generation.
+func timelineFilesStillCommitted(indexed, current []timelineFileRef) bool {
+	byPath := make(map[string]timelineFileRef, len(current))
+	for _, ref := range current {
+		byPath[ref.path] = ref
+	}
+	for _, ref := range indexed {
+		now, ok := byPath[ref.path]
+		if !ok || !ref.matches(now.info, true) {
+			return false
+		}
+		delete(byPath, ref.path)
+	}
+	for _, added := range byPath {
+		if _, live := added.info.(committedAuditInfo); !live {
 			return false
 		}
 	}
@@ -372,8 +401,19 @@ func timelineFingerprint(outDir string) (string, []timelineFileRef, error) {
 		if info.Size() == 0 {
 			continue
 		}
+		info, err = timelineSnapshotInfo(filepath.Join(outDir, name), info)
+		if err != nil {
+			return "", nil, fmt.Errorf("inspect timeline input %s: %w", name, err)
+		}
+		if info.Size() == 0 {
+			continue
+		}
 
-		fmt.Fprintf(h, "%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
+		if live, ok := info.(committedAuditInfo); ok {
+			fmt.Fprintf(h, "%s:%d:%s\n", name, info.Size(), live.commit.Generation)
+		} else {
+			fmt.Fprintf(h, "%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
+		}
 
 		base := strings.TrimSuffix(strings.TrimSuffix(name, ".gz"), defaults.FileExtension)
 		typeName := auditname.TypeForFile(base)
@@ -403,6 +443,23 @@ func timelineFingerprint(outDir string) (string, []timelineFileRef, error) {
 	}
 
 	return hex.EncodeToString(h.Sum(nil))[:16], files, nil
+}
+
+// timelineSnapshotInfo bounds a live audit file to its committed prefix.
+// Files without a commit sidecar keep their plain stat.
+func timelineSnapshotInfo(path string, info os.FileInfo) (os.FileInfo, error) {
+	if _, err := os.Lstat(path + ".commit.json"); errors.Is(err, os.ErrNotExist) {
+		return info, nil
+	}
+	f, opened, err := artifactio.Open(filepath.Dir(path), filepath.Base(path))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if !os.SameFile(info, opened) {
+		return nil, errTimelineInputChanged
+	}
+	return auditSnapshotInfo(f, opened)
 }
 
 // timelineFilePreferred orders files holding the same type: the canonical
@@ -711,7 +768,7 @@ func buildTimelineIndex(entry *timelineIndexEntry, outDir, fingerprint string, f
 		}
 	}
 	current, currentFiles, err := timelineFingerprint(outDir)
-	if err != nil || current != fingerprint || !sameTimelineFiles(files, currentFiles) {
+	if err != nil || current != fingerprint && !timelineFilesStillCommitted(files, currentFiles) || current == fingerprint && !sameTimelineFiles(files, currentFiles) {
 		entry.mu.Lock()
 		entry.state = timelineStateError
 		entry.errMsg = "timeline input changed during indexing"
