@@ -50,6 +50,8 @@ type AlertResponse struct {
 	DeviceMAC           string   `json:"deviceMAC,omitempty"`
 	SrcPort             string   `json:"srcPort,omitempty"`
 	DstPort             string   `json:"dstPort,omitempty"`
+	Protocol            string   `json:"protocol,omitempty"`
+	CommunityID         string   `json:"communityId,omitempty"`
 	Domain              string   `json:"domain,omitempty"`
 	Timestamp           int64    `json:"timestamp"`
 	Name                string   `json:"name"`
@@ -85,6 +87,18 @@ type AlertResponse struct {
 	LastSeenNs   string   `json:"lastSeenNs,omitempty"`
 	AggregateKey string   `json:"aggregateKey,omitempty"`
 	Examples     []string `json:"examples,omitempty"`
+
+	// Response is a rule action's requested firewall response.
+	Response *AlertFirewallResponse `json:"response,omitempty"`
+}
+
+// AlertFirewallResponse is the JSON form of types.AlertResponse.
+type AlertFirewallResponse struct {
+	Kind            string `json:"kind"`
+	Target          string `json:"target"`
+	IP              string `json:"ip"`
+	DurationSeconds int64  `json:"durationSeconds"`
+	Rule            string `json:"rule"`
 }
 
 // GroupedAlert represents a deduplicated/grouped alert

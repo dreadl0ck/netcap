@@ -17,7 +17,7 @@ import (
 
 func alertResponse(alert *types.Alert) AlertResponse {
 	response := AlertResponse{Timestamp: alert.Timestamp / 1000000, Name: alert.Name, Description: alert.Description, RuleName: alert.RuleName,
-		SrcPort: alert.SrcPort, DstPort: alert.DstPort, Domain: alert.Domain,
+		SrcPort: alert.SrcPort, DstPort: alert.DstPort, Protocol: alert.Protocol, CommunityID: alert.CommunityID, Domain: alert.Domain,
 		RecordType: alert.RecordType, Severity: alert.Severity, Tags: append([]string{}, alert.Tags...), MITRE: alert.MITRE, SrcIP: alert.SrcIP, DstIP: alert.DstIP,
 		MatchedRecord: alert.MatchedRecord, RuleExpression: alert.RuleExpression, Threshold: alert.Threshold, ThresholdWindow: alert.ThresholdWindow,
 		Kind: alertKind(alert)}
@@ -37,6 +37,9 @@ func alertResponse(alert *types.Alert) AlertResponse {
 	if alert.Count > 0 {
 		response.Count, response.FirstSeenNs, response.LastSeenNs = alert.Count, strconv.FormatInt(alert.FirstSeen, 10), strconv.FormatInt(alert.LastSeen, 10)
 		response.AggregateKey, response.Examples = alert.AggregateKey, append([]string(nil), alert.Examples...)
+	}
+	if r := alert.Response; r != nil {
+		response.Response = &AlertFirewallResponse{Kind: r.Kind, Target: r.Target, IP: r.IP, DurationSeconds: r.DurationSeconds, Rule: r.Rule}
 	}
 	response.AlertID = generateAlertID(response)
 	if metadata := offlineAlertMetadata(alert.Notes); metadata != nil {

@@ -524,6 +524,7 @@ func createRuleAlert(rule *Rule, record types.AuditRecord, compiledDigest string
 	// Extract source and destination from record
 	alert.SrcIP = record.Src()
 	alert.DstIP = record.Dst()
+	fillAlertFlow(alert, record)
 
 	// Extraction paths belong to the capture output, not its alert evidence.
 	evidenceRecord := record
@@ -546,6 +547,27 @@ func createRuleAlert(rule *Rule, record types.AuditRecord, compiledDigest string
 	}
 
 	return alert, nil
+}
+
+// fillAlertFlow copies ports, protocol and Community ID from the matched
+// record. A zero port means the record carries none.
+func fillAlertFlow(alert *types.Alert, record types.AuditRecord) {
+	v := reflect.ValueOf(record)
+	port := func(name string) string {
+		if value := fieldPathValue(v, name); value != "0" {
+			return value
+		}
+		return ""
+	}
+	alert.SrcPort, alert.DstPort = port("SrcPort"), port("DstPort")
+	alert.CommunityID = fieldPathValue(v, "CommunityID")
+	for _, field := range []string{"TransportProto", "ProtocolName"} {
+		if value := fieldPathValue(v, field); value != "" {
+			alert.Protocol = value
+			return
+		}
+	}
+	alert.Protocol = strings.TrimPrefix(record.NetcapType().String(), "NC_")
 }
 
 // parseRecordType converts a type string (e.g., "TCP", "HTTP") to types.Type.

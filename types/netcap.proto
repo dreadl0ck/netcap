@@ -3250,6 +3250,16 @@ message Alert {
   int64 FirstSeen = 28; // First matching observation, Unix nanoseconds (0 is valid when Count > 0)
   int64 LastSeen = 29; // Last matching observation, Unix nanoseconds
   repeated string Examples = 30; // Bounded JSON evidence examples; first samples plus latest
+  AlertResponse Response = 31; // Requested firewall response; recorded even when no firewall manager applies it
+}
+
+// AlertResponse records a rule action's firewall intent for the alerted endpoint.
+message AlertResponse {
+  string Kind = 1;   // "block" or "reject"
+  string Target = 2; // "src" or "dst"
+  string IP = 3;
+  int64 DurationSeconds = 4;
+  string Rule = 5;
 }
 
 // RADIUS (Remote Authentication Dial-In User Service) is a networking protocol

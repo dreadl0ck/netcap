@@ -475,6 +475,7 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 			if len(contributors) > 0 {
 				alert.Notes = joinEvidence(scope, contributors)
 			}
+			alert.Response = responseIntent(rule, record)
 			err = e.alertWriter.WriteAlert(alert)
 			if err != nil {
 				return alertCount, fmt.Errorf("error writing alert: %w", err)
@@ -853,6 +854,11 @@ func (e *Engine) executeResponseActions(rule *Rule, record types.AuditRecord, al
 			continue
 		}
 
+		// Without a firewall manager the alert's Response records the intent.
+		if (action.Type == "iptables_block" || action.Type == "iptables_reject") && e.GetFirewallManager() == nil {
+			continue
+		}
+
 		e.actionStats.mu.Lock()
 		e.actionStats.ActionsExecuted++
 		e.actionStats.mu.Unlock()
@@ -897,36 +903,11 @@ func (e *Engine) executeIPTablesBlock(action *ResponseAction, record types.Audit
 		return fmt.Errorf("firewall manager not configured")
 	}
 
-	// Determine target IP
-	target := "source"
-	if t, ok := action.Config["target"].(string); ok {
-		target = t
-	}
-
-	var ip string
-	if target == "source" || target == "src" {
-		ip = record.Src()
-	} else {
-		ip = record.Dst()
-	}
-
+	target, ip := actionTarget(action, record)
 	if ip == "" {
 		return fmt.Errorf("could not determine IP to block from record")
 	}
-
-	// Get duration (handle string, int, and float64 from YAML parsing)
-	duration := 30 * time.Minute
-	if d, ok := action.Config["duration"].(string); ok {
-		if parsed, err := time.ParseDuration(d); err == nil {
-			duration = parsed
-		}
-	} else if d, ok := action.Config["duration"].(int); ok {
-		// Assume minutes if just an integer
-		duration = time.Duration(d) * time.Minute
-	} else if d, ok := action.Config["duration"].(float64); ok {
-		// YAML often parses numbers as float64
-		duration = time.Duration(d) * time.Minute
-	}
+	duration := actionDuration(action)
 
 	// Build block config
 	blockConfig := &firewall.BlockConfig{
@@ -949,6 +930,53 @@ func (e *Engine) executeIPTablesBlock(action *ResponseAction, record types.Audit
 	return nil
 }
 
+// actionTarget resolves the action's target (default source) and its IP.
+func actionTarget(action *ResponseAction, record types.AuditRecord) (string, string) {
+	target := "source"
+	if t, ok := action.Config["target"].(string); ok {
+		target = t
+	}
+	if target == "source" || target == "src" {
+		return target, record.Src()
+	}
+	return target, record.Dst()
+}
+
+// actionDuration reads a duration string, or a YAML number of minutes; default 30m.
+func actionDuration(action *ResponseAction) time.Duration {
+	switch d := action.Config["duration"].(type) {
+	case string:
+		if parsed, err := time.ParseDuration(d); err == nil {
+			return parsed
+		}
+	case int:
+		return time.Duration(d) * time.Minute
+	case float64:
+		return time.Duration(d) * time.Minute
+	}
+	return 30 * time.Minute
+}
+
+// responseIntent describes the first enabled block or reject action.
+func responseIntent(rule *Rule, record types.AuditRecord) *types.AlertResponse {
+	for _, action := range rule.Actions {
+		if !action.IsEnabled() || action.Type != "iptables_block" && action.Type != "iptables_reject" {
+			continue
+		}
+		target, ip := actionTarget(action, record)
+		side := "src"
+		if target != "source" && target != "src" {
+			side = "dst"
+		}
+		kind := "block"
+		if action.Type == "iptables_reject" {
+			kind = "reject"
+		}
+		return &types.AlertResponse{Kind: kind, Target: side, IP: ip, DurationSeconds: int64(actionDuration(action) / time.Second), Rule: rule.Name}
+	}
+	return nil
+}
+
 // executeIPTablesReject rejects traffic with an ICMP response.
 func (e *Engine) executeIPTablesReject(action *ResponseAction, record types.AuditRecord, alert *types.Alert) error {
 	// Get firewall manager with proper locking
@@ -957,34 +985,11 @@ func (e *Engine) executeIPTablesReject(action *ResponseAction, record types.Audi
 		return fmt.Errorf("firewall manager not configured")
 	}
 
-	// Same as block but with REJECT action
-	target := "source"
-	if t, ok := action.Config["target"].(string); ok {
-		target = t
-	}
-
-	var ip string
-	if target == "source" || target == "src" {
-		ip = record.Src()
-	} else {
-		ip = record.Dst()
-	}
-
+	target, ip := actionTarget(action, record)
 	if ip == "" {
 		return fmt.Errorf("could not determine IP to reject from record")
 	}
-
-	// Get duration (handle string, int, and float64 from YAML parsing)
-	duration := 30 * time.Minute
-	if d, ok := action.Config["duration"].(string); ok {
-		if parsed, err := time.ParseDuration(d); err == nil {
-			duration = parsed
-		}
-	} else if d, ok := action.Config["duration"].(int); ok {
-		duration = time.Duration(d) * time.Minute
-	} else if d, ok := action.Config["duration"].(float64); ok {
-		duration = time.Duration(d) * time.Minute
-	}
+	duration := actionDuration(action)
 
 	blockConfig := &firewall.BlockConfig{
 		Target:   target,
