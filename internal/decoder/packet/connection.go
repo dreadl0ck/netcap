@@ -119,10 +119,12 @@ type connection struct {
 	endedAt               int64
 	generation            uint64
 	archived              bool
-	tcpClosed             bool
-	tcpSynSeen            bool
-	tcpSynSequence        uint32
-	finClient, finServer  bool
+	// flushed is set by a live flush and cleared by every later update.
+	flushed              bool
+	tcpClosed            bool
+	tcpSynSeen           bool
+	tcpSynSequence       uint32
+	finClient, finServer bool
 
 	// JA4L timing fields (tracked at runtime, calculated at flush)
 	synTimestamp         int64 // Timestamp when SYN was first seen
@@ -193,7 +195,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		conns.operations.Lock()
 		defer conns.operations.Unlock()
 		if conf != nil && conf.AggregateStore != nil {
-			_, err := flushStoredConnections(decoder)
+			_, err := flushStoredConnections(decoder, false)
 			return err
 		}
 
@@ -232,7 +234,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		conns.operations.RLock()
 		defer conns.operations.RUnlock()
 		if conf != nil && conf.AggregateStore != nil {
-			count, _ := flushStoredConnections(decoder)
+			count, _ := flushStoredConnections(decoder, true)
 			return count
 		}
 		var numFlushed int64
@@ -252,12 +254,15 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		}
 		conns.Unlock()
 
-		// Write current state of each connection without clearing
+		// Write connections changed since the previous flush without clearing
 		for _, conn := range items {
 			conn.Lock()
-			// Write the connection record directly without going through the worker pool
-			writeConnectionRecord(decoder, conn)
-			numFlushed++
+			if !conn.flushed {
+				// Write the connection record directly without going through the worker pool
+				writeConnectionRecord(decoder, conn)
+				conn.flushed = true
+				numFlushed++
+			}
 			conn.Unlock()
 		}
 
@@ -346,7 +351,7 @@ retry:
 				conn.Unlock()
 				goto retry
 			}
-			conn.archived = true
+			conn.archived, conn.flushed = true, false
 			conn.endedAt = p.Metadata().Timestamp.UnixNano()
 			conns.History[key] = append(conns.History[key], conn)
 			conns.Items[key+"/"+strconv.FormatUint(conn.generation, 10)] = conn
@@ -366,6 +371,7 @@ retry:
 }
 
 func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
+	conn.flushed = false
 	// check if received packet from the same connection
 	// was captured BEFORE the connections FIRST seen timestamp
 	if p.Metadata().Timestamp.Before(time.Unix(0, conn.TimestampFirst).UTC()) {

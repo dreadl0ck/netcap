@@ -147,6 +147,7 @@ type Collector struct {
 	assemblers               []*reassembly.Assembler
 	goPacketDecoders         map[gopacket.LayerType][]*packet.GoPacketDecoder
 	packetDecoders           []packet.DecoderAPI
+	liveKernelStats          func() // samples libpcap counters; set before the periodic flush starts
 	streamDecoders           []core.StreamDecoderAPI
 	abstractDecoders         []core.DecoderAPI
 	progressString           string

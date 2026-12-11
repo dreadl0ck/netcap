@@ -323,3 +323,35 @@ func WalkDeviceProfiles(visit func(*types.DeviceProfile) error) error {
 	}
 	return nil
 }
+
+// flushChangedStoredDevices writes stored profiles whose record changed since
+// the previous live flush; fingerprints live under device/flushed/.
+func flushChangedStoredDevices(d *Decoder) (int64, error) {
+	var count int64
+	err := walkStoredDevices(true, false, func(p *types.DeviceProfile, apps map[string]struct{}) error {
+		prepareDeviceProfile(p, apps)
+		hash, ok := deviceProfileHash(p)
+		key := "device/flushed/" + storageKey(p.MacAddr)
+		if ok {
+			var previous uint64
+			var found bool
+			if err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
+				var err error
+				previous, found, err = storedCounter(tx, key)
+				return err
+			}); err != nil {
+				return err
+			}
+			if found && previous == hash {
+				return nil
+			}
+		}
+		d.writeDeviceProfile(p, apps)
+		count++
+		if !ok {
+			return nil
+		}
+		return conf.AggregateStore.Do(func(tx *aggregate.Tx) error { return putCounter(tx, key, hash) })
+	})
+	return count, err
+}

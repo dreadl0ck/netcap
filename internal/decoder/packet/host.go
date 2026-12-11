@@ -99,6 +99,9 @@ type hostEntry struct {
 	// buffer packets for deferred DPI analysis (keyed by stream)
 	// Uses bufferedPacket to store copied data, avoiding gopacket buffer reuse issues
 	streamPackets map[streamKey][]bufferedPacket
+
+	// flushedPackets is NumPackets at the last live flush; updateHost bumps NumPackets.
+	flushedPackets int64
 }
 
 type hostPortKey struct {
@@ -473,13 +476,16 @@ var hostDecoder = newAccumulatingPacketDecoder(
 		}
 		hosts.Unlock()
 
-		// Write current state of each profile without clearing
+		// Write hosts changed since the previous flush without clearing
 		for _, item := range items {
 			item.Lock()
-			// Process any buffered DPI data before writing (without clearing buffers)
-			processHostDeferredDPIWithoutClear(item)
-			d.writeHost(item.Host)
-			numFlushed++
+			if item.NumPackets != item.flushedPackets {
+				// Process any buffered DPI data before writing (without clearing buffers)
+				processHostDeferredDPIWithoutClear(item)
+				d.writeHost(item.Host)
+				item.flushedPackets = item.NumPackets
+				numFlushed++
+			}
 			item.Unlock()
 		}
 

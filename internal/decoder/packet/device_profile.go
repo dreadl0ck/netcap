@@ -21,6 +21,7 @@ package packet
 
 import (
 	"container/heap"
+	"hash/fnv"
 	"log"
 	"net"
 	"slices"
@@ -116,6 +117,9 @@ type deviceProfile struct {
 	contactSet    map[string]struct{}
 	contactSample map[string]struct{}
 	contactHeap   contactKeys
+
+	// flushedHash fingerprints the record written by the last live flush.
+	flushedHash uint64
 }
 
 // atomicDeviceProfileMap contains all connections and provides synchronized access.
@@ -651,12 +655,7 @@ var deviceProfileDecoder = newAccumulatingPacketDecoder(
 		DeviceProfiles.operations.RLock()
 		defer DeviceProfiles.operations.RUnlock()
 		if conf != nil && conf.AggregateStore != nil {
-			var count int64
-			_ = walkStoredDevices(true, false, func(p *types.DeviceProfile, apps map[string]struct{}) error {
-				d.writeDeviceProfile(p, apps)
-				count++
-				return nil
-			})
+			count, _ := flushChangedStoredDevices(d)
 			return count
 		}
 		var numFlushed int64
@@ -684,8 +683,12 @@ var deviceProfileDecoder = newAccumulatingPacketDecoder(
 			if item.contactHeap != nil {
 				item.Contacts = append(item.Contacts[:0], item.contactHeap...)
 			}
-			d.writeDeviceProfile(item.DeviceProfile, item.applications)
-			numFlushed++
+			prepareDeviceProfile(item.DeviceProfile, item.applications)
+			if hash, ok := deviceProfileHash(item.DeviceProfile); !ok || hash != item.flushedHash {
+				d.writeDeviceProfile(item.DeviceProfile, item.applications)
+				item.flushedHash = hash
+				numFlushed++
+			}
 			item.Unlock()
 		}
 
@@ -743,7 +746,34 @@ func processDeferredDPIWithoutClear(p *deviceProfile) {
 }
 
 // writeDeviceProfile writes the profile.
+// deviceProfileHash fingerprints a prepared profile. The record has no maps,
+// so its encoding is deterministic; zero is reserved for "never flushed".
+func deviceProfileHash(dp *types.DeviceProfile) (uint64, bool) {
+	wire, err := proto.Marshal(dp)
+	if err != nil {
+		return 0, false
+	}
+	h := fnv.New64a()
+	_, _ = h.Write(wire)
+	return h.Sum64() | 1, true
+}
+
 func (d *Decoder) writeDeviceProfile(dp *types.DeviceProfile, apps map[string]struct{}) {
+	prepareDeviceProfile(dp, apps)
+	if conf.ExportMetrics {
+		dp.Inc()
+	}
+
+	atomic.AddInt64(&d.NumRecordsWritten, 1)
+
+	err := d.Writer.Write(dp)
+	if err != nil {
+		log.Fatal("failed to write proto: ", err)
+	}
+}
+
+// prepareDeviceProfile orders a profile's lists and fills Applications as written.
+func prepareDeviceProfile(dp *types.DeviceProfile, apps map[string]struct{}) {
 	sort.Strings(dp.DeviceIPs)
 	sort.Strings(dp.AdvertisedServices)
 	sort.Strings(dp.Contacts)
@@ -759,16 +789,5 @@ func (d *Decoder) writeDeviceProfile(dp *types.DeviceProfile, apps map[string]st
 			dp.Applications = append(dp.Applications, app)
 		}
 		sort.Strings(dp.Applications)
-	}
-
-	if conf.ExportMetrics {
-		dp.Inc()
-	}
-
-	atomic.AddInt64(&d.NumRecordsWritten, 1)
-
-	err := d.Writer.Write(dp)
-	if err != nil {
-		log.Fatal("failed to write proto: ", err)
 	}
 }

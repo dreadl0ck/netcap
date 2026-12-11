@@ -142,6 +142,17 @@ func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultE
 		}
 	}()
 
+	// Periodic flushes publish cumulative kernel counters in the live checkpoint.
+	c.liveKernelStats = func() {
+		handleMu.Lock()
+		defer handleMu.Unlock()
+		if closed {
+			return
+		}
+		if stats, err := handle.Stats(); err == nil {
+			c.recordBehaviorCaptureStats(uint64(stats.PacketsReceived), uint64(stats.PacketsDropped), false, nil)
+		}
+	}
 	stopProgress := c.printProgressInterval()
 	stopPeriodicFlush := c.startPeriodicFlush()
 	stopMaintenance := c.startLiveMaintenance()

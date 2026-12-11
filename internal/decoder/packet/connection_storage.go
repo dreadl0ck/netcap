@@ -36,7 +36,7 @@ func marshalConnection(c *connection) ([]byte, error) {
 		return nil, err
 	}
 	var flags uint8
-	for i, flag := range []bool{c.archived, c.tcpClosed, c.tcpSynSeen, c.finClient, c.finServer} {
+	for i, flag := range []bool{c.archived, c.tcpClosed, c.tcpSynSeen, c.finClient, c.finServer, c.flushed} {
 		if flag {
 			flags |= 1 << i
 		}
@@ -96,7 +96,7 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	if reader.Len() != 0 {
 		return nil, fmt.Errorf("trailing connection state bytes")
 	}
-	c := &connection{Connection: &record, clientIP: texts[0], clientPort: texts[1], sni: texts[2], packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0}
+	c := &connection{Connection: &record, clientIP: texts[0], clientPort: texts[1], sni: texts[2], packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0}
 	if len(record.Applications) > 0 {
 		c.applications = make(map[string]struct{}, len(record.Applications))
 		for _, app := range record.Applications {
@@ -138,6 +138,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 		if err != nil {
 			return err
 		}
+		c.flushed = false
 		prefix := connectionHistoryPrefix(base)
 		at := p.Metadata().Timestamp.UnixNano()
 		if at < c.startedAt {
@@ -158,6 +159,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 				if err != nil {
 					return err
 				}
+				c.flushed = false
 			}
 		}
 		if !c.archived && connectionNewSYN(c, p) {
@@ -172,7 +174,9 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 	})
 }
 
-func flushStoredConnections(d *Decoder) (int64, error) {
+// flushStoredConnections writes every stored connection, or with changedOnly
+// those updated since the previous changed-only flush.
+func flushStoredConnections(d *Decoder, changedOnly bool) (int64, error) {
 	var count int64
 	err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
 		return tx.EachStable("connection/", func(key string, wire []byte) error {
@@ -180,8 +184,12 @@ func flushStoredConnections(d *Decoder) (int64, error) {
 			if err != nil {
 				return err
 			}
+			if changedOnly && c.flushed {
+				return nil
+			}
 			writeConnectionRecord(d, c)
 			count++
+			c.flushed = changedOnly
 			return putStoredConnection(tx, key, c)
 		})
 	})
