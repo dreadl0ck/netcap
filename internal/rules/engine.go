@@ -154,6 +154,18 @@ func NewEngine(rulesPath string, alertWriter AlertWriter) (*Engine, error) {
 	if alertWriter == nil {
 		return nil, fmt.Errorf("alert writer cannot be nil")
 	}
+	config, err := LoadConfig(rulesPath)
+	if err != nil {
+		return nil, err
+	}
+	return NewEngineFromConfig(config, alertWriter)
+}
+
+// LoadConfig loads and migrates a saved rule pack, or selects the embedded pack.
+func LoadConfig(rulesPath string) (*Config, error) {
+	if rulesPath == "embedded" {
+		return LoadEmbeddedRules()
+	}
 
 	// Check if path is a directory or file
 	info, err := os.Stat(rulesPath)
@@ -182,7 +194,7 @@ func NewEngine(rulesPath string, alertWriter AlertWriter) (*Engine, error) {
 		}
 	}
 
-	return NewEngineFromConfig(config, alertWriter)
+	return config, nil
 }
 
 // NewEngineFromConfig creates a new rules engine from an existing configuration.

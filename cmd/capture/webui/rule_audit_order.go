@@ -2,7 +2,6 @@ package webui
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -21,7 +20,6 @@ import (
 const (
 	ruleOrderMemoryBytes = 4 << 20
 	ruleOrderMaxBytes    = 2 << 30
-	ruleOrderMaxRows     = 1 << 20
 )
 
 type ruleOrderRow struct {
@@ -60,6 +58,8 @@ func scanOrderedRuleAuditWithScratch(dir, auditType string, stop, shutdown <-cha
 	var memory []byte
 	var file *os.File
 	var size, reserved int64
+	runs := ruleOrderRuns{scratch: scratch}
+	defer func() { resultErr = errors.Join(resultErr, runs.close()) }()
 	defer func() {
 		if file != nil {
 			resultErr = errors.Join(resultErr, file.Close())
@@ -75,14 +75,14 @@ func scanOrderedRuleAuditWithScratch(dir, auditType string, stop, shutdown <-cha
 		if !ok {
 			return fmt.Errorf("audit record is not a protobuf message")
 		}
-		if len(rows) == ruleOrderMaxRows || int64(proto.Size(message)) > ruleOrderMaxBytes-size {
+		if int64(proto.Size(message)) > scratch.limit-size {
 			return fmt.Errorf("rule replay ordering budget exceeded")
 		}
 		wire, err := rules.MarshalReplayRecord(message)
 		if err != nil {
 			return err
 		}
-		if int64(len(wire)) > ruleOrderMaxBytes-size {
+		if int64(len(wire)) > scratch.limit-size {
 			return fmt.Errorf("rule replay ordering budget exceeded")
 		}
 		orderWire := wire
@@ -105,7 +105,7 @@ func scanOrderedRuleAuditWithScratch(dir, auditType string, stop, shutdown <-cha
 			}
 			reserved += charge
 		}
-		if file == nil && reserved > 0 {
+		if file == nil && size+int64(len(wire)) > ruleOrderMemoryBytes {
 			file, err = os.CreateTemp("", "netcap-rule-order-*")
 			if err != nil {
 				return err
@@ -124,44 +124,64 @@ func scanOrderedRuleAuditWithScratch(dir, auditType string, stop, shutdown <-cha
 		}
 		rows = append(rows, ruleOrderRow{record.Time(), size, len(wire), sha256.Sum256(orderWire)})
 		size += int64(len(wire))
+		if len(rows) == ruleOrderRunRows {
+			if err := runs.spill(rows); err != nil {
+				return err
+			}
+			rows = rows[:0]
+		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	slices.SortFunc(rows, func(a, b ruleOrderRow) int {
-		if order := cmp.Compare(a.time, b.time); order != 0 {
-			return order
+	if len(runs.runs) > 0 && len(rows) > 0 {
+		if err := runs.spill(rows); err != nil {
+			return 0, err
 		}
-		return bytes.Compare(a.digest[:], b.digest[:])
-	})
+		rows = nil
+	}
+	slices.SortFunc(rows, compareRuleRows)
 	var input io.ReaderAt = bytes.NewReader(memory)
 	if file != nil {
 		input = file
 	}
 	typ := types.Type(types.Type_value["NC_"+strings.TrimPrefix(auditType, "NC_")])
 	var wire []byte
-	for i, row := range rows {
+	i := 0
+	visitRow := func(row ruleOrderRow) error {
 		if ruleReplayCanceled(stop, shutdown) {
-			return i, errAnalysisStopping
+			return errAnalysisStopping
 		}
 		wire = slices.Grow(wire[:0], row.size)[:row.size]
 		if len(wire) != 0 {
 			if _, err := input.ReadAt(wire, row.offset); err != nil {
-				return i, err
+				return err
 			}
 		}
 		message := netio.InitRecord(typ)
 		record, ok := message.(types.AuditRecord)
 		if !ok {
-			return i, fmt.Errorf("unsupported audit type %s", typ)
+			return fmt.Errorf("unsupported audit type %s", typ)
 		}
 		if err := proto.Unmarshal(wire, message); err != nil {
-			return i, err
+			return err
 		}
 		if err := visit(record); err != nil {
-			return i + 1, err
+			i++
+			return err
+		}
+		i++
+		return nil
+	}
+	if len(runs.runs) > 0 {
+		err := runs.walk(visitRow)
+		return i, err
+	}
+	for _, row := range rows {
+		if err := visitRow(row); err != nil {
+			return i, err
 		}
 	}
-	return len(rows), nil
+	return i, nil
 }

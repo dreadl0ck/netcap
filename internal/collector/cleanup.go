@@ -119,6 +119,13 @@ func (c *Collector) cleanup(force bool) {
 			c.captureEvidenceError = errors.Join(c.captureEvidenceError, persistenceErr)
 			c.artifactAnalysisStarted.Store(false)
 		}
+		n := 0
+		if c.config.FinalizeAudit != nil {
+			var err error
+			n, err = c.config.FinalizeAudit(c.outputDir())
+			c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
+		}
+		c.recordFinalizedAlerts(n)
 		c.finalizeCaptureEvidence()
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, c.sealAuditStages())
 		// One barrier replaces per-file syncs; it precedes the ready marker.

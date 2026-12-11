@@ -217,12 +217,12 @@ TRY_BINARY ?=
 TRY_CHECK_FLAGS ?=
 try-parity:
 	@if [ -n "$(TRY_BINARY)" ]; then \
-		python3 scripts/check-service-pcaps.py "$(TRY_BINARY)" --dpi $(TRY_DPI) $(TRY_CHECK_FLAGS); \
+		python3 scripts/check-service-pcaps.py "$(TRY_BINARY)" --dpi $(TRY_DPI) --cli-parity $(TRY_CHECK_FLAGS); \
 	elif [ "$(TRY_DPI)" = true ]; then \
 		printf '%s\n' 'Set TRY_BINARY to a DPI-enabled build before using TRY_DPI=true' >&2; exit 2; \
 	else \
 		GOWORK=off go build -tags $(RECHECK_TAGS) -o $(TMPDIR)net-try ./cmd/net && \
-		python3 scripts/check-service-pcaps.py $(TMPDIR)net-try --dpi false $(TRY_CHECK_FLAGS); \
+		python3 scripts/check-service-pcaps.py $(TMPDIR)net-try --dpi false --cli-parity $(TRY_CHECK_FLAGS); \
 	fi
 
 # Test the browser against the bundle actually embedded by net capture --service.

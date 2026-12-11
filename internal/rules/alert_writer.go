@@ -219,46 +219,52 @@ func (r alertHistoryReader) Read(p []byte) (int, error) {
 }
 
 func validateAlertHistory(ctx context.Context, input io.Reader) error {
+	_, err := CountAlerts(ctx, input)
+	return err
+}
+
+// CountAlerts validates a complete Alert store and returns its alert count.
+func CountAlerts(ctx context.Context, input io.Reader) (int64, error) {
 	gz, err := gzip.NewReader(alertHistoryReader{ctx, input})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer gz.Close()
 	reader := bufio.NewReader(alertHistoryReader{ctx, gz})
 	var buffer []byte
-	for index := 0; ; index++ {
+	for index := int64(0); ; index++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
 		size, err := binary.ReadUvarint(reader)
 		if err == io.EOF && index > 0 {
-			return ctx.Err()
+			return index - 1, ctx.Err()
 		}
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if size > maxAlertRecordSize {
-			return fmt.Errorf("alert record exceeds %d bytes", maxAlertRecordSize)
+			return 0, fmt.Errorf("alert record exceeds %d bytes", maxAlertRecordSize)
 		}
 		if cap(buffer) < int(size) {
 			buffer = make([]byte, size)
 		}
 		buffer = buffer[:size]
 		if _, err := io.ReadFull(reader, buffer); err != nil {
-			return err
+			return 0, err
 		}
 		if index == 0 {
 			var header types.Header
 			if err := proto.Unmarshal(buffer, &header); err != nil {
-				return err
+				return 0, err
 			}
 			if header.Type != types.Type_NC_Alert {
-				return fmt.Errorf("expected Alert header, got %s", header.Type)
+				return 0, fmt.Errorf("expected Alert header, got %s", header.Type)
 			}
 		} else {
 			var alert types.Alert
 			if err := proto.Unmarshal(buffer, &alert); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}

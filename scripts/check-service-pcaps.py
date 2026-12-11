@@ -8,6 +8,7 @@ substitute: it runs local mode with different analysis settings.
 """
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -171,10 +172,10 @@ def showcase_report(base, captures, rows, data, dpi, strict):
         "snort.log.1426118407.pcap": ["Webshell Command Parameter", "Reverse Shell Indicator In HTTP Request"],
         "traffic-from-malspam-pushing-Dreambot.pcap": ["Onion Destination In DNS", "Onion Destination In Cleartext HTTP"],
         "Blank-Slate-campaign-pushes-Sage-2.2-ransomware.pcap": ["udp.fanout", "Repeated Opaque HTTP Check-In"],
-        "botnet-capture-20110810-neris.pcap": ["smtp.fanout", "Host Identity In HTTP Check-in", "Scripted HTTP Ad Interaction", "HTTP Check-In On IRC Port"],
+        "botnet-capture-20110810-neris.pcap": ["smtp.fanout", "Host Identity In HTTP Check-in", "Scripted HTTP Ad Interaction", "HTTP Check-In On IRC Port", "HTTP Request From TCP Responder", "Cleartext Logins For Many Accounts"],
         "EITest-Rig-EK-traffic.pcap": ["Exploit Kit Plugin Content", "Tor-Like Relay Certificate", "Repeated DNS Name Lookup Failure", "http.flash-referral"],
-        "Hancitor-malspam-1st-run.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In", "Encoded Email In Document Link"],
-        "hancitor-malspam-traffic.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In"],
+        "Hancitor-malspam-1st-run.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In", "Encoded Email In Document Link", "Host-Profile Form Check-In", "Binary Fetch After Form Check-In"],
+        "hancitor-malspam-traffic.pcap": ["Public IP Lookup Service", "Credential Stealer Gate POST", "Repeated PHP Form Check-In", "Encoded Email In Document Link", "Host-Profile Form Check-In", "Binary Fetch After Form Check-In"],
         "KaiXin-EK-2nd-run.pcap": ["Executable Downloaded From Internet", "Host Identity In HTTP Check-in"],
         "mail.pcap": ["Cleartext Password Captured"],
     }
@@ -188,13 +189,14 @@ def showcase_report(base, captures, rows, data, dpi, strict):
         "snort.log.1426118407.pcap": {"policy.non-tls-on-443": 0},
         "traffic-from-malspam-pushing-Dreambot.pcap": {
             "Tor Network Traffic Detected": 2, "Tor-Like Relay Certificate": 2,
-            "TLS on Unusual Port": 3, "SIPS Detected": 0, "ICS Dynamic RPC Detected": 0,
+            "TLS on Unusual Port": 0, "TLS On Non-Standard Port To Public IP": 0, "SHOUTcast Server Detected": 0, "SIPS Detected": 0, "ICS Dynamic RPC Detected": 0,
         },
-        "botnet-capture-20110810-neris.pcap": {"SMB External Connection": 0, "smtp.fanout": 3, "network.scan": 8},
+        "botnet-capture-20110810-neris.pcap": {"SMB External Connection": 0, "smtp.fanout": 3, "network.scan": 8, "Cleartext Password Captured": 5, "HTTP Request From TCP Responder": 1},
         "arp-dns-eth-icmp-ip-udp-goodhttp-gooddns.pcapng": {
             "Web Scanner Activity": 12, "Excessive HTTP Errors Client": 8, "HTTP 404 Scanning": 8,
+            "Directory Traversal": 1, "Directory Traversal Attack Pattern": 2,
         },
-        "ultimate-PCAP-v20250325.pcapng": {"Telnet Detected": 0, "DNS Zone Transfer Attempt": 2},
+        "ultimate-PCAP-v20250325.pcapng": {"Telnet Detected": 0, "DNS Zone Transfer Attempt": 2, "Legacy Windows OS Detected": 0},
     }
     failed = False
     sources = set()
@@ -279,6 +281,51 @@ def showcase_report(base, captures, rows, data, dpi, strict):
     return failed
 
 
+def cli_alert_parity(binary, captures, sessions, data, root, env, dpi, timeout):
+    def counts(out):
+        path = out / "Alert.ncap.gz"
+        if not path.exists():
+            return Counter()
+        result = subprocess.run([str(binary), "dump", "--read", str(path), "--json"], capture_output=True, text=True, check=True, env=env)
+        rows = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        return Counter((r.get("RuleName") or r.get("Name"), r.get("Severity"), r.get("Kind") or ("inventory" if r.get("Severity") == "info" else "finding")) for r in rows)
+
+    failed = False
+    for i, capture in enumerate(captures):
+        service_out = data / "results" / sessions[capture["name"]]["sessionId"]
+        out = root / "cli" / str(i)
+        out.mkdir(parents=True)
+        command = [str(binary), "capture", "-read", str(data / "pcaps" / capture["name"]), "-out", str(out), "-http", "", "-quiet", "-y", "-rules", "embedded",
+                   "-capture-evidence=true", "-capture-time-idle-expiry=false", "-dns-resolution-context=false", f"-dpi={dpi}", "-flow-exports=true", "-incremental-http=false",
+                   "-max-aggregate-state-bytes=33554432", "-max-retained-reassembly-bytes=0", "-max-retained-tcp-bytes=0", "-max-retained-tcp-state-bytes=0",
+                   "-network-detection=true", "-payload=false", "-retain-packets=false", "-reassemble-connections=true", "-writeincomplete=true", "-ignorefsmerr=true", "-allowmissinginit=true",
+                   "-conns", "-fileStorage", "files", "-geoProviders", "dbip,geolite2", "-geoDB=false", "-file-config", str(service_out / "artifact-config.yml")]
+        with (out / "cli.log").open("w") as log:
+            result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=timeout)
+        if result.returncode not in (0, 2, 3):
+            raise RuntimeError(f"CLI parity capture failed ({result.returncode}): {out}")
+        cli, service = counts(out), counts(service_out)
+        differences = {str(k): [cli[k], service[k]] for k in cli.keys() | service.keys() if cli[k] != service[k]}
+        for label, directory, expected in (("CLI", out, sum(cli.values())), ("service", service_out, sum(service.values()))):
+            inventory = json.loads((directory / "audit-output-stages.json").read_text())
+            manifest = json.loads((directory / "capture-manifest.json").read_text())
+            if manifest.get("auditStagesGeneration") != inventory["generation"]:
+                differences[label + " stage generation"] = [inventory["generation"], manifest.get("auditStagesGeneration")]
+            stage = next((s for s in inventory["stages"] if s["type"] == "Alert"), {"records": "0", "files": []})
+            if int(stage["records"]) != expected:
+                differences[label + " sealed Alert count"] = [int(stage["records"]), expected]
+            for sealed in stage["files"]:
+                data_bytes = (directory / sealed["name"]).read_bytes()
+                actual = [str(len(data_bytes)), hashlib.sha256(data_bytes).hexdigest()]
+                if [sealed["size"], sealed["sha256"]] != actual:
+                    differences[label + " sealed " + sealed["name"]] = [[sealed["size"], sealed["sha256"]], actual]
+            if expected and not stage["files"]:
+                differences[label + " unsealed Alert track"] = [0, expected]
+        failed |= bool(differences)
+        print(json.dumps({"cliParity": capture["name"], "cli": sum(cli.values()), "service": sum(service.values()), "differences": differences}), flush=True)
+    return failed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -286,6 +333,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=3600)
     parser.add_argument("--dpi", default="true", help="try runs a DPI build; use false for nodpi binaries")
     parser.add_argument("--config", type=Path, help="netcap config root with dbs/ (default: empty)")
+    parser.add_argument("--corpus-root", type=Path, default=REPO, help="root containing the pinned pcaps/ paths")
     parser.add_argument("--compare", help="base URL of a running service to compare names and sizes, e.g. https://try.netcap.io")
     parser.add_argument("--showcase", action="store_true", help="assert findings, coverage, and budgets for the pinned showcase")
     parser.add_argument("--report", action="store_true", help="collect the showcase metrics without applying the acceptance gate")
@@ -293,6 +341,7 @@ def main():
     parser.add_argument("--webui", action="store_true", help="run the Try browser regression with two synthetic captures")
     parser.add_argument("--node", type=Path, help="real Node executable for --browser (temporary HOME bypasses version-manager shims)")
     parser.add_argument("--mcp", action="store_true", help="verify read-only MCP and WebUI parity on the same local runs")
+    parser.add_argument("--cli-parity", action="store_true", help="compare per-rule, severity and kind counts against a CLI run with the same capture settings")
     args = parser.parse_args()
 
     if args.webui and (args.captures or args.compare or args.config or args.showcase or args.report or args.browser or args.mcp):
@@ -311,7 +360,7 @@ def main():
         pinned = json.loads((REPO / "scripts/try-pcaps.json").read_text())["captures"]
         captures = []
         for item in pinned:
-            source = REPO / item["path"]
+            source = args.corpus_root / item["path"]
             if not source.is_file():
                 sys.exit(f"missing {source}; fetch the try captures into pcaps/")
             with source.open("rb") as f:
@@ -390,6 +439,8 @@ def main():
         with log:
             stop_service(service)
 
+    if args.cli_parity and not failed:
+        failed |= cli_alert_parity(args.binary.resolve(), captures, rows, data, root, env, args.dpi, args.timeout)
     for name in sorted(names, key=lambda n: next(c["bytes"] for c in captures if c["name"] == n)):
         row = rows.get(name, {})
         out = data / "results" / row.get("sessionId", "-")

@@ -284,6 +284,43 @@ func TestOrderedRuleAuditPreservesRecordsAcrossSpill(t *testing.T) {
 	}
 }
 
+func TestOrderedRuleAuditExternalIndexExceedsOldRowLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("million-row external replay qualification")
+	}
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "HTTP.ncap.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	w := delimited.NewWriter(gz)
+	if err = w.PutProto(&types.Header{Type: types.Type_NC_HTTP}); err != nil {
+		t.Fatal(err)
+	}
+	const total = (1 << 20) + 3
+	for i := range total {
+		if err = w.PutProto(&types.HTTP{Timestamp: int64(total - i), Method: "GET", URL: "/fixture"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = errors.Join(gz.Close(), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	scratch := &ruleOrderScratch{limit: ruleOrderMaxBytes}
+	seen := 0
+	n, err := scanOrderedRuleAuditWithScratch(dir, "HTTP", nil, nil, func(a types.AuditRecord) error {
+		seen++
+		if a.Time() != int64(seen) || a.(*types.HTTP).URL != "/fixture" {
+			t.Fatalf("external merge row %d: %+v", seen, a)
+		}
+		return nil
+	}, scratch)
+	if err != nil || n != total || seen != total || scratch.used.Load() != 0 {
+		t.Fatal(n, seen, err, scratch.used.Load())
+	}
+}
+
 func TestRuleAuditRejectsGenerationChangesDuringReplay(t *testing.T) {
 	for _, change := range []string{"append", "replace", "publish preferred gzip"} {
 		t.Run(change, func(t *testing.T) {

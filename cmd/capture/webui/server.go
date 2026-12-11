@@ -42,7 +42,6 @@ import (
 	"time"
 
 	"github.com/dreadl0ck/netcap/defaults"
-	"github.com/dreadl0ck/netcap/internal/auditname"
 	behaviorcommand "github.com/dreadl0ck/netcap/internal/behavior/command"
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
@@ -59,6 +58,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/evidence"
 	"github.com/dreadl0ck/netcap/internal/evidencelink"
 	"github.com/dreadl0ck/netcap/internal/filter"
 	"github.com/dreadl0ck/netcap/internal/mcp/bindings"
@@ -66,7 +66,6 @@ import (
 	"github.com/dreadl0ck/netcap/internal/protocoltest"
 	"github.com/dreadl0ck/netcap/internal/rules"
 	"github.com/dreadl0ck/netcap/internal/utils"
-	"github.com/dreadl0ck/netcap/types"
 	"github.com/dustin/go-humanize"
 )
 
@@ -1699,12 +1698,18 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 	}
 
 	log.Printf("%s Executing %d enabled rules for session %s", mode, len(enabledRules), job.SessionID)
+	release, available := leaseOfflineMutation(job.OutputDir)
+	if !available {
+		return fmt.Errorf("capture output is busy")
+	}
+	defer release()
+	derivedStage, err := evidence.BeginDerivedStage(job.OutputDir, "Alert")
+	if err != nil {
+		return err
+	}
 
 	// Execute all enabled rules
 	startTime := time.Now()
-	totalAlerts := 0
-	totalRecords := 0
-	totalRulesProcessed := 0
 
 	// Share one incremental alert writer across the job's rule engines.
 	alertWriter, err := s.openRuleAlertWriter(job.OutputDir, nil)
@@ -1719,71 +1724,15 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 				resultErr = err
 			}
 		}
+		if resultErr == nil {
+			resultErr = finishRuleAlertStage(job.OutputDir, derivedStage, s.shutdownChan)
+		}
 	}()
 
-	// Group rules by type to minimize file reads
-	// We want to read each audit file (e.g. TCP.ncap.gz) only once
-	rulesByType := make(map[string][]*rules.Rule)
-	var typeOrder []string
-	for _, rule := range enabledRules {
-		typ := strings.TrimPrefix(rule.Type, "NC_")
-		if len(rulesByType[typ]) == 0 {
-			typeOrder = append(typeOrder, typ)
-		}
-		rulesByType[typ] = append(rulesByType[typ], rule)
-	}
-
-	for _, typeStr := range typeOrder {
-		typeRules := rulesByType[typeStr]
-		select {
-		case <-s.shutdownChan:
-			return errAnalysisStopping
-		default:
-		}
-		// Skip if no rules for this type
-		if len(typeRules) == 0 {
-			continue
-		}
-
-		if _, ok := types.Type_value["NC_"+typeStr]; !ok {
-			return fmt.Errorf("unknown audit type: %s", typeStr)
-		}
-		// Skip absent tracks but leave entry validation to the confined reader.
-		if _, err := auditname.Resolve(job.OutputDir, typeStr); errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		// Create a temporary config with rules for this type
-		typeConfig := &rules.Config{
-			Rules: typeRules,
-		}
-
-		// Create engine with these rules
-		engine, err := rules.NewAuditReplay(typeConfig, alertWriter)
-		if err != nil {
-			log.Printf("%s Failed to create rules engine for type %s: %v", mode, typeStr, err)
-			return err
-		}
-
-		batchStart := time.Now()
-		batchAlerts, batchRecords, err := replayRuleAudit(job.OutputDir, typeStr, s.shutdownChan, engine)
-		if err != nil {
-			return err
-		}
-
-		totalAlerts += batchAlerts
-		totalRecords += batchRecords
-		totalRulesProcessed += len(typeRules)
-
-		log.Printf("%s Processed %s: %d rules, %d records, %d alerts (took %v)",
-			mode, typeStr, len(typeRules), batchRecords, batchAlerts, time.Since(batchStart))
-	}
-
-	executionTime := time.Since(startTime)
-
-	log.Printf("%s Rule execution completed for session %s: %d rules processed, %d total alerts from %d total records (took %v)",
-		mode, job.SessionID, totalRulesProcessed, totalAlerts, totalRecords, executionTime)
-	return nil
+	totalAlerts, err := ReplayCaptureRules(job.OutputDir, config, s.shutdownChan, alertWriter)
+	log.Printf("%s Rule execution completed for session %s: %d rules, %d alerts (took %v)",
+		mode, job.SessionID, len(enabledRules), totalAlerts, time.Since(startTime))
+	return err
 }
 
 // runAnalysisInProcess executes a netcap capture analysis in-process

@@ -1035,38 +1035,65 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 		}
 	}
 
-	// Initialize rules engine if rules file provided
+	var finalizedRules *rules.Config
+	configureFinalizedRules := func(c *collector.Collector) {
+		if finalizedRules != nil {
+			c.SetAuditFinalizer(func(dir string) (int, error) { return webui.FinalizeCaptureRules(dir, finalizedRules) })
+		}
+	}
+	// File input uses the same ordered replay as service mode.
 	if flagRules != "" {
 		fmt.Println("Loading rules from:", flagRules)
-
-		// Create alert writer
-		alertWriter, err := rules.NewFileAlertWriter(flagOutDir)
+		pack, err := rules.LoadConfig(flagRules)
 		if err != nil {
-			return fmt.Errorf("create alert writer: %w", err)
+			return err
 		}
-
-		// Create rules engine
-		rulesEngine, err := rules.NewEngine(flagRules, alertWriter)
-		if err != nil {
-			return errors.Join(fmt.Errorf("create rules engine: %w", err), alertWriter.Close())
-		}
-		if rulesEngine.CaptureTimeEnabled() && len(inputFiles) > 1 {
-			return errors.Join(fmt.Errorf("capture-time rules require one qualified input source per engine; process inputs separately"), rulesEngine.Close())
-		}
-
-		// Set rules engine in collector
-		coll.SetRulesEngine(rulesEngine)
-
-		// Register alert writer for cleanup
-		defer func() {
-			if err := rulesEngine.Close(); err != nil {
-				runErr = errors.Join(runErr, fmt.Errorf("finalize rules engine: %w", err))
+		if !live && pack.CaptureTime == nil {
+			if !flagProto || flagNull || flagCSV || flagJSON || flagUNIX {
+				return fmt.Errorf("file rule replay requires protobuf audit output")
 			}
-		}()
+			if err := rules.CompileRules(pack); err != nil {
+				return err
+			}
+			finalizedRules = pack
+			configureFinalizedRules(coll)
+			enabled := 0
+			for _, rule := range pack.Rules {
+				if rule.Enabled {
+					enabled++
+				}
+			}
+			fmt.Printf("Loaded %d rules; evaluated in capture-time order after the input completes\n", enabled)
+		} else {
+			// Create alert writer
+			alertWriter, err := rules.NewFileAlertWriter(flagOutDir)
+			if err != nil {
+				return fmt.Errorf("create alert writer: %w", err)
+			}
 
-		stats := rulesEngine.GetStats()
-		if totalRules, ok := stats["total_rules"].(int); ok {
-			fmt.Printf("Loaded %d rules\n", totalRules)
+			// Create rules engine
+			rulesEngine, err := rules.NewEngine(flagRules, alertWriter)
+			if err != nil {
+				return errors.Join(fmt.Errorf("create rules engine: %w", err), alertWriter.Close())
+			}
+			if rulesEngine.CaptureTimeEnabled() && len(inputFiles) > 1 {
+				return errors.Join(fmt.Errorf("capture-time rules require one qualified input source per engine; process inputs separately"), rulesEngine.Close())
+			}
+
+			// Set rules engine in collector
+			coll.SetRulesEngine(rulesEngine)
+
+			// Register alert writer for cleanup
+			defer func() {
+				if err := rulesEngine.Close(); err != nil {
+					runErr = errors.Join(runErr, fmt.Errorf("finalize rules engine: %w", err))
+				}
+			}()
+
+			stats := rulesEngine.GetStats()
+			if totalRules, ok := stats["total_rules"].(int); ok {
+				fmt.Printf("Loaded %d rules\n", totalRules)
+			}
 		}
 	}
 
@@ -1401,6 +1428,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 				},
 			})
 			coll.Bpf = flagBPF
+			configureFinalizedRules(coll)
 			coll.SetSignalExitHook(stopCapture)
 			coll.InputFile = inputFile
 			coll.PrintTime = flagTime

@@ -83,6 +83,8 @@ type Config struct {
 	NetworkDetection       bool
 	DNSResolutionContext   bool
 	NetworkDetectionConfig string
+	// FinalizeAudit runs after writers close, before output is sealed and ready.
+	FinalizeAudit func(string) (int, error) `json:"-" yaml:"-"`
 
 	// Decoder configuration
 	DecoderConfig *config.Config

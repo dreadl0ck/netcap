@@ -13,6 +13,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/artifactio"
 	"github.com/dreadl0ck/netcap/internal/auditname"
 	"github.com/dreadl0ck/netcap/internal/delimited"
+	"github.com/dreadl0ck/netcap/internal/evidence"
 	"github.com/dreadl0ck/netcap/internal/rules"
 	"github.com/dreadl0ck/netcap/types"
 )
@@ -125,11 +126,15 @@ func scanRuleAudit(dir, auditType string, stop, shutdown <-chan struct{}, visit 
 }
 
 func replayRuleAudit(dir, auditType string, stop <-chan struct{}, replay *rules.AuditReplay) (alerts, count int, err error) {
-	count, err = scanOrderedRuleAudit(dir, auditType, stop, nil, func(record types.AuditRecord) error {
+	return replayRuleAuditWithScratch(dir, auditType, stop, replay, &sharedRuleOrderScratch)
+}
+
+func replayRuleAuditWithScratch(dir, auditType string, stop <-chan struct{}, replay *rules.AuditReplay, scratch *ruleOrderScratch) (alerts, count int, err error) {
+	count, err = scanOrderedRuleAuditWithScratch(dir, auditType, stop, nil, func(record types.AuditRecord) error {
 		n, err := replay.Evaluate(record)
 		alerts += n
 		return err
-	})
+	}, scratch)
 	if err == nil {
 		if ruleReplayCanceled(stop, nil) {
 			return alerts, count, errAnalysisStopping
@@ -184,11 +189,21 @@ func (s *Server) replayManualRules(dir string, selected []*rules.Rule, stop <-ch
 		return nil, fmt.Errorf("capture output is busy")
 	}
 	defer release()
-	writer, err := s.openRuleAlertWriter(dir, stop)
+	derivedStage, err := evidence.BeginDerivedStage(dir, "Alert")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, writer.Close()) }()
+	writer, err := s.openRuleAlertWriter(dir, stop)
+	if err != nil {
+		return nil, errors.Join(err, finishRuleAlertStage(dir, derivedStage, nil))
+	}
+	defer func() {
+		closeErr := writer.Close()
+		err = errors.Join(err, closeErr)
+		if closeErr == nil {
+			err = errors.Join(err, finishRuleAlertStage(dir, derivedStage, nil))
+		}
+	}()
 	results = make([]RuleExecResult, len(selected))
 	engines := make([]*rules.AuditReplay, len(selected))
 	groups := make(map[string][]int)

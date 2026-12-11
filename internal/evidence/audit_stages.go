@@ -50,6 +50,17 @@ func validAuditFile(name, recordType string) bool {
 	return ok && typ == recordType
 }
 
+// auditFileCandidates lists every output name a type may use; a sealed stage
+// must cover each one that exists.
+func auditFileCandidates(recordType string) (names []string) {
+	for _, base := range auditname.FileBases(recordType) {
+		for _, suffix := range []string{".ncap", ".ncap.gz", ".json", ".json.gz", ".csv", ".csv.gz"} {
+			names = append(names, base+suffix)
+		}
+	}
+	return names
+}
+
 func auditStageGeneration(stages AuditStages) (string, error) {
 	stages.Generation = ""
 	data, err := json.Marshal(stages)
@@ -303,17 +314,14 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 			if candidate.Records > 0 && len(candidate.Files) == 0 {
 				return stage, snapshot, fmt.Errorf("sealed stage lacks output files")
 			}
-			for _, base := range auditname.FileBases(recordType) {
-				for _, suffix := range []string{".ncap", ".ncap.gz", ".json", ".json.gz", ".csv", ".csv.gz"} {
-					name := base + suffix
-					found := false
-					for _, file := range candidate.Files {
-						found = found || file.Name == name
-					}
-					if !found {
-						if _, err := root.Lstat(name); !os.IsNotExist(err) {
-							return stage, snapshot, fmt.Errorf("unsealed audit file exists for requested type")
-						}
+			for _, name := range auditFileCandidates(recordType) {
+				found := false
+				for _, file := range candidate.Files {
+					found = found || file.Name == name
+				}
+				if !found {
+					if _, err := root.Lstat(name); !os.IsNotExist(err) {
+						return stage, snapshot, fmt.Errorf("unsealed audit file exists for requested type")
 					}
 				}
 			}
