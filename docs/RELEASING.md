@@ -22,7 +22,7 @@ GoReleaser.
 | Windows signing credentials | `SSL_COM_ENV_FILE`, defaulting to `../products/.env` |
 | Native binary hygiene | Rust `llvm-tools` and Homebrew LLVM; Linux image receipt keys: `commit`, `builders` (`alpine`, `ubuntu`), `images` (`alpine`, `alpine-nodpi`, `ubuntu`, `ubuntu-nodpi`) |
 
-Regenerate `types/netcap.pb.go` (`zeus gen-proto-release`) in an ordinary commit
+Regenerate `types/netcap.pb.go` (`sh scripts/gen-proto.sh`) in an ordinary commit
 when `types/netcap.proto` changes; the release no longer does it.
 
 ## Go toolchain bumps
