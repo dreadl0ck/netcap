@@ -389,3 +389,33 @@ func TestLiveStatsServeCheckpointCounters(t *testing.T) {
 		t.Fatal("an unselected live capture switched the server into live mode")
 	}
 }
+
+// The live rules file is loadable by the helper's engine.
+func TestLiveRulesFileLoadsInCaptureEngine(t *testing.T) {
+	config, err := rules.LoadEmbeddedRules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Rules = append(config.Rules, &rules.Rule{Name: "joined", Type: "DNS", Expression: "true", Severity: "low", Enabled: true, Sequence: &rules.Sequence{AfterType: "TCP"}})
+	s := &Server{}
+	out := t.TempDir()
+	args, exclusive, err := s.liveDetectionArgs(&jobSettings{Rules: config}, out, "en0")
+	if err != nil || exclusive || len(args) != 1 {
+		t.Fatal(args, exclusive, err)
+	}
+	path := strings.TrimPrefix(args[0], "-rules=")
+	engine, err := rules.NewEngine(path, discardAlerts{})
+	if err != nil {
+		t.Fatal("helper would reject the live rules:", err)
+	}
+	stats := engine.GetStats()
+	enabled := 0
+	for _, rule := range config.Rules {
+		if rule.Enabled && rule.Name != "joined" {
+			enabled++
+		}
+	}
+	if stats["enabled_rules"] != enabled {
+		t.Fatalf("live engine has %v enabled rules, want %d", stats["enabled_rules"], enabled)
+	}
+}
