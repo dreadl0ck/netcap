@@ -1816,11 +1816,11 @@
       "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPP."
     },
     "ui:m_755df67794d179058dd1": {
-      "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPPoE.",
-      "nl": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPPoE.",
-      "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPPoE.",
-      "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPPoE.",
-      "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PPPoE."
+      "de": "Protocol identifier or acronym kept verbatim: PPPoE.",
+      "nl": "Protocol identifier or acronym kept verbatim: PPPoE.",
+      "fr": "Protocol identifier or acronym kept verbatim: PPPoE.",
+      "es": "Protocol identifier or acronym kept verbatim: PPPoE.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: PPPoE."
     },
     "ui:m_83c209a923bd89fe5b65": {
       "de": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: PROFINET.",
@@ -3154,6 +3154,73 @@
       "fr": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: HTTP.",
       "es": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: HTTP.",
       "zh-Hans": "ICU AST literal parts contain only placeholders, punctuation and invariant technical tokens: HTTP."
+    },
+    "ui:m_4e2fb6b68d494922e799": {
+      "de": "Protocol identifier or acronym kept verbatim: CDP Spare Pair PoE.",
+      "nl": "Protocol identifier or acronym kept verbatim: CDP Spare Pair PoE.",
+      "fr": "Protocol identifier or acronym kept verbatim: CDP Spare Pair PoE.",
+      "es": "Protocol identifier or acronym kept verbatim: CDP Spare Pair PoE."
+    },
+    "ui:m_b2f5ee4198823b70bbe6": {
+      "de": "Protocol identifier or acronym kept verbatim: 802.1Q.",
+      "nl": "Protocol identifier or acronym kept verbatim: 802.1Q.",
+      "fr": "Protocol identifier or acronym kept verbatim: 802.1Q.",
+      "es": "Protocol identifier or acronym kept verbatim: 802.1Q.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: 802.1Q."
+    },
+    "ui:m_70ce5bd0cc329b5fc532": {
+      "de": "Protocol identifier or acronym kept verbatim: IPv4.",
+      "nl": "Protocol identifier or acronym kept verbatim: IPv4.",
+      "fr": "Protocol identifier or acronym kept verbatim: IPv4.",
+      "es": "Protocol identifier or acronym kept verbatim: IPv4.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: IPv4."
+    },
+    "ui:m_75514c76fba555b2893d": {
+      "de": "Protocol identifier or acronym kept verbatim: IPv6.",
+      "nl": "Protocol identifier or acronym kept verbatim: IPv6.",
+      "fr": "Protocol identifier or acronym kept verbatim: IPv6.",
+      "es": "Protocol identifier or acronym kept verbatim: IPv6.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: IPv6."
+    },
+    "ui:m_5bfb22831275fffa816e": {
+      "de": "Protocol identifier or acronym kept verbatim: CSeq.",
+      "nl": "Protocol identifier or acronym kept verbatim: CSeq.",
+      "fr": "Protocol identifier or acronym kept verbatim: CSeq.",
+      "es": "Protocol identifier or acronym kept verbatim: CSeq.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: CSeq."
+    },
+    "ui:m_26f4245ea03862f0b7fb": {
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: IPv6 NLRI."
+    },
+    "ui:m_d096b68d3a6174e2f986": {
+      "nl": "Protocol identifier or acronym kept verbatim: Is IPv4."
+    },
+    "ui:m_f83bbbaacdcbf900c5e8": {
+      "nl": "Protocol identifier or acronym kept verbatim: Is IPv6."
+    },
+    "ui:m_1657d146d9543b7baf38": {
+      "nl": "Protocol identifier or acronym kept verbatim: Is Mach-O."
+    },
+    "ui:m_76bece8e311db44f4b5b": {
+      "de": "Protocol identifier or acronym kept verbatim: MName.",
+      "nl": "Protocol identifier or acronym kept verbatim: MName.",
+      "fr": "Protocol identifier or acronym kept verbatim: MName.",
+      "es": "Protocol identifier or acronym kept verbatim: MName.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: MName."
+    },
+    "ui:m_f50741c9044e10b1caee": {
+      "de": "Protocol identifier or acronym kept verbatim: QoS.",
+      "nl": "Protocol identifier or acronym kept verbatim: QoS.",
+      "fr": "Protocol identifier or acronym kept verbatim: QoS.",
+      "es": "Protocol identifier or acronym kept verbatim: QoS.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: QoS."
+    },
+    "ui:m_9a03aeb07ee3742d7231": {
+      "de": "Protocol identifier or acronym kept verbatim: RName.",
+      "nl": "Protocol identifier or acronym kept verbatim: RName.",
+      "fr": "Protocol identifier or acronym kept verbatim: RName.",
+      "es": "Protocol identifier or acronym kept verbatim: RName.",
+      "zh-Hans": "Protocol identifier or acronym kept verbatim: RName."
     }
   }
 }

@@ -151,12 +151,10 @@ const VERSION_BOX_SX = {
   mt: 'auto',
 };
 
-const VERSION_LINK_HOVER_SX = {
-  '&:hover': {
-    textDecoration: 'underline',
-    color: 'primary.main',
-  },
-};
+/** The release a build belongs to; Go pseudo-versions carry a timestamp and commit suffix. */
+export function displayVersion(version: unknown): string {
+  return String(version ?? '').replace(/[-.]0\.\d{14}-[0-9a-f]{12}$/, '');
+}
 
 const ICON_BUTTON_SX = {
   color: 'text.secondary',
@@ -865,21 +863,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
         <Box sx={VERSION_BOX_SX}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="caption" color="text.secondary">
-              {version.version}
-              {status?.isServiceMode === false && version.commit && (
-                <>
-                  -
-                  <Link
-                    href={`https://github.com/dreadl0ck/netcap/commit/${version.commit}`}
-                    passHref
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: 'inherit', textDecoration: 'none' }}
-                  >
-                    <Box component="span" sx={VERSION_LINK_HOVER_SX}>{version.commit}</Box>
-                  </Link>
-                </>
-              )}
+              {displayVersion(version.version)}
             </Typography>
             <Box sx={{ display: 'flex', gap: 0.5 }}>
               <LearnModeToggle size="small" />

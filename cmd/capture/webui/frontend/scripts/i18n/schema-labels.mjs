@@ -35,7 +35,24 @@ for (let index = 0; index < tokens.length; index++) {
   }
 }
 const overrides = { SrcIP: 'Source IP address', DstIP: 'Destination IP address', SrcPort: 'Source port', DstPort: 'Destination port', SrcMAC: 'Source MAC address', DstMAC: 'Destination MAC address', NumPackets: 'Packet count', Timestamp: 'Timestamp', TimestampFirst: 'First timestamp', TimestampLast: 'Last timestamp', CommunityID: 'Community ID', JA4: 'JA4', OS: 'Operating system', IsSelfSigned: 'Self-signed', IsKnownMalware: 'Known malware', BytesClientToServer: 'Client-to-server bytes', BytesServerToClient: 'Server-to-client bytes', TLSServerHello: 'TLS ServerHello', TLSClientHello: 'TLS ClientHello' };
-const friendly = id => overrides[id] ?? id.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+Object.assign(overrides, { MName: 'MName', RName: 'RName', InterAPrefixLSA: 'Inter-Area Prefix LSA', IntraAPrefixLSA: 'Intra-Area Prefix LSA', IsMachO: 'Is Mach-O', Dot1Q: '802.1Q' });
+// Mixed-case acronyms stay whole; splitting them produced labels such as "I Pv4" and "C Seq".
+const acronyms = ['PPPoE', 'IPv4', 'IPv6', 'CSeq', 'PoE', 'QoS', 'DoH', 'IDs', 'IPs', 'IEs'];
+const splitWords = text => text.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z\d])([A-Z])/g, '$1 $2');
+function friendlyLabel(id) {
+  if (overrides[id]) return overrides[id];
+  const words = [];
+  let rest = '';
+  for (let index = 0; index < id.length;) {
+    const match = acronyms.find(token => id.startsWith(token, index) && !/[a-z]/.test(id[index + token.length] ?? '') && !/[A-Z]/.test(rest.slice(-1)));
+    if (!match) { rest += id[index++]; continue; }
+    if (rest) words.push(splitWords(rest));
+    words.push(match); rest = ''; index += match.length;
+  }
+  if (rest) words.push(splitWords(rest));
+  return words.join(' ').replace(/_/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+const friendly = friendlyLabel;
 const stagePath = path.join(frontend, 'localization/full-staging.json'), stage = JSON.parse(fs.readFileSync(stagePath, 'utf8'));
 const labels = { types: {}, fields: {}, enums: {} };
 function label(id, english, category) {
