@@ -29,6 +29,8 @@ import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import MuiLink from '@mui/material/Link';
@@ -218,7 +220,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const router = useNetcapRouter();
   const api = useNetcapApi();
   const Link = useNetcapLink();
-  const { navigationItems = [], headerActions, fullscreen } = useNetcapConfig();
+  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion } = useNetcapConfig();
+  const settingsTab = settings?.tabs.find(tab => router.pathname === tab.path || router.pathname.startsWith(`${tab.path}/`));
   const appBarRef = useRef<HTMLElement | null>(null);
   const [appBarHeight, setAppBarHeight] = useState(72);
   const fullscreenSupported = !!fullscreen || (typeof document !== 'undefined' && !!document.fullscreenEnabled);
@@ -785,6 +788,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </ListItemButton>
         </Link>
         {renderNavigationItems('detection-end')}
+        {!settings && <>
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('System')}</Typography>
         {renderNavigationItems('system-start')}
         <Link href="/decoders" passHref style={LINK_STYLE}>
@@ -861,14 +865,31 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </ListItemButton>
         </Link>
         {renderNavigationItems('settings')}
+        </>}
       </List>
       {version && (
         <Box sx={VERSION_BOX_SX}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="caption" color="text.secondary">
-              {displayVersion(version.version)}
-            </Typography>
+            {footerVersion ? <Box sx={{ minWidth: 0 }}>{footerVersion(displayVersion(version.version))}</Box> : (
+              <Typography variant="caption" color="text.secondary">
+                {displayVersion(version.version)}
+              </Typography>
+            )}
             <Box sx={{ display: 'flex', gap: 0.5 }}>
+              {settings && settings.tabs.length > 0 && (
+                <Link href={settings.tabs[0].path} passHref style={LINK_STYLE}>
+                  <IconButton
+                    component="span"
+                    size="small"
+                    sx={settingsTab ? { ...ICON_BUTTON_SX, color: 'primary.main' } : ICON_BUTTON_SX}
+                    title={t(settings.label)}
+                    aria-label={t(settings.label)}
+                    aria-current={settingsTab ? 'page' : undefined}
+                  >
+                    <SettingsIcon fontSize="small" />
+                  </IconButton>
+                </Link>
+              )}
               <LearnModeToggle size="small" />
               <IconButton
                 data-learn={t('Documentation: Open the official Netcap documentation.')}
@@ -1046,6 +1067,19 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
         }}
       >
         <CommunityIDFilterBar />
+        {settings && settingsTab && (
+          <Tabs
+            value={settingsTab.path}
+            variant="scrollable"
+            scrollButtons="auto"
+            aria-label={t(settings.label)}
+            sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+          >
+            {settings.tabs.map(tab => (
+              <Tab key={tab.path} value={tab.path} label={t(tab.label)} onClick={() => router.navigateTo(tab.path)} />
+            ))}
+          </Tabs>
+        )}
         {children}
         <GeoIPAttribution />
       </Box>

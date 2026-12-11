@@ -62,6 +62,7 @@ export type {
   LinkComponent,
   NavigationItem,
   FullscreenAdapter,
+  SettingsConfig,
 } from './providers';
 
 // Hooks

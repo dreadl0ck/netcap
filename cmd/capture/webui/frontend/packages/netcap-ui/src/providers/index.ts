@@ -35,5 +35,6 @@ export type {
   LinkComponent,
   NavigationItem,
   FullscreenAdapter,
+  SettingsConfig,
 } from './NetcapProvider';
 

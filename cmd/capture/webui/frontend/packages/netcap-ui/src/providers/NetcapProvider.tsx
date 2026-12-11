@@ -87,6 +87,15 @@ export interface FullscreenAdapter {
 }
 
 /**
+ * Replaces the sidebar's System section with a footer Settings button and a
+ * tab bar on each listed route. Labels are message sources or keys.
+ */
+export interface SettingsConfig {
+  label: string;
+  tabs: { path: string; label: string }[];
+}
+
+/**
  * Main configuration for NetcapProvider
  */
 export interface NetcapConfig {
@@ -118,6 +127,9 @@ export interface NetcapConfig {
   fullscreen?: FullscreenAdapter;
   /** Native JSON save dialog; browser hosts use an ordinary download. */
   saveJSON?: (filename: string, data: unknown) => Promise<void>;
+  settings?: SettingsConfig;
+  /** Replaces the drawer footer's version text; receives the engine version. */
+  footerVersion?: (coreVersion: string) => ReactNode;
 }
 
 /**
