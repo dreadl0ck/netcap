@@ -44,6 +44,7 @@ it('labels, rates and identifies live sources', () => {
   expect(formatPacketRate(12.4)).toBe('12 pkt/s');
   expect(isSelectableCapture(live) && isSelectableCapture(done) && !isSelectableCapture({ isCompleted: false })).toBe(true);
   expect(findCapture([done, live], 'part-0002/live.pcapng')).toBe(live);
+  expect(findCapture({} as never, live.path)).toBeUndefined();
   expect(liveStopId(live)).toBe('sess');
   expect(liveStopId({ id: 'bounded' })).toBe('bounded');
   expect(liveCoverageText({ warning: 'coverage', coverage: 'kernel drops' })).toBe('Partial coverage: kernel drops');

@@ -38,7 +38,8 @@ export function isSelectableCapture(file: Pick<FileInfo, 'isCompleted' | 'live'>
 
 /** The input-file entry matching a status activeInputFile (path, name or path suffix). */
 export function findCapture<T extends Pick<FileInfo, 'path' | 'name'>>(files: readonly T[] | undefined, active: string | undefined): T | undefined {
-  if (!files || !active) return undefined;
+  // Tolerate a malformed listing: this runs in Layout on every page.
+  if (!Array.isArray(files) || !active) return undefined;
   return files.find(f => f.path === active || f.name === active || f.path.endsWith('/' + active));
 }
 
