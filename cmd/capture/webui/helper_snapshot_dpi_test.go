@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/ja4plusadapter"
 )
 
 // The snapshot records whether this build could run DPI, so a session reports
@@ -17,6 +18,9 @@ func TestJobSettingsRecordDPIAvailability(t *testing.T) {
 		}
 		if snapshot.DPI != requested || snapshot.DPISupported == nil || *snapshot.DPISupported != dpi.HasDPISupport() {
 			t.Fatalf("requested=%v: snapshot dpi=%v supported=%v", requested, snapshot.DPI, snapshot.DPISupported)
+		}
+		if snapshot.JA4PlusSupported == nil || *snapshot.JA4PlusSupported != ja4plusadapter.Enabled {
+			t.Fatal("JA4+ availability not captured")
 		}
 	}
 }

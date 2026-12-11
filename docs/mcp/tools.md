@@ -3537,7 +3537,7 @@ All files carved out of the session's traffic by netcap's file decoder. Each ent
 
 ### `list_fingerprints`
 
-Cryptographic fingerprints (JA4/JA4S/JA4SSH) observed in the session.
+Observed DHCP and TLS fingerprints (JA3, JA3S, JA4). JA4S/JA4SSH and other JA4+ types require an opt-in licensed build; official builds exclude them. get_analysis_config.admittedSettings.ja4plusSupported records availability when known.
 
 **Hints:** read-only, idempotent
 
