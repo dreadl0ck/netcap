@@ -102,7 +102,9 @@ type FileError struct {
 type RuntimeConfig struct {
 	OperatorBindingsFile *string `json:"-"`
 	OperatorNetwork      *bool   `json:"-"`
-	Behavior             *BehaviorOptions
+	// DisableInjectionAPI leaves the /api/injection-* routes unregistered.
+	DisableInjectionAPI bool `json:"-"`
+	Behavior            *BehaviorOptions
 	// Features holds startup state of optional features by name; a missing
 	// name means enabled. See features.go.
 	Features      map[string]bool
