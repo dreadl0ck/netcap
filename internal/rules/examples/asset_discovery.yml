@@ -8,10 +8,11 @@ rules:
   - name: Legacy Windows OS Detected
     description: Device running end-of-life Windows version (XP, Vista, 7, Server 2003/2008)
     type: DeviceProfile
-    expression: 'MatchesPattern(OS, "(?i)(Windows XP|Windows Vista|Windows 7|Windows Server 200[38]|MSFT 5\\.0)")'
+    expression: 'MatchesPattern(OS, "(?i)(Windows XP|Windows Vista|Windows 7|Windows Server 200[38])")'
     severity: medium
     mitre: ["T1588.001"]
     tags: ["legacy-os", "asset-inventory", "eol"]
+    dedupe_by: [MacAddr]
     enabled: true
 
   - name: Legacy Cisco IOS Detected

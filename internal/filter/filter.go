@@ -177,6 +177,10 @@ func CompileExpression(expression string, recordType types.Type) (*vm.Program, e
 			value, _ := params[0].(string)
 			return EncodedEmail(value), nil
 		}, new(func(string) bool)),
+		expr.Function("ParamEncodedEmail", func(params ...any) (any, error) {
+			values, _ := params[0].(map[string]string)
+			return ParamEncodedEmail(values), nil
+		}, new(func(map[string]string) bool)),
 		expr.Function("HasHeaderPrefix", func(params ...any) (any, error) {
 			return HasHeaderPrefix(params[0].(map[string]string), params[1].(string)), nil
 		}, new(func(map[string]string, string) bool)),

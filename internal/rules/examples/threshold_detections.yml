@@ -142,6 +142,8 @@ rules:
     fold_case: true
     threshold: 100
     threshold_window: 600
+    dedupe_by: [SrcIP, Questions.Name]
+    dedupe_window: 3600
 
   # ========================================
   # Web Application Attacks
@@ -159,6 +161,8 @@ rules:
     group_by: ["SrcIP"]
     threshold: 20
     threshold_window: 300
+    dedupe_by: [SrcIP]
+    dedupe_window: 300
 
   # Directory Traversal Attack Pattern
   - name: Directory Traversal Attack Pattern

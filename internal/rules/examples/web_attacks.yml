@@ -13,6 +13,8 @@ rules:
     mitre: ["T1190"]
     tags: ["sql-injection"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Cross-Site Scripting (XSS)
   - name: XSS Attempt
@@ -23,6 +25,8 @@ rules:
     mitre: ["T1189"]
     tags: ["xss"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Directory Traversal
   - name: Directory Traversal
@@ -33,6 +37,8 @@ rules:
     mitre: ["T1083"]
     tags: ["path-traversal"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Command Injection
   - name: Command Injection
@@ -43,6 +49,8 @@ rules:
     mitre: ["T1059"]
     tags: ["command-injection"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Web Shell Upload
   - name: Webshell Upload Attempt
@@ -53,6 +61,8 @@ rules:
     mitre: ["T1505.003"]
     tags: ["webshell"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Suspicious User-Agent
   - name: Web Vulnerability Scanner
@@ -63,6 +73,8 @@ rules:
     mitre: ["T1595.002"]
     tags: ["scanner"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Directory/File Brute Forcing Tools
   - name: Directory Brute Force Tool Detected
@@ -73,6 +85,8 @@ rules:
     mitre: ["T1595.002", "T1083"]
     tags: ["scanner", "brute-force", "enumeration"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Port Scanning Tools
   - name: Port Scanner User Agent Detected
@@ -83,6 +97,8 @@ rules:
     mitre: ["T1046"]
     tags: ["scanner", "port-scan"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # WordPress Scanner
   - name: WordPress Scanner Detected
@@ -93,6 +109,8 @@ rules:
     mitre: ["T1595.002"]
     tags: ["scanner", "wordpress", "cms"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Python User-Agent
   - name: Python User Agent Detected

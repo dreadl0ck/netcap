@@ -1,5 +1,35 @@
 description: Passive evidence of SMB backdoor responses, web compromise, host check-ins and exposed onion destinations.
 rules:
+  - name: HTTP Request From TCP Responder
+    description: The endpoint that accepted the TCP connection sent an HTTP request to the initiator, consistent with a backconnect or reverse proxy. Requires observed TCP roles.
+    type: HTTP
+    expression: 'Method != "" && TCPRole == "responder"'
+    severity: high
+    mitre: [T1090, T1572]
+    tags: [http, proxy, backconnect, c2]
+    dedupe_by: [SrcIP, DstIP]
+    enabled: true
+  - name: Host-Profile Form Check-In
+    description: A public PHP endpoint received the GUID/BUILD/INFO/IP/TYPE/WIN host-profile format used by Hancitor-family loaders.
+    type: HTTP
+    expression: 'Method == "POST" && IsPublicIP(DstIP) && MatchesPattern(URL, "(?i)[.]php([?]|$)") && HasKey(Parameters, "GUID") && HasKey(Parameters, "BUILD") && HasKey(Parameters, "INFO") && HasKey(Parameters, "IP") && HasKey(Parameters, "TYPE") && HasKey(Parameters, "WIN") && MatchesPattern(Parameters["GUID"], "^[0-9]{5,20}$") && MatchesPattern(Parameters["WIN"], "^[0-9]{1,2}[.][0-9]")'
+    severity: high
+    mitre: [T1071.001, T1082]
+    tags: [http, check-in, c2, hancitor]
+    dedupe_by: [SrcIP, DstIP]
+    enabled: true
+  - name: Binary Fetch After Form Check-In
+    description: Within 15 minutes of a host-profile check-in, the same client fetched unrecognised binary content from a short extensionless path. Supports a loader payload-transfer assessment, not proof of encryption.
+    type: HTTP
+    expression: 'Method == "GET" && StatusCode == 200 && IsPublicIP(DstIP) && MatchesPattern(URL, "/[A-Za-z]{0,2}[0-9]{1,3}$") && ResContentLength >= 10000 && ResContentTypeDetected == "application/octet-stream"'
+    sequence:
+      after: 'Method == "POST" && IsPublicIP(DstIP) && HasKey(Parameters, "GUID") && HasKey(Parameters, "BUILD") && HasKey(Parameters, "INFO") && HasKey(Parameters, "IP") && HasKey(Parameters, "TYPE") && HasKey(Parameters, "WIN") && MatchesPattern(Parameters["GUID"], "^[0-9]{5,20}$") && MatchesPattern(Parameters["WIN"], "^[0-9]{1,2}[.][0-9]") && MatchesPattern(URL, "(?i)[.]php([?]|$)")'
+      group_by: [SrcIP]
+      within: 900
+    severity: high
+    mitre: [T1105]
+    tags: [http, c2, payload, sequence]
+    enabled: true
   - name: DoublePulsar Backdoor Response
     description: SMB1 response pattern consistent with DoublePulsar; corroborate with other evidence on the same host.
     type: SMB
@@ -93,9 +123,9 @@ rules:
     dedupe_by: [SrcIP, Host, URL]
     enabled: true
   - name: Encoded Email In Document Link
-    description: A public document link contains a base64-encoded email address in its document parameter.
+    description: A GET to a public PHP script carries a base64-encoded email address in a query parameter, as in personalised malspam links.
     type: HTTP
-    expression: 'Method == "GET" && IsPublicIP(DstIP) && MatchesPattern(URL, "(?i)/viewdoc/file\\.php\\?") && HasKey(Parameters, "document") && EncodedEmail(Parameters["document"])'
+    expression: 'Method == "GET" && IsPublicIP(DstIP) && MatchesPattern(URL, "(?i)[.]php[?]") && ParamEncodedEmail(Parameters)'
     severity: medium
     tags: [http, phishing, privacy]
     dedupe_by: [SrcIP, DstIP, Host]
@@ -119,7 +149,7 @@ rules:
   - name: HTTP Check-In On IRC Port
     description: One client sent decoded HTTP POSTs to multiple servers on an IRC service port. The wire protocol is HTTP.
     type: HTTP
-    expression: 'Method == "POST" && StatusCode >= 100 && DstPort >= 6660 && DstPort <= 6669 && IsPublicIP(DstIP)'
+    expression: 'Method == "POST" && TCPRole != "responder" && StatusCode >= 100 && DstPort >= 6660 && DstPort <= 6669 && IsPublicIP(DstIP)'
     severity: medium
     tags: [http, protocol-anomaly]
     distinct_field: DstIP

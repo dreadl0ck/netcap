@@ -133,8 +133,8 @@ rules:
   # Port 8001: SHOUTcast
   - name: SHOUTcast Server Detected
     description: SHOUTcast streaming server detected on port 8001 - internet radio streaming
-    type: TCP
-    expression: (DstPort == 8001) && ACK && PayloadSize > 0
+    type: Connection
+    expression: 'TransportProto == "TCP" && (TCPInitiatorObserved || CounterSemantics == "") && Established && DstPort == "8001" && !("TLS" in Applications || "SSL" in Applications || "TOR" in Applications) && TorLikeCertificateSHA256 == "" && TorEvidence == ""'
     severity: info
     mitre: ["T1071.001"]
     tags: ["streaming", "audio", "shoutcast"]
@@ -177,4 +177,3 @@ rules:
     mitre: ["T1071.001"]
     tags: ["streaming", "srtp", "encrypted", "voip"]
     enabled: false
-

@@ -700,7 +700,7 @@ rules:
     # tuned-v0.16.13: require an established client session (ACK + payload): SYN-only scan probes no longer fire one alert per target
     description: SIP over TLS detected - prefer encrypted signaling for VoIP. Flows that DPI or the certificate identify as Tor are reported as Tor.
     type: Connection
-    expression: 'TCPInitiatorObserved && Established && DstPort == "5061" && !("TOR" in Applications) && TorLikeCertificateSHA256 == ""'
+    expression: 'TCPInitiatorObserved && Established && DstPort == "5061" && !("TOR" in Applications) && TorLikeCertificateSHA256 == "" && TorEvidence == ""'
     severity: medium
     mitre: ["T1499"]
     tags: ["voip", "encrypted"]

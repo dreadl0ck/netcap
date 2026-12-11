@@ -85,7 +85,7 @@ rules:
   - name: Secure WebSocket Connection
     description: Detect secure WebSocket (wss://) upgrade requests
     type: HTTP
-    expression: MatchesPattern(RequestHeader["Upgrade"], "(?i)websocket") && MatchesPattern(RequestHeader["Connection"], "(?i)Upgrade")
+    expression: '"decrypted-tls-key-log" in ParseQualifications && MatchesPattern(RequestHeader["Upgrade"], "(?i)websocket") && MatchesPattern(RequestHeader["Connection"], "(?i)Upgrade")'
     severity: info
     tags: ["protocol-detection", "websocket", "encrypted", "wss"]
     enabled: true

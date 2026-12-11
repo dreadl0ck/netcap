@@ -69,7 +69,11 @@ func (h *thresholdHit) annotate(rule *Rule, alert *types.Alert) {
 		alert.AggregateKey = string(wire)
 	}
 	alert.Examples = nil
-	for _, value := range h.values {
+	values := h.values
+	if rule.compiledType == types.Type_NC_Secret {
+		values = nil // Counts are useful; distinct credential values stay private.
+	}
+	for _, value := range values {
 		wire, err := json.Marshal(map[string]string{rule.DistinctField: value})
 		if err == nil {
 			alert.Examples = append(alert.Examples, string(wire))

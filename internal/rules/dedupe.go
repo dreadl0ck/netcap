@@ -30,6 +30,9 @@ var credentialEndpointKey = []string{"SrcIP", "DstIP", "User", "Service"}
 // deduplicated.
 func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope string) bool {
 	key, ok := sequenceKey(record, rule.DedupeBy)
+	if ok && rule.FoldCase {
+		key = foldASCII(key)
+	}
 	if secret, isSecret := record.(*types.Secret); isSecret && slices.Equal(rule.DedupeBy, credentialEndpointKey) {
 		src, dst := secret.Src(), secret.Dst()
 		ok = src != "" && dst != "" && secret.Service != ""

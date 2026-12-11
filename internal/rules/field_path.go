@@ -3,7 +3,10 @@ package rules
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
+
+	"github.com/dreadl0ck/netcap/types"
 )
 
 // Field paths name an exported field, optionally followed by fields of a
@@ -30,6 +33,15 @@ func derefType(t reflect.Type) reflect.Type {
 
 // fieldPathType resolves path on t and returns the scalar leaf type.
 func fieldPathType(t reflect.Type, path string) (reflect.Type, error) {
+	if t != nil {
+		base := derefType(t)
+		if base == reflect.TypeFor[types.Secret]() && (path == "SrcIP" || path == "DstIP") || base == reflect.TypeFor[types.HTTP]() && path == "ServerIP" {
+			return reflect.TypeFor[string](), nil
+		}
+		if base == reflect.TypeFor[types.HTTP]() && path == "ServerPort" {
+			return reflect.TypeFor[int32](), nil
+		}
+	}
 	steps := strings.Split(path, ".")
 	if path == "" || len(steps) > maxFieldPathDepth {
 		return nil, fmt.Errorf("field path %q must have 1 to %d steps", path, maxFieldPathDepth)
@@ -57,6 +69,31 @@ func fieldPathType(t reflect.Type, path string) (reflect.Type, error) {
 // fieldPathValue renders path on v as a string, or "" when any step is
 // missing, nil, empty or not scalar.
 func fieldPathValue(v reflect.Value, path string) string {
+	if v.IsValid() && v.CanInterface() {
+		switch r := v.Interface().(type) {
+		case *types.Secret:
+			if r != nil && path == "SrcIP" {
+				return r.Src()
+			}
+			if r != nil && path == "DstIP" {
+				return r.Dst()
+			}
+		case *types.HTTP:
+			if r != nil && (path == "ServerIP" || path == "ServerPort") {
+				ip, port := r.DstIP, r.DstPort
+				if r.Method == "" {
+					ip, port = r.SrcIP, r.SrcPort
+				}
+				if path == "ServerIP" {
+					return ip
+				}
+				if port == 0 {
+					return ""
+				}
+				return strconv.Itoa(int(port))
+			}
+		}
+	}
 	steps := strings.Split(path, ".")
 	if path == "" || len(steps) > maxFieldPathDepth {
 		return ""

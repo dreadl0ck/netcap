@@ -364,7 +364,7 @@ rules:
     expression: |
       ("TLS" in Applications || "SSL" in Applications || "DTLS" in Applications) &&
       (TransportProto != "TCP" || TCPInitiatorObserved || CounterSemantics == "") &&
-      !("TOR" in Applications) && TorLikeCertificateSHA256 == "" &&
+      !("TOR" in Applications) && TorLikeCertificateSHA256 == "" && TorEvidence == "" &&
       !(ParsePort(DstPort) in [443, 8443, 465, 587, 993, 995, 636, 853, 989, 990, 5061, 5223, 5228, 3389, 25, 110, 143, 21, 389, 4443, 6514, 8883, 9443, 2083, 2087, 2096, 10443])
     severity: low
     mitre: ["T1573.002", "T1571"]
@@ -397,7 +397,7 @@ rules:
   - name: Tor Network Traffic Detected
     description: Tor onion routing traffic detected (anonymization network)
     type: Connection
-    expression: '"TOR" in Applications'
+    expression: '"TOR" in Applications || TorEvidence == "client-ja4-sni"'
     severity: medium
     mitre: ["T1090.003"]
     tags: ["tor", "anonymization", "suspicious"]

@@ -25,6 +25,19 @@ func EncodedEmail(value string) bool {
 	return false
 }
 
+// ParamEncodedEmail bounds work over untrusted parameter maps.
+func ParamEncodedEmail(parameters map[string]string) bool {
+	if len(parameters) > 256 {
+		return false
+	}
+	for _, value := range parameters {
+		if EncodedEmail(value) {
+			return true
+		}
+	}
+	return false
+}
+
 // ParamMatches looks only at parsed parameter values. Limits are deterministic
 // and shared by the live and audit replay evaluators.
 func ParamMatches(parameters map[string]string, pattern string) bool {

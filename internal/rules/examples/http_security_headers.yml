@@ -14,7 +14,7 @@ rules:
     # tuned-v0.16.13: header hygiene matters for servers we operate; third-party sites visited by clients are not findings
     description: Detect HTTPS responses without Strict-Transport-Security header (MITM risk)
     type: HTTP
-    expression: (StatusCode == 200 && MatchesPattern(Proto, "(?i)https") && ResponseHeader["Strict-Transport-Security"] == "") && IsPrivateIP(DstIP)
+    expression: (StatusCode == 200 && "decrypted-tls-key-log" in ParseQualifications && ResponseHeader["Strict-Transport-Security"] == "") && ((Method != "" && IsPrivateIP(DstIP)) || (Method == "" && IsPrivateIP(SrcIP)))
     severity: low
     tags: ["security-headers", "hsts", "misconfiguration", "mitm"]
     enabled: true
@@ -185,7 +185,7 @@ rules:
     # tuned-v0.16.13: header hygiene matters for servers we operate; third-party sites visited by clients are not findings
     description: Detect Set-Cookie on HTTPS without Secure flag (MITM risk)
     type: HTTP
-    expression: (MatchesPattern(Proto, "(?i)https") && ResponseHeader["Set-Cookie"] != "" && !MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)Secure")) && IsPrivateIP(DstIP)
+    expression: ("decrypted-tls-key-log" in ParseQualifications && ResponseHeader["Set-Cookie"] != "" && !MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)Secure")) && ((Method != "" && IsPrivateIP(DstIP)) || (Method == "" && IsPrivateIP(SrcIP)))
     severity: medium
     tags: ["security-headers", "cookies", "misconfiguration", "mitm"]
     enabled: true
@@ -208,6 +208,7 @@ rules:
     expression: (ResponseHeader["Set-Cookie"] != "" && !MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)SameSite")) && IsPrivateIP(DstIP)
     severity: info
     tags: ["security-headers", "cookies", "csrf", "misconfiguration"]
+    dedupe_by: [ServerIP, ServerPort]
     enabled: true
 
   # ========================================
@@ -222,6 +223,7 @@ rules:
     expression: (ResponseHeader["X-Powered-By"] != "") && IsPrivateIP(DstIP)
     severity: info
     tags: ["information-disclosure", "fingerprinting", "opsec"]
+    dedupe_by: [ServerIP, ServerPort]
     enabled: true
 
   # Verbose Server Header with Version
@@ -233,6 +235,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "opsec"]
     enabled: true
+    dedupe_by: [ServerIP, ServerPort]
 
   # X-AspNet-Version Disclosure
   - name: ASP.NET Version Disclosure
@@ -243,6 +246,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "aspnet"]
     enabled: true
+    dedupe_by: [ServerIP, ServerPort]
 
   # X-Generator Disclosure (CMS)
   - name: X-Generator CMS Disclosure
@@ -253,6 +257,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "cms"]
     enabled: true
+    dedupe_by: [ServerIP, ServerPort]
 
   # ========================================
   # CORS CONFIGURATION

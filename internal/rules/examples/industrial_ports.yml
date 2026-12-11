@@ -189,7 +189,7 @@ rules:
     # tuned-v0.16.13: require an established client session (ACK + payload): SYN-only scan probes no longer fire one alert per target
     description: Dynamic RPC ports detected - used by Windows services and DCOM in ICS apps. Flows that DPI or the certificate identify as Tor are reported as Tor.
     type: Connection
-    expression: 'TCPInitiatorObserved && Established && DstPort == "1025" && !("TOR" in Applications) && TorLikeCertificateSHA256 == ""'
+    expression: 'TCPInitiatorObserved && Established && DstPort == "1025" && !("TOR" in Applications) && TorLikeCertificateSHA256 == "" && TorEvidence == ""'
     severity: medium
     mitre: ["T1021.003"]
     tags: ["legacy"]
