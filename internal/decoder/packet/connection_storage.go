@@ -179,6 +179,17 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 func flushStoredConnections(d *Decoder, changedOnly bool) (int64, error) {
 	var count int64
 	err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
+		if conf.TorCertificates.NeedsCorrelation() {
+			if err := tx.EachStable("connection/", func(_ string, wire []byte) error {
+				c, err := unmarshalConnection(wire)
+				if err == nil {
+					seedConnectionTor(c)
+				}
+				return err
+			}); err != nil {
+				return err
+			}
+		}
 		return tx.EachStable("connection/", func(key string, wire []byte) error {
 			c, err := unmarshalConnection(wire)
 			if err != nil {

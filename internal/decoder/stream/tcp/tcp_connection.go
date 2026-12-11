@@ -701,6 +701,9 @@ func (t *tcpConnection) decode() {
 		ClientMAC:            clientMAC, ServerMAC: serverMAC,
 	}
 	conv.ClientSource, _ = clientSource.(core.RangedFragmentSource)
+	if t.roleSource == "syn" || t.roleSource == "syn-ack" {
+		conv.TCPInitiatorIP, conv.TCPInitiatorPort = cIP, cPort
+	}
 	conv.ServerSource, _ = serverSource.(core.RangedFragmentSource)
 	loaded := false
 	var mergeCredit int64

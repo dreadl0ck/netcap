@@ -212,6 +212,11 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		}
 		sort.Strings(idents)
 
+		if conf.TorCertificates.NeedsCorrelation() {
+			for _, ident := range idents {
+				seedConnectionTor(conns.Items[ident])
+			}
+		}
 		for _, ident := range idents {
 			conn := conns.Items[ident]
 			conn.decoder = decoder
@@ -465,6 +470,9 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 			conn.applications = make(map[string]struct{})
 		}
 		conn.applications[protocol] = struct{}{}
+		if protocol == "TOR" {
+			seedConnectionTor(conn)
+		}
 	}
 
 }
@@ -564,6 +572,9 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	trackConnectionLifecycle(newConn, p)
 	// Track JA4L timing for the first packet
 	trackJA4LTiming(newConn, p)
+	if _, ok := apps["TOR"]; ok {
+		seedConnectionTor(newConn)
+	}
 	return newConn
 }
 
@@ -759,6 +770,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 		// map order would otherwise decide which protocol gets reported.
 		sort.Strings(conn.Applications)
 	}
+	conn.TorEvidence = conf.TorCertificates.Evidence(conn)
 
 	// Lookup service name for the destination (server) port
 	if conn.DstPort != "" {

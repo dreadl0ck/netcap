@@ -340,6 +340,12 @@ func (h *httpReader) emitHTTP(record *types.HTTP) {
 	if h.artifactRecovery {
 		return
 	}
+	if h.conversation.TCPInitiatorIP != "" {
+		record.TCPRole = "responder"
+		if record.SrcIP == h.conversation.TCPInitiatorIP && record.SrcPort == h.conversation.TCPInitiatorPort {
+			record.TCPRole = "initiator"
+		}
+	}
 	if h.conversation.TLSDecrypted {
 		record.ParseQualifications = appendUnique(record.ParseQualifications, "decrypted-tls-key-log")
 	}

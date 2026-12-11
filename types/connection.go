@@ -124,6 +124,7 @@ var fieldsConnection = []string{
 	"Encapsulations",
 	"ReassembledDatagrams",
 	"Normalization",
+	"Ja4", "TorEvidence",
 }
 
 // CSVHeader returns the CSV header for the audit record.
@@ -189,6 +190,7 @@ func (c *Connection) CSVRecord() []string {
 		c.encapsulationsJSON(),
 		strconv.FormatUint(c.ReassembledDatagrams, 10),
 		c.Normalization,
+		c.Ja4, c.TorEvidence,
 	})
 }
 
@@ -365,6 +367,8 @@ func (c *Connection) Encode() []string {
 		connectionEncoder.String("Encapsulations", c.encapsulationsJSON()),
 		connectionEncoder.Uint64("ReassembledDatagrams", c.ReassembledDatagrams),
 		connectionEncoder.String("Normalization", c.Normalization),
+		connectionEncoder.String("Ja4", c.Ja4),
+		connectionEncoder.String("TorEvidence", c.TorEvidence),
 	})
 }
 

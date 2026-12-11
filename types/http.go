@@ -75,6 +75,7 @@ var fieldsHTTP = []string{
 	"CommunityID",
 	"RawRequestLine", "RawResponseLine", "RequestHeaders", "ResponseHeaders",
 	"ParseQualifications", "HTTP2StreamID", "RequestTrailers", "ResponseTrailers",
+	"TCPRole",
 }
 
 // CSVHeader returns the CSV header for the audit record.
@@ -121,6 +122,7 @@ func (h *HTTP) CSVRecord() []string {
 		httpEvidenceJSON(h.RequestHeaders), httpEvidenceJSON(h.ResponseHeaders),
 		httpEvidenceJSON(h.ParseQualifications), strconv.FormatUint(uint64(h.HTTP2StreamID), 10),
 		httpEvidenceJSON(h.RequestTrailers), httpEvidenceJSON(h.ResponseTrailers),
+		h.TCPRole,
 	})
 }
 
@@ -239,6 +241,7 @@ func (h *HTTP) Encode() []string {
 		httpEncoder.String("HTTP2StreamID", strconv.FormatUint(uint64(h.HTTP2StreamID), 10)),
 		httpEncoder.String("RequestTrailers", httpEvidenceJSON(h.RequestTrailers)),
 		httpEncoder.String("ResponseTrailers", httpEvidenceJSON(h.ResponseTrailers)),
+		httpEncoder.String("TCPRole", h.TCPRole),
 	})
 }
 

@@ -503,6 +503,8 @@ message Connection {
   bool Established = 72;
   bool TCPInitiatorObserved = 73; // A SYN without ACK was observed from SrcIP:SrcPort.
   string TorLikeCertificateSHA256 = 74; // Candidate certificate from this scoped TCP observation.
+  string Ja4 = 75; // BSD-licensed TLS client JA4, scoped to this observation.
+  string TorEvidence = 76; // dpi, certificate, or client-ja4-sni correlation.
 }
 
 //
@@ -1540,6 +1542,7 @@ message HTTP {
   uint32 HTTP2StreamID = 57;
   repeated HTTPHeaderEvidence RequestTrailers = 58;
   repeated HTTPHeaderEvidence ResponseTrailers = 59;
+  string TCPRole = 60; // Role of SrcIP:SrcPort: initiator/responder; empty without an observed handshake role.
   int64 Timestamp = 1;
   string Proto = 2;
   string Method = 3;

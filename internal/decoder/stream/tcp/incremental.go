@@ -123,6 +123,9 @@ func (t *tcpConnection) tryIncremental() {
 	cIP, sIP := t.client.Network().Src().String(), t.client.Network().Dst().String()
 	cPort, sPort := utils.DecodePort(t.client.Transport().Src().Raw()), utils.DecodePort(t.client.Transport().Dst().Raw())
 	c := &core.ConversationInfo{Ident: t.ident, NetworkScope: t.networkScope, FirstClientPacket: t.client.FirstPacket(), FirstServerPacket: t.server.FirstPacket(), ClientIP: cIP, ServerIP: sIP, ClientPort: cPort, ServerPort: sPort, CommunityID: streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)), TCPHandshakeComplete: true, TCPRoleSource: t.roleSource}
+	if t.roleSource == "syn" || t.roleSource == "syn-ack" {
+		c.TCPInitiatorIP, c.TCPInitiatorPort = cIP, cPort
+	}
 	for _, fragment := range t.client.DataSlice() {
 		if ac, ok := fragment.Context().(interface{ GetLinkFlow() gopacket.Flow }); ok {
 			flow := ac.GetLinkFlow()
