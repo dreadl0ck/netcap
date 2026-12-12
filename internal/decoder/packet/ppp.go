@@ -64,3 +64,17 @@ var pppDecoder = newGoPacketDecoder(
 		return nil
 	},
 )
+
+// pptpCarries reports whether layer was carried by the enhanced GRE header
+// (version 1, protocol 0x880b) that PPTP uses.
+func pptpCarries(p gopacket.Packet, layer gopacket.Layer) bool {
+	var previous gopacket.Layer
+	for _, current := range p.Layers() {
+		if current == layer {
+			gre, ok := previous.(*layers.GRE)
+			return ok && gre.Version == 1 && gre.Protocol == layers.EthernetTypePPP
+		}
+		previous = current
+	}
+	return false
+}

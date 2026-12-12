@@ -233,6 +233,11 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 			check := linkaudit.FrameCheckInfo(p.Metadata().CaptureInfo)
 			wireless.FCSKnown, wireless.FCSPresent = check.Known, check.Present
 		}
+		if ppp, ok := record.(*types.PPP); ok {
+			// gopacket reports any 0xff03 address/control prefix as a PPTP
+			// header, and every HDLC-framed PPP link carries one.
+			ppp.HasPPTPHeader = pptpCarries(p, l)
+		}
 		if usb, ok := record.(*types.USB); ok {
 			for _, item := range p.Metadata().CaptureInfo.AncillaryData {
 				if metadata, ok := item.(*linkaudit.USBMetadata); ok {
