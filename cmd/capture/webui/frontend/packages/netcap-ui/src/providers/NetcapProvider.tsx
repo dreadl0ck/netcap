@@ -130,6 +130,19 @@ export interface NetcapConfig {
   settings?: SettingsConfig;
   /** Replaces the drawer footer's version text; receives the engine version. */
   footerVersion?: (coreVersion: string) => ReactNode;
+  /**
+   * 'dock' removes the sidebar's Data section. Once a capture is selected, the
+   * Data pages with results show as icons at the bottom: open on Data pages,
+   * a small indicator elsewhere. Full-height pages keep the CSS variable
+   * --netcap-dock-inset free and re-measure on the 'netcap:dock-inset' event.
+   */
+  dataNavigation?: 'sidebar' | 'dock';
+  /**
+   * 'host' drops the DB-IP attribution below every page; the host shows
+   * GeoIPAttribution itself. DB-IP requires the per-page link only for web
+   * applications.
+   */
+  geoIPAttribution?: 'pages' | 'host';
 }
 
 /**

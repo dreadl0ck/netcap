@@ -23,6 +23,7 @@ export type { LayoutProps } from './Layout';
 
 // Navigation components
 export { NetcapLink } from './NetcapLink';
+export { default as GeoIPAttribution } from './GeoIPAttribution';
 
 // File selector
 export { default as FileSelectorHeader } from './FileSelectorHeader';

@@ -17,12 +17,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useIsMobile } from '../hooks/useIsMobile';
 import AppBar from '@mui/material/AppBar';
 import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
+import ButtonBase from '@mui/material/ButtonBase';
 import Collapse from '@mui/material/Collapse';
+import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
@@ -32,6 +35,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Toolbar from '@mui/material/Toolbar';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import MuiLink from '@mui/material/Link';
 import GeoIPAttribution from './GeoIPAttribution';
@@ -61,6 +65,7 @@ import MenuBookIcon from '@mui/icons-material/MenuBook';
 import GitHubIcon from '@mui/icons-material/GitHub';
 import RuleIcon from '@mui/icons-material/Rule';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
+import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import VpnKeyIcon from '@mui/icons-material/VpnKey';
 import HttpIcon from '@mui/icons-material/Http';
@@ -69,7 +74,7 @@ import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import CodeIcon from '@mui/icons-material/Code';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
-import { alpha, keyframes } from '@mui/material/styles';
+import { alpha, keyframes, type SxProps, type Theme } from '@mui/material/styles';
 import useSWR from 'swr';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 
@@ -81,7 +86,7 @@ import LearnModeOverlay from './LearnModeOverlay';
 import CommunityIDFilterBar from './CommunityIDFilterBar';
 import MobileBottomNav from './MobileBottomNav';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
-import { useTranslate } from '../lib/i18n';
+import { formatNumber, useTranslate } from '../lib/i18n';
 
 const drawerWidth = 264;
 
@@ -204,6 +209,177 @@ function writeDataMenuPreference(open: boolean) {
   try { sessionStorage.setItem(DATA_MENU_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ }
 }
 
+interface DataPage {
+  path: string;
+  label: string;
+  learn?: string;
+  icon: React.ReactNode;
+  /** Results in the current capture; pages without one have results whenever it has records. */
+  count?: number;
+  color?: 'primary' | 'error';
+}
+
+const dockIn = keyframes`
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+`;
+
+const dockScan = keyframes`
+  0%, 35% { transform: translateX(-110%); }
+  65%, 100% { transform: translateX(110%); }
+`;
+
+/** Space the dock keeps free below page content, collapsed or expanded, in px. */
+const DOCK_INSET = { collapsed: 44, expanded: 76 };
+const DOCK_INSET_EVENT = 'netcap:dock-inset';
+
+const dockGlow = (theme: Theme, strength = 1) => [
+  `0 0 0 1px ${alpha(theme.palette.primary.main, 0.22 * strength)}`,
+  `0 0 ${12 * strength}px ${alpha(theme.palette.primary.main, 0.42)}`,
+  `0 0 ${32 * strength}px ${alpha(theme.palette.primary.main, 0.16)}`,
+].join(', ');
+
+const DOCK_SX: SxProps<Theme> = {
+  pointerEvents: 'auto',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 0.25,
+  maxWidth: 'calc(100% - 32px)',
+  overflowX: 'auto',
+  px: 0.75,
+  py: 0.5,
+  borderRadius: '14px',
+  border: '1px solid',
+  borderColor: (theme: Theme) => alpha(theme.palette.primary.main, 0.55),
+  bgcolor: (theme: Theme) => alpha(theme.palette.background.paper, 0.9),
+  backdropFilter: 'blur(12px)',
+  boxShadow: (theme: Theme) => `${dockGlow(theme)}, 0 10px 30px rgba(0, 0, 0, 0.45)`,
+  animation: `${dockIn} 180ms ease-out`,
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+};
+
+const DOCK_BUTTON_SX = {
+  color: 'text.secondary',
+  borderRadius: '10px',
+  '& .MuiSvgIcon-root': { fontSize: 20 },
+  '&:hover': { color: 'primary.main', backgroundColor: 'action.hover' },
+  '&[aria-current="page"]': { color: 'primary.main', backgroundColor: 'action.selected' },
+};
+
+/** Collapsed: a capsule with one light per Data page and a passing scan line. */
+const DOCK_INDICATOR_SX: SxProps<Theme> = {
+  pointerEvents: 'auto',
+  position: 'relative',
+  overflow: 'hidden',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '2px',
+  borderRadius: 999,
+  border: '1px solid',
+  borderColor: (theme: Theme) => alpha(theme.palette.primary.main, 0.6),
+  bgcolor: (theme: Theme) => alpha(theme.palette.background.paper, 0.92),
+  backdropFilter: 'blur(10px)',
+  color: 'primary.main',
+  boxShadow: (theme: Theme) => dockGlow(theme),
+  transition: 'box-shadow 200ms ease, transform 200ms ease',
+  '&:hover, &.Mui-focusVisible': {
+    boxShadow: (theme: Theme) => dockGlow(theme, 1.6),
+    transform: 'translateY(-1px)',
+  },
+  height: 20,
+  minWidth: 64,
+  px: 1.25,
+  '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&::after': { display: 'none' } },
+  '&::after': {
+    content: '""',
+    position: 'absolute',
+    inset: 0,
+    background: (theme: Theme) => `linear-gradient(90deg, transparent, ${alpha(theme.palette.primary.light, 0.45)}, transparent)`,
+    animation: `${dockScan} 3.6s ease-in-out infinite`,
+  },
+};
+
+const DOCK_LIGHT_SX = {
+  width: 3,
+  height: 8,
+  borderRadius: '1px',
+  bgcolor: 'primary.main',
+  boxShadow: (theme: Theme) => `0 0 4px ${alpha(theme.palette.primary.main, 0.9)}`,
+};
+
+/**
+ * The Data pages with results in the selected capture as a row of icons at the
+ * bottom centre of the page, or collapsed to a small glowing indicator. Each
+ * icon names its page and count on hover.
+ */
+function DataDock({ groups, expanded, onExpand, onCollapse }: { groups: DataPage[][]; expanded: boolean; onExpand: () => void; onCollapse?: () => void }) {
+  const t = useTranslate();
+  const router = useNetcapRouter();
+  const Link = useNetcapLink();
+  return (
+    <Box sx={{
+      position: 'fixed',
+      left: { xs: 0, lg: drawerWidth },
+      right: 0,
+      bottom: { xs: 76, md: 12 },
+      zIndex: (theme: Theme) => theme.zIndex.speedDial,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: 0.5,
+      pointerEvents: 'none',
+    }}>
+      {!expanded && (
+        <Tooltip title={t('Data')} placement="top" arrow>
+          <ButtonBase onClick={onExpand} aria-label={t('Data')} aria-expanded={false} sx={DOCK_INDICATOR_SX}>
+            {groups.flat().map(page => (
+              <Box key={page.path} component="span" sx={page.color === 'error' && page.count
+                ? { ...DOCK_LIGHT_SX, bgcolor: 'error.main', boxShadow: (theme: Theme) => `0 0 4px ${alpha(theme.palette.error.main, 0.9)}` }
+                : DOCK_LIGHT_SX} />
+            ))}
+          </ButtonBase>
+        </Tooltip>
+      )}
+      {expanded && (
+        // Opened from the indicator, it collapses again on a click elsewhere or Escape.
+        <ClickAwayListener onClickAway={() => onCollapse?.()}>
+        <Box component="nav" aria-label={t('Data')} sx={DOCK_SX}
+          onKeyDown={event => { if (event.key === 'Escape') onCollapse?.(); }}>
+          {groups.map((group, index) => (
+            <Fragment key={group[0].path}>
+              {index > 0 && <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />}
+              {group.map(page => {
+                const active = router.isActive(page.path);
+                const alert = page.color === 'error' && !!page.count;
+                return (
+                  <Tooltip key={page.path} placement="top" arrow
+                    title={page.count === undefined ? page.label : `${page.label} · ${formatNumber(page.count)}`}>
+                    <span>
+                      <Link href={page.path} passHref style={LINK_STYLE}>
+                        <IconButton
+                          component="span"
+                          aria-label={page.label}
+                          aria-current={active ? 'page' : undefined}
+                          data-learn={page.learn}
+                          sx={alert && !active ? { ...DOCK_BUTTON_SX, color: 'error.main' } : DOCK_BUTTON_SX}
+                        >
+                          {page.icon}
+                        </IconButton>
+                      </Link>
+                    </span>
+                  </Tooltip>
+                );
+              })}
+            </Fragment>
+          ))}
+        </Box>
+        </ClickAwayListener>
+      )}
+    </Box>
+  );
+}
+
 export interface LayoutProps {
   children: React.ReactNode;
   title: string;
@@ -220,7 +396,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const router = useNetcapRouter();
   const api = useNetcapApi();
   const Link = useNetcapLink();
-  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion } = useNetcapConfig();
+  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution } = useNetcapConfig();
   const settingsTab = settings?.tabs.find(tab => router.pathname === tab.path || router.pathname.startsWith(`${tab.path}/`));
   const appBarRef = useRef<HTMLElement | null>(null);
   const [appBarHeight, setAppBarHeight] = useState(72);
@@ -230,6 +406,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const { selectedCommunityIDs, isFilterActive } = useCommunityIDFilter();
   
   const isDataRoute = isDataPath(router.pathname, navigationItems);
+  const [dockOpenHere, setDockOpenHere] = useState(false);
   const [dataMenuOpen, setDataMenuOpenState] = useState(() => isDataRoute || readDataMenuPreference());
   const setDataMenuOpen = (open: boolean) => {
     writeDataMenuPreference(open);
@@ -252,7 +429,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   });
 
   // Fetch status
-  const { data: status } = useSWR('status', () => api.getStatus(), {
+  const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus(), {
     refreshInterval: 5000,
   });
 
@@ -303,6 +480,49 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const pcapCount = inputFiles?.length || 0;
   const alertCount = isFilterActive ? (menuCounts?.alertsGroupCount || 0) : (alertStats?.groupCount || 0);
 
+  // The Data pages in order, grouped for the dock: record views, entities, findings, artifacts.
+  const dataPages: DataPage[][] = [
+    [
+      { path: '/records', label: t('Records'), learn: t('Records: Explore detailed network traffic records organized by protocol type with advanced filtering.'), icon: <StorageIcon />, count: auditRecordsCount },
+      { path: '/explore', label: t('Explore'), learn: t('Explore: Create custom charts and time-series visualizations of audit record fields.'), icon: <BarChartIcon /> },
+      { path: '/visualize', label: t('Visualize'), learn: t('Visualize: Interactive protocol hierarchy flow diagram showing network traffic relationships.'), icon: <BubbleChartIcon /> },
+    ],
+    [
+      { path: '/hosts', label: t('Hosts'), learn: t('Hosts: Browse discovered network hosts with geolocation, device profiles, and communication patterns.'), icon: <RouterIcon />, count: hostsCount },
+      { path: '/devices', label: t('Devices'), learn: t('Devices: View hardware devices identified by MAC addresses, vendors, and network layer information.'), icon: <DevicesIcon />, count: devicesCount },
+      { path: '/connections', label: t('Connections'), learn: t('Connections: View network connections with protocol analysis, traffic statistics, and flow information.'), icon: <SyncAltIcon />, count: connectionsCount },
+      { path: '/investigation-evidence', label: t('Investigation evidence'), icon: <SyncAltIcon /> },
+      { path: '/http', label: t('HTTP'), learn: t('HTTP: View HTTP requests and responses with headers, status codes, URLs, and content information.'), icon: <HttpIcon />, count: httpCount },
+      { path: '/certificates', label: t('Certificates'), learn: t('Certificates: View TLS/SSL certificates with subject, issuer, expiration status, and security information.'), icon: <BadgeIcon />, count: certificatesCount },
+      { path: '/secrets', label: t('Secrets'), learn: t('Secrets: View captured secrets from network traffic.'), icon: <VpnKeyIcon />, count: secretCount },
+      { path: '/services', label: t('Services'), learn: t('Services: View discovered network services with protocol detection and version information.'), icon: <DnsIcon />, count: servicesCount },
+      { path: '/domains', label: t('Domains'), learn: t('Domains: View DNS domains discovered in traffic with query statistics.'), icon: <LanguageIcon />, count: domainsCount },
+      { path: '/fingerprints', label: t('Fingerprints'), learn: t('Fingerprints: View device and application fingerprints including JA3, HASSH, and DHCP.'), icon: <FingerprintIcon />, count: fingerprintsCount },
+      { path: '/software', label: t('Software'), learn: t('Software: Browse detected software products, versions, and operating systems.'), icon: <AppsIcon />, count: softwareCount },
+    ],
+    [
+      { path: '/vulnerabilities', label: t('Vulnerabilities'), learn: t('Vulnerabilities: Review discovered vulnerabilities with severity ratings.'), icon: <BugReportIcon />, count: vulnerabilitiesCount },
+      { path: '/behavior', label: t('Behavior'), icon: <TrackChangesIcon /> },
+      { path: '/alerts', label: t('Alerts'), learn: t('Alerts: Review security alerts triggered by detection rules.'), icon: <NotificationsActiveIcon />, count: alertCount, color: 'error' },
+    ],
+    [
+      { path: '/files', label: t('Files'), learn: t('Files: Access files extracted from network streams.'), icon: <InsertDriveFileIcon />, count: extractedFilesCount },
+      ...navigationItems.filter(item => item.placement === 'data-before-logs').map(item => ({
+        path: item.path, label: t(item.label), learn: item.description ? t(item.description) : undefined, icon: item.icon,
+      })),
+      { path: '/logs', label: t('Logs'), learn: t('Logs: View system logs and processing information.'), icon: <DescriptionIcon />, count: logsCount },
+    ],
+  ];
+  const dock = dataNavigation === 'dock';
+  const dockGroups = dataPages
+    .map(group => group.filter(page => (page.count === undefined ? auditRecordsCount > 0 : page.count > 0)))
+    .filter(group => group.length > 0);
+  // Once a capture is selected the dock is open on Data pages and collapsed to
+  // its indicator elsewhere, where a click opens it until the next click away.
+  const showDock = dock && !!status?.activeInputFile && dockGroups.length > 0;
+  const dockExpanded = isDataRoute || dockOpenHere;
+  const dockInset = !showDock ? 0 : dockExpanded && isDataRoute ? DOCK_INSET.expanded : DOCK_INSET.collapsed;
+
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
   };
@@ -333,6 +553,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   // Listen for directory-changed events
   useEffect(() => {
     const handleDirectoryChanged = () => {
+      mutateStatus();
       mutateAlertStats();
       mutateMenuCounts();
     };
@@ -341,7 +562,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
     return () => {
       window.removeEventListener('directory-changed', handleDirectoryChanged);
     };
-  }, [mutateAlertStats, mutateMenuCounts]);
+  }, [mutateStatus, mutateAlertStats, mutateMenuCounts]);
 
   // Handle fullscreen changes
   useEffect(() => {
@@ -359,6 +580,13 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
     };
   }, [fullscreen]);
+
+  // Full-height pages size themselves to the window, so they read the space the
+  // dock keeps free from --netcap-dock-inset and hear when it changes.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--netcap-dock-inset', `${dockInset}px`);
+    window.dispatchEvent(new Event(DOCK_INSET_EVENT));
+  }, [dockInset]);
 
   // The bar's height varies with header actions, wrapping and breakpoints, so
   // content padding follows its measured height instead of a guessed constant.
@@ -499,6 +727,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </ListItemButton>
         </Link>
         {renderNavigationItems('main')}
+        {!dock && <>
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('Investigation')}</Typography>
         <ListItemButton
           onClick={() => setDataMenuOpen(!dataMenuOpen)}
@@ -514,254 +743,27 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
         </ListItemButton>
         <Collapse in={dataMenuOpen} timeout="auto" unmountOnExit>
           <List component="div" disablePadding>
-            <Link href="/records" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/records')}
-                data-learn={t('Records: Explore detailed network traffic records organized by protocol type with advanced filtering.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={auditRecordsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <StorageIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Records')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/explore" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/explore')}
-                data-learn={t('Explore: Create custom charts and time-series visualizations of audit record fields.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <BarChartIcon />
-                </ListItemIcon>
-                <ListItemText primary={t('Explore')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/visualize" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/visualize')}
-                data-learn={t('Visualize: Interactive protocol hierarchy flow diagram showing network traffic relationships.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <BubbleChartIcon />
-                </ListItemIcon>
-                <ListItemText primary={t('Visualize')} />
-              </ListItemButton>
-            </Link>
-
-            <Link href="/hosts" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/hosts')}
-                data-learn={t('Hosts: Browse discovered network hosts with geolocation, device profiles, and communication patterns.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={hostsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <RouterIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Hosts')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/devices" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/devices')}
-                data-learn={t('Devices: View hardware devices identified by MAC addresses, vendors, and network layer information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={devicesCount} color="primary" max={999} sx={BADGE_SX}>
-                    <DevicesIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Devices')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/connections" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/connections')}
-                data-learn={t('Connections: View network connections with protocol analysis, traffic statistics, and flow information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={connectionsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <SyncAltIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Connections')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/investigation-evidence" passHref style={LINK_STYLE}>
-              <ListItemButton selected={router.isActive('/investigation-evidence')} sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}>
-                <ListItemIcon><SyncAltIcon /></ListItemIcon><ListItemText primary={t('Investigation evidence')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/http" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/http')}
-                data-learn={t('HTTP: View HTTP requests and responses with headers, status codes, URLs, and content information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={httpCount} color="primary" max={999} sx={BADGE_SX}>
-                    <HttpIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('HTTP')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/certificates" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/certificates')}
-                data-learn={t('Certificates: View TLS/SSL certificates with subject, issuer, expiration status, and security information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={certificatesCount} color="primary" max={999} sx={BADGE_SX}>
-                    <BadgeIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Certificates')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/secrets" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/secrets')}
-                data-learn={t('Secrets: View captured secrets from network traffic.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={secretCount} color="primary" max={999} sx={BADGE_SX}>
-                    <VpnKeyIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Secrets')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/services" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/services')}
-                data-learn={t('Services: View discovered network services with protocol detection and version information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={servicesCount} color="primary" max={999} sx={BADGE_SX}>
-                    <DnsIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Services')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/domains" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/domains')}
-                data-learn={t('Domains: View DNS domains discovered in traffic with query statistics.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={domainsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <LanguageIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Domains')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/fingerprints" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/fingerprints')}
-                data-learn={t('Fingerprints: View device and application fingerprints including JA3, HASSH, and DHCP.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={fingerprintsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <FingerprintIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Fingerprints')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/software" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/software')}
-                data-learn={t('Software: Browse detected software products, versions, and operating systems.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={softwareCount} color="primary" max={999} sx={BADGE_SX}>
-                    <AppsIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Software')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/vulnerabilities" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/vulnerabilities')}
-                data-learn={t('Vulnerabilities: Review discovered vulnerabilities with severity ratings.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={vulnerabilitiesCount} color="primary" max={999} sx={BADGE_SX}>
-                    <BugReportIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Vulnerabilities')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/behavior" passHref style={LINK_STYLE}>
-              <ListItemButton selected={router.isActive('/behavior')} sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}>
-                <ListItemIcon><NotificationsActiveIcon /></ListItemIcon><ListItemText primary={t('Behavior')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/alerts" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/alerts')}
-                data-learn={t('Alerts: Review security alerts triggered by detection rules.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={alertCount} color="error" max={999} sx={BADGE_SX}>
-                    <NotificationsActiveIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Alerts')} />
-              </ListItemButton>
-            </Link>
-            <Link href="/files" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/files')}
-                data-learn={t('Files: Access files extracted from network streams.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={extractedFilesCount} color="primary" max={999} sx={BADGE_SX}>
-                    <InsertDriveFileIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Files')} />
-              </ListItemButton>
-            </Link>
-            {renderNavigationItems('data-before-logs', true)}
-            <Link href="/logs" passHref style={LINK_STYLE}>
-              <ListItemButton
-                selected={router.isActive('/logs')}
-                data-learn={t('Logs: View system logs and processing information.')}
-                sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
-              >
-                <ListItemIcon>
-                  <Badge badgeContent={logsCount} color="primary" max={999} sx={BADGE_SX}>
-                    <DescriptionIcon />
-                  </Badge>
-                </ListItemIcon>
-                <ListItemText primary={t('Logs')} />
-              </ListItemButton>
-            </Link>
+            {dataPages.flat().map(page => (
+              <Link key={page.path} href={page.path} passHref style={LINK_STYLE}>
+                <ListItemButton
+                  selected={router.isActive(page.path)}
+                  data-learn={page.learn}
+                  sx={{ ...SELECTED_MENU_ITEM_SX, pl: 4 }}
+                >
+                  <ListItemIcon>
+                    {page.count === undefined ? page.icon : (
+                      <Badge badgeContent={page.count} color={page.color ?? 'primary'} max={999} sx={BADGE_SX}>
+                        {page.icon}
+                      </Badge>
+                    )}
+                  </ListItemIcon>
+                  <ListItemText primary={page.label} />
+                </ListItemButton>
+              </Link>
+            ))}
           </List>
         </Collapse>
+        </>}
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('Detection')}</Typography>
         <Link href="/rules" passHref style={LINK_STYLE}>
           <ListItemButton
@@ -1059,7 +1061,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           // No `p` shorthand: its xl media query is emitted after `pt` and
           // reset the top offset, putting content under the bar on wide screens.
           px: { xs: 2, sm: 3, xl: 4 },
-          pb: { xs: '72px', sm: '72px', md: 3, xl: 4 },
+          pb: showDock ? { xs: `${80 + dockInset}px`, md: `${dockInset + 8}px` } : { xs: '72px', sm: '72px', md: 3, xl: 4 },
           width: { lg: `calc(100% - ${drawerWidth}px)` },
           minWidth: 0,
           overflowX: 'hidden',
@@ -1081,8 +1083,10 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </Tabs>
         )}
         {children}
-        <GeoIPAttribution />
+        {geoIPAttribution !== 'host' && <GeoIPAttribution />}
       </Box>
+      {showDock && <DataDock groups={dockGroups} expanded={dockExpanded}
+        onExpand={() => setDockOpenHere(true)} onCollapse={isDataRoute ? undefined : () => setDockOpenHere(false)} />}
       <MobileBottomNav onMoreClick={handleDrawerToggle} />
       <LearnModeOverlay />
     </Box>
