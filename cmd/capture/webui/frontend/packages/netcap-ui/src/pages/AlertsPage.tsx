@@ -107,7 +107,8 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
   const [ruleFilter, setRuleFilter] = useState<string>(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('rule') || '');
   const [classificationFilter, setClassificationFilter] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [sortBy, setSortBy] = useState<'count' | 'lastSeen' | 'firstSeen' | 'severity'>('lastSeen');
+  // Most severe first; the backend ranks critical > high > medium > low.
+  const [sortBy, setSortBy] = useState<'count' | 'lastSeen' | 'firstSeen' | 'severity'>('severity');
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [switchingFile, setSwitchingFile] = useState(false);

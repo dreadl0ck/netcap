@@ -28,7 +28,6 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
 
 import Layout from '../components/Layout';
 import OverviewView from '../components/OverviewView';
@@ -206,9 +205,9 @@ export default function DashboardPage() {
           alignItems: { xs: 'stretch', md: 'center' },
           justifyContent: 'space-between',
           flexDirection: { xs: 'column', md: 'row' },
-          gap: 2.5,
-          py: { xs: 1, md: 2 },
-        }}><Box><Chip label={i18nText("ui:m_36b211425443465c14c7")} color="primary" variant="outlined" size="small" sx={{ mb: 1.5, height: 24 }} /><Typography component="h2" variant="h2">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Typography color="text.secondary" sx={{ mt: 0.75, maxWidth: 620 }}>
+          gap: 2,
+          pb: { xs: 0.5, md: 1 },
+        }}><Box><Typography component="h2" variant="h4">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 620 }}>
               {i18nText("ui:m_2cc7656d50b861f3c12f")}
             </Typography></Box><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
