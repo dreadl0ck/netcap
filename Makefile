@@ -8,7 +8,7 @@
 .PHONY: test-coverage test-coverage-html test-coverage-check test-race test-determinism test-wireshark
 .PHONY: test-golden-update test-regression-verify
 .PHONY: test-hyperscan test-msan test-pkg test-verbose test-clean test-help
-.PHONY: docs-check docs-source-check recheck-v01612 recheck-v01613 demo-pcaps try-parity try-webui alert-budgets
+.PHONY: docs-check docs-source-check recheck-v01612 recheck-v01613 recheck-v01624 demo-pcaps try-parity try-webui alert-budgets
 
 NETCAP_BIN ?= ./net
 DOCS_TEST_TAGS ?= nodpi,noyara
@@ -195,6 +195,15 @@ recheck-v01613: recheck-v01612
 	GOWORK=off go test -tags appstore,$(RECHECK_TAGS) -count=1 ./cmd/capture/webui
 	GOWORK=off go test -tags=e2e,$(RECHECK_TAGS) ./tests/e2e -run '^TestServicePartialCapture$$' -count=1 -timeout=10m
 
+# v0.16.23 recheck follow-up: split ClientHellos, deep ordered audit pages,
+# aggregate spill, legacy Windows evidence and rule cooldowns. The e2e test also
+# checks the showcase captures in pcaps/ when they are present.
+RECHECK1624_PKGS := ./internal/osrelease ./internal/decoder/stream/discovery ./internal/decoder/stream/smb ./cmd/capture
+recheck-v01624: recheck-v01613
+	GOWORK=off go test -tags $(RECHECK_TAGS) -count=1 $(RECHECK1624_PKGS)
+	GOWORK=off go test -tags ja4plus,$(RECHECK_TAGS) -count=1 ./internal/decoder/packet
+	GOWORK=off go test -tags=e2e,$(RECHECK_TAGS) ./tests/e2e -run '^TestRecheck1624CLI$$' -count=1 -timeout=15m
+
 # Replay 7 synthetic captures through the embedded rules and check the
 # evaluator's noise budgets and coverage floors (netcap-eval-scoring checkout).
 EVAL_SCORING ?= ../netcap-eval-scoring
@@ -261,6 +270,7 @@ test-help:
 	@echo "  test-wireshark    - Fetch verified Wireshark samples and run the full corpus (needs editcap)"
 	@echo "  recheck-v01612    - v0.16.12 evaluator follow-up gate (MIXED_UPLOAD_ARCHIVE= adds scheduling)"
 	@echo "  recheck-v01613    - v0.16.13 follow-up gate; runs recheck-v01612 first"
+	@echo "  recheck-v01624    - v0.16.23 recheck follow-up gate; runs recheck-v01613 first"
 	@echo "  alert-budgets     - rule noise budgets on synthetic captures (needs ../netcap-eval-scoring)"
 	@echo "  demo-pcaps        - Analyze DEMO_PCAPS through the try-demo MCP/WebUI pipeline"
 	@echo "  try-parity        - Replay the 20 try.netcap.io captures through service mode"

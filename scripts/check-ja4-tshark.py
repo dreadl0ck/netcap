@@ -10,6 +10,11 @@ pair is looked up among the pairs tshark prints for the same flow. A pair
 Netcap reports that tshark does not is a mismatch and fails the run. Flows
 only tshark fingerprints (hellos Netcap never parsed) are reported as gaps.
 
+Connection records are checked per TCP endpoint pair, in either direction:
+Connection.Ja4 must be one of tshark's values and one of the TLSClientHello
+values for that pair, and must be set wherever a TLSClientHello has one
+(a hello split across segments left it empty before v0.16.24).
+
 tshark 4.2 or newer is required. The comparison is per flow, not per packet,
 because tshark prints a segmented hello on its last segment.
 """
@@ -35,22 +40,41 @@ def flow(src, sport, dst, dport):
     return (ip(src), int(sport), ip(dst), int(dport))
 
 
-def netcap_pairs(net, outdir):
+def unordered(key):
+    src, sport, dst, dport = key
+    return tuple(sorted(((src, sport), (dst, dport))))
+
+
+def records(net, audit):
+    if not audit.exists():
+        return
+    dump = subprocess.run([net, "dump", "-read", str(audit), "-json"],
+                          capture_output=True, text=True, check=True)
+    for line in dump.stdout.splitlines():
+        if line.startswith("{"):
+            yield json.loads(line)
+
+
+def netcap_pairs(net, outdir, names=("TLSClientHello", "QUICClientHello")):
     pairs = defaultdict(set)
-    for name in ("TLSClientHello", "QUICClientHello"):
-        audit = outdir / f"{name}.ncap.gz"
-        if not audit.exists():
-            continue
-        dump = subprocess.run([net, "dump", "-read", str(audit), "-json"],
-                              capture_output=True, text=True, check=True)
-        for line in dump.stdout.splitlines():
-            if not line.startswith("{"):
-                continue
-            rec = json.loads(line)
-            if not rec.get("Ja4"):
-                continue
-            pairs[flow(rec["SrcIP"], rec.get("SrcPort", 0), rec["DstIP"], rec.get("DstPort", 0))].add(rec["Ja4"])
+    for name in names:
+        for rec in records(net, outdir / f"{name}.ncap.gz"):
+            if rec.get("Ja4") and rec.get("SrcIP") and rec.get("DstIP"):
+                pairs[flow(rec["SrcIP"], rec.get("SrcPort", 0), rec["DstIP"], rec.get("DstPort", 0))].add(rec["Ja4"])
     return pairs
+
+
+def connection_ja4(net, outdir):
+    """Connection.Ja4 values and all TCP Connection keys, per endpoint pair."""
+    values, keys = defaultdict(set), set()
+    for rec in records(net, outdir / "Connection.ncap.gz"):
+        if rec.get("TransportProto") != "TCP" or not all(rec.get(f) for f in ("SrcIP", "SrcPort", "DstIP", "DstPort")):
+            continue
+        key = unordered(flow(rec["SrcIP"], rec["SrcPort"], rec["DstIP"], rec["DstPort"]))
+        keys.add(key)
+        if rec.get("Ja4"):
+            values[key].add(rec["Ja4"])
+    return values, keys
 
 
 def tshark_pairs(tshark, pcap):
@@ -60,7 +84,7 @@ def tshark_pairs(tshark, pcap):
     for f in fields:
         cmd += ["-e", f]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=300)
-    pairs = defaultdict(set)
+    pairs, tcp = defaultdict(set), defaultdict(set)
     for line in out.stdout.splitlines():
         cols = line.split("|")
         if len(cols) != len(fields):
@@ -73,7 +97,9 @@ def tshark_pairs(tshark, pcap):
         # A frame can carry several hellos; tshark joins their values with commas.
         for value in ja4.split(","):
             pairs[flow(src, sport, dst, dport)].add(value)
-    return pairs
+            if tcp_sp:
+                tcp[unordered(flow(src, sport, dst, dport))].add(value)
+    return pairs, tcp
 
 
 def compare(pcap, net, tshark, keep):
@@ -84,7 +110,11 @@ def compare(pcap, net, tshark, keep):
         if run.returncode not in (0, 2, 3):
             raise RuntimeError(f"Netcap could not analyse {pcap.name}: exit {run.returncode}")
         mine = netcap_pairs(net, outdir)
-        theirs = tshark_pairs(tshark, pcap)
+        hellos = defaultdict(set)
+        for key, values in netcap_pairs(net, outdir, ("TLSClientHello",)).items():
+            hellos[unordered(key)] |= values
+        conns, conn_keys = connection_ja4(net, outdir)
+        theirs, theirs_tcp = tshark_pairs(tshark, pcap)
     finally:
         if keep:
             print(f"  kept {outdir}")
@@ -104,7 +134,20 @@ def compare(pcap, net, tshark, keep):
                     examples.append((key, value, sorted(theirs[key])))
     gaps = sum(1 for key in theirs if key not in mine)
     extra = sum(1 for key in mine if key not in theirs)
-    return compared, mismatched, gaps, extra, examples
+    conn = {"compared": 0, "mismatched": 0, "disagree": 0, "missing": 0}
+    for key, values in conns.items():
+        for value in values:
+            if key in theirs_tcp:
+                conn["compared"] += 1
+                if value not in theirs_tcp[key]:
+                    conn["mismatched"] += 1
+                    if len(examples) < 5:
+                        examples.append((key, "Connection " + value, sorted(theirs_tcp[key])))
+            if key in hellos and value not in hellos[key]:
+                conn["disagree"] += 1
+    # A Connection whose TLSClientHello has a JA4 must carry one too.
+    conn["missing"] = sum(1 for key, values in hellos.items() if values and key in conn_keys and key not in conns)
+    return compared, mismatched, gaps, extra, examples, conn
 
 
 def main():
@@ -127,18 +170,25 @@ def main():
     print(version)
 
     total = bad = 0
+    conn_total = {"compared": 0, "mismatched": 0, "disagree": 0, "missing": 0}
     for pcap in pcaps:
         if not pcap.exists():
             parser.error(f"missing capture: {pcap}")
-        compared, mismatched, gaps, extra, examples = compare(pcap, args.net, args.tshark, args.keep)
+        compared, mismatched, gaps, extra, examples, conn = compare(pcap, args.net, args.tshark, args.keep)
         total += compared
         bad += mismatched
-        status = "ok" if mismatched == 0 else "MISMATCH"
-        print(f"{pcap.name}: {status} compared={compared} mismatched={mismatched} tshark-only-flows={gaps} netcap-only-flows={extra}")
+        for k in conn_total:
+            conn_total[k] += conn[k]
+        status = "ok" if mismatched == 0 and conn["mismatched"] == conn["disagree"] == conn["missing"] == 0 else "MISMATCH"
+        print(f"{pcap.name}: {status} compared={compared} mismatched={mismatched} tshark-only-flows={gaps} netcap-only-flows={extra}"
+              f" connection-compared={conn['compared']} connection-mismatched={conn['mismatched']}"
+              f" connection-vs-hello={conn['disagree']} connection-missing={conn['missing']}")
         for key, value, wanted in examples:
             print(f"    {key} netcap={value} tshark={wanted}")
-    print(f"total compared={total} mismatched={bad}")
-    return 1 if bad or total == 0 else 0
+    print(f"total compared={total} mismatched={bad} connection-compared={conn_total['compared']} "
+          f"connection-mismatched={conn_total['mismatched']} connection-vs-hello={conn_total['disagree']} connection-missing={conn_total['missing']}")
+    failed = bad or conn_total["mismatched"] or conn_total["disagree"] or conn_total["missing"]
+    return 1 if failed or total == 0 else 0
 
 
 if __name__ == "__main__":

@@ -1,4 +1,103 @@
 {
+  "recheckV01624": {
+    "intake": {
+      "sourceRelease": "v0.16.23",
+      "status": "Fixes for the v0.16.23 full recheck (V1623-1, V1623-2, V1622-1, V1622-2) and showcase S4 items. Verified on Darwin arm64 with nodpi,noyara,nomagika unless noted; Linux timing needs host QA."
+    },
+    "gate": "make recheck-v01624 (runs recheck-v01613, then the OS-release, discovery, SMB and capture packages, the ja4plus Connection tests and TestRecheck1624CLI)",
+    "issues": [
+      {
+        "id": "V1623-1",
+        "status": "implemented",
+        "tests": [
+          "TestConnectionJA4FromClientHelloSplitAcrossSegments",
+          "TestConnectionKeepsTheFirstClientHello",
+          "TestSegmentClientHelloNeedsTheWholeRecord",
+          "TestConnectionStorageRoundTripsHelloAssembly",
+          "TestJA4LTimesASplitHelloFromItsFirstSegment",
+          "TestRecheck1624CLI"
+        ],
+        "qualification": "Connection buffers the first ClientHello record from the sender's in-order segments (at most one 16 KiB record, persisted in connectionDiskState) and parses it bounded by the record length; a gap, reset or close abandons it. The first hello wins in both build variants; JA4L uses the first segment. scripts/check-ja4-tshark.py --try-pcaps: 2,129/2,129 TLSClientHello and 2,159 Connection JA4s equal tshark, 0 Connection records missing a JA4 their TLSClientHello has; the evaluator's conn_ja4_multiseg.pcap now fills port 50002 (v0.16.23: empty)."
+      },
+      {
+        "id": "Host JA4/SNI parity",
+        "status": "implemented",
+        "tests": [
+          "TestReassembledHelloIsCreditedToTheSendingHost",
+          "TestHelloCreditMarksTheHostForTheNextLiveFlush"
+        ],
+        "qualification": "A hello Connection reassembles is credited once to the sender's Host (memory and store modes, either decoder order); single-segment hellos are still counted by Host, so nothing is counted twice."
+      },
+      {
+        "id": "V1622-1",
+        "status": "implemented",
+        "tests": [
+          "TestAuditStreamDeepOrderedPagesHoldKeysOnly",
+          "TestAuditPageRecordsRejectAChangedFile",
+          "TestAuditWindowRefusesToExceedItsBudget",
+          "TestAuditWindowMatchesAFullSort"
+        ],
+        "qualification": "Ordered pages keep only (time, digest, ordinal) per record, 64 bytes against the 64 MiB budget, and read the page's frames in a second pass that checks each record's time and digest. 200,000 Connection records: sort=asc offsets 150,000 and 199,500 and sort=desc 199,500 return 100 records in about 0.2 s each."
+      },
+      {
+        "id": "V1622-2",
+        "status": "implemented",
+        "tests": [
+          "TestMemoryModeKeepsNoDirtyKeyLog",
+          "TestSpilledDeleteAndFindDoNotScanTheCache",
+          "TestFirstSpillWritesOnceAndTrimsTheCache",
+          "TestRangeReadsAgreeWithModelUnderEvictionAndDeletes"
+        ],
+        "qualification": "Memory mode no longer re-sorts the dirty set every 16,384 keys; the key index survives the spill, so prefix deletes and Find stop scanning the cache. Darwin arm64 nodpi medians at 32 MiB: macflood_13k 5.22 -> 2.14 s, ooo30k 10.59 -> 5.79 s. The default budget is 96 MiB, the smallest round value above the nodpi peaks of sec-macof (58 MB) and ooo30k (82.2 MB): macflood_13k 0.88 s, ooo30k 3.49 s at 903 MB RSS (727 MB spilled). DPI builds peak at 140 MB and 340 MB and still spill."
+      },
+      {
+        "id": "V1623-2",
+        "status": "implemented",
+        "tests": [
+          "TestNTLMVersion",
+          "TestNativeOS",
+          "TestCryptoAPIBrowserAndUPnP",
+          "TestBrowserAnnouncementReportsTheWindowsRelease",
+          "TestSMB1SessionSetupReportsTheServerRelease",
+          "TestSMB2SessionSetupReportsNTLMVersionsPerDirection",
+          "TestNTLMTokensReportTheSendersRelease",
+          "TestObservedReleaseReplacesOnlyWeakOSHints",
+          "TestObservedWindowsReleaseNamesTheDeviceProfile",
+          "TestShowcaseRoleAndLegacyOSControls",
+          "TestRecheck1624CLI"
+        ],
+        "qualification": "DeviceProfile.OS names the release a host states in NTLM Version (build 0 ignored), SMB1 server NativeOS (Samba ignored), NetBIOS browser announcements (Unix server type ignored), Microsoft-CryptoAPI user agents or UPnP server strings, replacing only an empty OS, a DHCP vendor class or a UPnP server string. Showcase captures: WannaCry 3 legacy hosts (the Windows 7 SMB servers; the two Server 2012 R2 hosts are not flagged), smb.pcap 1 (a Longhorn 5231 server), snort.log 2 (Windows 7 and XP browsers), The Ultimate PCAP 0."
+      },
+      {
+        "id": "Showcase S4",
+        "status": "implemented",
+        "tests": [
+          "TestInventoryListsAServerOncePerProduct",
+          "TestCredentialAlertsCarryFlowPorts",
+          "TestCountSuppressedCountsRepeatsOnTheHeldAlert",
+          "TestBackconnectFindingCountsTheResponderRequests",
+          "TestDNSBeaconingAlertsOncePerClientWithItsNames",
+          "TestDirectoryTraversalAlertsOncePerClientPerCooldown",
+          "TestShowcaseInventoryMigrationPreservesCustomizations",
+          "TestLegacyV01623SnapshotsNameChangedRules"
+        ],
+        "qualification": "Technology inventory deduplicates per ServerIP (N8s); Secret alerts carry ports from Flow (N2b); count_suppressed holds replay alerts and counts suppressed matches (N14r: the backconnect finding, DNS beaconing per client with names as examples); the traversal threshold cooldown is 1800 s (N15c). legacy_v01623.json snapshots the 50 changed v0.16.23 rules. N18 is not a defect: legacy_defaults.yml keeps one entry per superseded release. make alert-budgets: 7 captures within budget."
+      },
+      {
+        "id": "Small fixes",
+        "status": "implemented",
+        "tests": [
+          "TestFileRuleReplayNeedsProtobufOutput",
+          "TestHasPPTPHeaderOnlyForGREv1",
+          "TestConnectionFinalFlushOrderIsDeterministic",
+          "TestFlushCertificatesWritesInFingerprintOrder",
+          "TestConnectionResponsesShareCapacityThroughWrite",
+          "TestParallelConnectionRequestsQueueForResponseSlots"
+        ],
+        "qualification": "-rules with -elastic fails fast like -json; HasPPTPHeader is set only for PPP in enhanced GRE; in-memory Connection and TLSCertificate teardown write in key order; connection inventory requests queue up to 5 s for a response slot, so 40 parallel list_connections calls succeed."
+      }
+    ]
+  },
   "recheckV01613": {
     "intake": {
       "sourceRelease": "v0.16.13",

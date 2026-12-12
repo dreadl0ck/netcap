@@ -47,7 +47,7 @@ in each, then set the digests and `"go"` in `images.lock.json` and the
 
 1. Write the `RELEASE_NOTES.md` entry and set `VERSION` in `zeus/commands.yml`;
    commit and push both.
-2. Run the gates for the release: `make recheck-v01613` (or the newest
+2. Run the gates for the release: `make recheck-v01624` (or the newest
    `recheck-*` target) and `make try-parity`.
 3. Export `YARA_X_PREFIX`. Run `zeus release-preflight`, `zeus licenses`,
    `zeus remove-dist`, `zeus gen-version`, then `zeus version-bump`.
