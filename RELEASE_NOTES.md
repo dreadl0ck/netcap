@@ -1,3 +1,15 @@
+## v0.16.25 — a data dock, a compact dashboard and severity-first alerts
+
+| Area | Change |
+| --- | --- |
+| Dashboard | The overview drops the LIVE TELEMETRY chip. Security signals are single-row tiles, and the counters and system tiles are smaller, roughly halving their height. |
+| Alerts | Alert groups sort by severity, critical first, by default. |
+| netcap-ui 0.14.7 | Host applications can show the Data pages as a dock instead of the sidebar's Investigation section: once a capture is selected, the pages with results appear as icons at the bottom centre with page name and count on hover, open on Data pages and collapsed to a small indicator elsewhere. Hosts can also show the DB-IP attribution themselves instead of below every page. Behavior has its own icon instead of the Alerts bell. Without these options the WebUI layout is unchanged. |
+
+The capture engine is unchanged from v0.16.24.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.24...v0.16.25
+
 ## v0.16.24 — split ClientHellos, deep ordered pages and named Windows releases
 
 | Area | Change |
