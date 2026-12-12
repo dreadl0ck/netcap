@@ -114,23 +114,41 @@ func (c *Secret) Dst() string {
 	return secretFlowAddress(dst)
 }
 
+// FlowPorts returns the source and destination ports of Flow, or "" for an
+// endpoint without one.
+func (c *Secret) FlowPorts() (string, string) {
+	src, dst, ok := strings.Cut(c.Flow, "->")
+	if !ok {
+		return "", ""
+	}
+	_, srcPort := secretFlowEndpoint(src)
+	_, dstPort := secretFlowEndpoint(dst)
+	return srcPort, dstPort
+}
+
 // Flow is an observed directional tuple, not a claim about authentication roles.
 func secretFlowAddress(endpoint string) string {
+	addr, _ := secretFlowEndpoint(endpoint)
+	return addr
+}
+
+func secretFlowEndpoint(endpoint string) (string, string) {
 	if ap, err := netip.ParseAddrPort(endpoint); err == nil {
-		return ap.Addr().String()
+		return ap.Addr().String(), strconv.Itoa(int(ap.Port()))
 	}
 	// Historical flow identifiers render IPv6 without brackets.
 	i := strings.LastIndexByte(endpoint, ':')
 	if i < 0 {
-		return ""
+		return "", ""
 	}
-	if _, err := strconv.ParseUint(endpoint[i+1:], 10, 16); err != nil {
-		return ""
+	port, err := strconv.ParseUint(endpoint[i+1:], 10, 16)
+	if err != nil {
+		return "", ""
 	}
 	if addr, err := netip.ParseAddr(endpoint[:i]); err == nil {
-		return addr.String()
+		return addr.String(), strconv.FormatUint(port, 10)
 	}
-	return ""
+	return "", ""
 }
 
 var secretEncoder = encoder.NewValueEncoder()

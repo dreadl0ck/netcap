@@ -73,6 +73,10 @@ type Engine struct {
 	// dedupe holds dedupe_by keys per rule.
 	dedupe  map[string]*dedupeState
 	ordered *OrderedStream
+	// held keeps count_suppressed alerts during replay (holdSuppressed).
+	held           map[string]*heldAlert
+	heldSeq        uint64
+	holdSuppressed bool
 
 	// Performance tracking
 	perfTracker *performance.Tracker
@@ -374,6 +378,8 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 		}
 		alertGenerated := false
 		var hit *thresholdHit
+		var dedupeKey string
+		var duplicate bool
 
 		// Ordered correlation gate. This runs for every record of the rule's
 		// type, not only matching ones: the earlier record of a sequence
@@ -414,8 +420,11 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record, scope) {
-					continue
+				if len(rule.DedupeBy) > 0 {
+					if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+						e.mergeHeld(rule, dedupeKey, record, hit)
+						continue
+					}
 				}
 			} else if rule.Threshold > 1 {
 				// Check threshold - if rule has threshold > 1, track matches
@@ -438,14 +447,18 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record, scope) {
-					if e.perfTracker != nil {
-						e.perfTracker.RecordRuleExecution(rule.Name, time.Since(ruleStart), true, false)
+				if len(rule.DedupeBy) > 0 {
+					if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+						e.mergeHeld(rule, dedupeKey, record, hit)
+						if e.perfTracker != nil {
+							e.perfTracker.RecordRuleExecution(rule.Name, time.Since(ruleStart), true, false)
+						}
+						continue
 					}
-					continue
 				}
 			} else if len(rule.DedupeBy) > 0 {
-				if e.ruleDuplicate(rule, record, scope) {
+				if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+					e.mergeHeld(rule, dedupeKey, record, hit)
 					matched = true
 					alertGenerated = false
 					if e.perfTracker != nil {
@@ -488,12 +501,19 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 				alert.Notes = joinEvidence(scope, contributors)
 			}
 			alert.Response = responseIntent(rule, record)
-			err = e.alertWriter.WriteAlert(alert)
-			if err != nil {
-				return alertCount, fmt.Errorf("error writing alert: %w", err)
+			if e.holdSuppressed && rule.CountSuppressed && dedupeKey != "" {
+				written, err := e.hold(rule, dedupeKey, record, hit, alert)
+				alertCount += written
+				if err != nil {
+					return alertCount, fmt.Errorf("error writing alert: %w", err)
+				}
+			} else {
+				err = e.alertWriter.WriteAlert(alert)
+				if err != nil {
+					return alertCount, fmt.Errorf("error writing alert: %w", err)
+				}
+				alertCount++
 			}
-
-			alertCount++
 			alertGenerated = true
 
 			// Execute response actions
@@ -850,10 +870,15 @@ func (e *Engine) Close() error {
 // Finalize drains capture-time records before the owner publishes readiness.
 // It is idempotent and leaves the alert writer open for coordinated teardown.
 func (e *Engine) Finalize() (int, error) {
+	n := 0
 	if e.ordered != nil {
-		return e.ordered.Finish()
+		var err error
+		if n, err = e.ordered.Finish(); err != nil {
+			return n, err
+		}
 	}
-	return 0, nil
+	written, err := e.flushHeld()
+	return n + written, err
 }
 
 // CaptureTimeEnabled reports whether this engine owns a single scoped timeline.

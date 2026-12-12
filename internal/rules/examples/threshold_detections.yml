@@ -131,7 +131,7 @@ rules:
 
   # Suspicious DNS Beaconing - frequent queries to same domain
   - name: DNS Beaconing Pattern
-    description: One host sends 100+ DNS queries for the same name (any letter case) to external resolvers within 600 seconds
+    description: One host sends 100+ DNS queries for the same name (any letter case) to external resolvers within 600 seconds; one alert per host and hour lists the names
     type: DNS
     expression: '!QR && len(Questions) > 0 && IsPublicIP(DstIP)'
     severity: low
@@ -142,8 +142,9 @@ rules:
     fold_case: true
     threshold: 100
     threshold_window: 600
-    dedupe_by: [SrcIP, Questions.Name]
+    dedupe_by: [SrcIP]
     dedupe_window: 3600
+    count_suppressed: true
 
   # ========================================
   # Web Application Attacks
@@ -177,7 +178,8 @@ rules:
     threshold: 20
     threshold_window: 300
     dedupe_by: [SrcIP]
-    dedupe_window: 300
+    # Matches the per-request Directory Traversal rule, so one scan is one alert of each.
+    dedupe_window: 1800
 
   # Web Scanner Activity
   - name: Web Scanner Activity

@@ -208,7 +208,7 @@ rules:
     expression: (ResponseHeader["Set-Cookie"] != "" && !MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)SameSite")) && IsPrivateIP(DstIP)
     severity: info
     tags: ["security-headers", "cookies", "csrf", "misconfiguration"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -223,7 +223,7 @@ rules:
     expression: (ResponseHeader["X-Powered-By"] != "") && IsPrivateIP(DstIP)
     severity: info
     tags: ["information-disclosure", "fingerprinting", "opsec"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Verbose Server Header with Version
@@ -235,7 +235,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "opsec"]
     enabled: true
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
 
   # X-AspNet-Version Disclosure
   - name: ASP.NET Version Disclosure
@@ -246,7 +246,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "aspnet"]
     enabled: true
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
 
   # X-Generator Disclosure (CMS)
   - name: X-Generator CMS Disclosure
@@ -257,7 +257,7 @@ rules:
     severity: info
     tags: ["information-disclosure", "fingerprinting", "cms"]
     enabled: true
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
 
   # ========================================
   # CORS CONFIGURATION

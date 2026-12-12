@@ -8,6 +8,7 @@ rules:
     mitre: [T1090, T1572]
     tags: [http, proxy, backconnect, c2]
     dedupe_by: [SrcIP, DstIP]
+    count_suppressed: true
     enabled: true
   - name: Host-Profile Form Check-In
     description: A public PHP endpoint received the GUID/BUILD/INFO/IP/TYPE/WIN host-profile format used by Hancitor-family loaders.

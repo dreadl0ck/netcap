@@ -58,6 +58,36 @@ func TestRuleAlertCarriesFlowFields(t *testing.T) {
 	}
 }
 
+// Credential alerts take their ports from the Secret's Flow, which is the
+// record's only endpoint field (N2b).
+func TestCredentialAlertsCarryFlowPorts(t *testing.T) {
+	pack := exampleRules(t, "secret_security.yml")
+	for _, c := range []struct{ flow, src, dst string }{
+		{"147.32.84.165:1337->64.12.175.136:587", "1337", "587"},
+		{"[2001:db8::1]:45000->[2001:db8::10]:587", "45000", "587"},
+		{"2001:db8::1:45000->2001:db8::10:587", "45000", "587"},
+		{"no flow", "", ""},
+	} {
+		var alerts []*types.Alert
+		r, err := NewAuditReplay(&Config{Rules: []*Rule{pack["Cleartext Password Captured"]}}, alertWriterFunc(func(a *types.Alert) error { alerts = append(alerts, a); return nil }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Evaluate(&types.Secret{Timestamp: 1, Flow: c.flow, Service: "SMTP Auth Login", User: "u", Password: "p"}); err != nil {
+			t.Fatal(err)
+		}
+		if c.src == "" {
+			if len(alerts) > 0 && (alerts[0].SrcPort != "" || alerts[0].DstPort != "") {
+				t.Fatalf("%s: ports %q %q", c.flow, alerts[0].SrcPort, alerts[0].DstPort)
+			}
+			continue
+		}
+		if len(alerts) != 1 || alerts[0].SrcPort != c.src || alerts[0].DstPort != c.dst {
+			t.Fatalf("%s: %+v", c.flow, alerts)
+		}
+	}
+}
+
 func TestBlockActionWithoutFirewallRecordsResponse(t *testing.T) {
 	engine, writer := engineFromYAML(t, `rules:
   - name: Block SSH

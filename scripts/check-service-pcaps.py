@@ -191,7 +191,7 @@ def showcase_report(base, captures, rows, data, dpi, strict):
             "Tor Network Traffic Detected": 2, "Tor-Like Relay Certificate": 2,
             "TLS on Unusual Port": 0, "TLS On Non-Standard Port To Public IP": 0, "SHOUTcast Server Detected": 0, "SIPS Detected": 0, "ICS Dynamic RPC Detected": 0,
         },
-        "botnet-capture-20110810-neris.pcap": {"SMB External Connection": 0, "smtp.fanout": 3, "network.scan": 8, "Cleartext Password Captured": 5, "HTTP Request From TCP Responder": 1},
+        "botnet-capture-20110810-neris.pcap": {"SMB External Connection": 0, "smtp.fanout": 3, "network.scan": 8, "Cleartext Password Captured": 5, "HTTP Request From TCP Responder": 1, "DNS Beaconing Pattern": 4},
         "arp-dns-eth-icmp-ip-udp-goodhttp-gooddns.pcapng": {
             "Web Scanner Activity": 12, "Excessive HTTP Errors Client": 8, "HTTP 404 Scanning": 8,
             "Directory Traversal": 1, "Directory Traversal Attack Pattern": 2,

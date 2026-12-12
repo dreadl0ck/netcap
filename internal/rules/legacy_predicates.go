@@ -30,19 +30,25 @@ var legacyDefaults = comparableDefaults(legacyDefaultsYAML, "legacy_defaults.yml
 // saved copy still at that flag follows a default that is now disabled.
 var legacyEnabled = enabledDefaults(legacyDefaultsYAML)
 
-// Normalized metadata digests of the changed v0.16.22 defaults, from 78c3d3a1.
-// Like legacy_defaults.yml, these identify exact saved copies only.
+// Normalized metadata digests of the changed v0.16.22 defaults, from 78c3d3a1,
+// and of the v0.16.23 defaults (720e6872) changed after it. Like
+// legacy_defaults.yml, these identify exact saved copies only.
 //
 //go:embed legacy_v01622.json
 var legacyV01622JSON []byte
 
-var legacyV01622 = func() map[string]string {
+//go:embed legacy_v01623.json
+var legacyV01623JSON []byte
+
+var legacyDigestSets = []map[string]string{legacyDigests(legacyV01622JSON), legacyDigests(legacyV01623JSON)}
+
+func legacyDigests(data []byte) map[string]string {
 	var hashes map[string]string
-	if err := json.Unmarshal(legacyV01622JSON, &hashes); err != nil {
+	if err := json.Unmarshal(data, &hashes); err != nil {
 		panic(err)
 	}
 	return hashes
-}()
+}
 
 func enabledDefaults(data []byte) map[string][]bool {
 	var config Config
@@ -122,6 +128,12 @@ func legacyComparable(rule *Rule) []byte {
 	return data
 }
 
+// legacyDigest is the snapshot digest of a saved rule.
+func legacyDigest(rule *Rule) string {
+	digest := sha256.Sum256(legacyComparable(rule))
+	return hex.EncodeToString(digest[:])
+}
+
 func normalizedRuleCopy(rule *Rule) Rule {
 	copy := *rule
 	copy.Tags = nil
@@ -151,8 +163,10 @@ func migrateLegacyPredicate(base, override *Rule) *Rule {
 	if saved := legacyComparable(override); saved != nil {
 		matched, unchanged := false, false
 		digest := sha256.Sum256(saved)
-		if legacyV01622[override.Name] == hex.EncodeToString(digest[:]) {
-			matched, unchanged = true, override.Enabled
+		for _, digests := range legacyDigestSets {
+			if digests[override.Name] == hex.EncodeToString(digest[:]) {
+				matched, unchanged = true, override.Enabled
+			}
 		}
 		for i, legacy := range legacyDefaults[override.Name] {
 			if bytes.Equal(saved, legacy) {

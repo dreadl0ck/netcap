@@ -35,7 +35,7 @@ func derefType(t reflect.Type) reflect.Type {
 func fieldPathType(t reflect.Type, path string) (reflect.Type, error) {
 	if t != nil {
 		base := derefType(t)
-		if base == reflect.TypeFor[types.Secret]() && (path == "SrcIP" || path == "DstIP") || base == reflect.TypeFor[types.HTTP]() && path == "ServerIP" {
+		if base == reflect.TypeFor[types.Secret]() && (path == "SrcIP" || path == "DstIP" || path == "SrcPort" || path == "DstPort") || base == reflect.TypeFor[types.HTTP]() && path == "ServerIP" {
 			return reflect.TypeFor[string](), nil
 		}
 		if base == reflect.TypeFor[types.HTTP]() && path == "ServerPort" {
@@ -77,6 +77,13 @@ func fieldPathValue(v reflect.Value, path string) string {
 			}
 			if r != nil && path == "DstIP" {
 				return r.Dst()
+			}
+			if r != nil && (path == "SrcPort" || path == "DstPort") {
+				src, dst := r.FlowPorts()
+				if path == "SrcPort" {
+					return src
+				}
+				return dst
 			}
 		case *types.HTTP:
 			if r != nil && (path == "ServerIP" || path == "ServerPort") {

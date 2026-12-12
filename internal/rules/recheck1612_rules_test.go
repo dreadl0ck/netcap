@@ -31,6 +31,10 @@ func embeddedReplay(t *testing.T) (*AuditReplay, func() map[string]int) {
 		t.Fatal(err)
 	}
 	return replay, func() map[string]int {
+		// count_suppressed rules hold their alerts until the replay finishes.
+		if _, err := replay.Finalize(); err != nil {
+			t.Fatal(err)
+		}
 		counts := map[string]int{}
 		for _, a := range alerts {
 			counts[a.RuleName]++
@@ -502,7 +506,7 @@ func TestSavedDirectoryTraversalDefaultFollowsTheCooldown(t *testing.T) {
 			if rule.Name != copyOfSaved.Name {
 				continue
 			}
-			if !slices.Equal(rule.DedupeBy, []string{"SrcIP"}) || rule.DedupeWindow != 300 || rule.Enabled != enabled {
+			if current := embeddedRule(t, embedded, copyOfSaved.Name); !slices.Equal(rule.DedupeBy, current.DedupeBy) || rule.DedupeWindow != current.DedupeWindow || rule.Enabled != enabled {
 				t.Fatalf("enabled=%v: saved copy kept the old definition: %+v", enabled, rule)
 			}
 		}
@@ -515,4 +519,15 @@ func TestSavedDirectoryTraversalDefaultFollowsTheCooldown(t *testing.T) {
 			t.Fatalf("an edited rule was replaced: %+v", rule)
 		}
 	}
+}
+
+func embeddedRule(t *testing.T, config *Config, name string) *Rule {
+	t.Helper()
+	for _, rule := range config.Rules {
+		if rule.Name == name {
+			return rule
+		}
+	}
+	t.Fatalf("no embedded rule %q", name)
+	return nil
 }

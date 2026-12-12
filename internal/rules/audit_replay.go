@@ -23,6 +23,7 @@ func NewAuditReplay(config *Config, writer AlertWriter) (*AuditReplay, error) {
 	}
 	replay := &AuditReplay{engine: engine}
 	engine.projectReplayEvidence = true
+	engine.holdSuppressed = true
 	engine.clock = func() time.Time { return time.Unix(0, replay.watermark).UTC() }
 	return replay, nil
 }

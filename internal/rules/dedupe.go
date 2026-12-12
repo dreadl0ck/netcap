@@ -25,10 +25,10 @@ type dedupeEntry struct {
 
 var credentialEndpointKey = []string{"SrcIP", "DstIP", "User", "Service"}
 
-// ruleDuplicate reports whether rule already alerted for this record's
-// dedupe_by key within its window. Records missing a key field are not
-// deduplicated.
-func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope string) bool {
+// ruleDedupe reports whether rule already alerted for this record's dedupe_by
+// key within its window, and returns the key. Records missing a key field are
+// not deduplicated and return "".
+func (e *Engine) ruleDedupe(rule *Rule, record types.AuditRecord, scope string) (bool, string) {
 	key, ok := sequenceKey(record, rule.DedupeBy)
 	if ok && rule.FoldCase {
 		key = foldASCII(key)
@@ -52,7 +52,7 @@ func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope strin
 		key = strconv.Quote(scope) + ":" + key
 	}
 	if !ok || len(key) > 4096 {
-		return false
+		return false, ""
 	}
 	now := e.recordEvalTime(record)
 	e.mu.Lock()
@@ -69,11 +69,11 @@ func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope strin
 		entry := elem.Value.(*dedupeEntry)
 		window := int64(rule.DedupeWindow) * int64(time.Second)
 		if window == 0 || now >= entry.at && uint64(now)-uint64(entry.at) < uint64(window) || now < entry.at {
-			return true
+			return true, key
 		}
 		entry.at = now
 		state.lru.MoveToBack(elem)
-		return false
+		return false, key
 	}
 	for len(state.seen) >= maxDedupeKeys {
 		front := state.lru.Front()
@@ -81,5 +81,5 @@ func (e *Engine) ruleDuplicate(rule *Rule, record types.AuditRecord, scope strin
 		state.lru.Remove(front)
 	}
 	state.seen[key] = state.lru.PushBack(&dedupeEntry{key: key, at: now})
-	return false
+	return false, key
 }

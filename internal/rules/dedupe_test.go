@@ -137,7 +137,12 @@ func TestDirectoryTraversalAlertsOncePerClientPerCooldown(t *testing.T) {
 		t.Fatalf("a scan alerted %d times inside the cooldown", len(alerts))
 	}
 	send(5*time.Second, "10.0.0.9", traversal, 20)
+	// The cooldown matches the per-request rule's 30 minutes (N15c).
 	send(6*time.Minute, "10.0.0.1", traversal, 20)
+	if len(alerts) != 2 {
+		t.Fatalf("a scan alerted again after 6 minutes: %v", alerts)
+	}
+	send(31*time.Minute, "10.0.0.1", traversal, 20)
 	if len(alerts) != 3 || alerts[1].SrcIP != "10.0.0.9" || alerts[2].SrcIP != "10.0.0.1" {
 		t.Fatalf("want one alert per client and cooldown, got %d: %v", len(alerts), alerts)
 	}

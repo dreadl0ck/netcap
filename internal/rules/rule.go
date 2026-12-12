@@ -87,6 +87,11 @@ type Rule struct {
 	DedupeBy     []string `yaml:"dedupe_by,omitempty"`
 	DedupeWindow int      `yaml:"dedupe_window,omitempty"`
 
+	// CountSuppressed holds each dedupe_by alert during post-capture replay
+	// until its window closes and records the matches it suppressed in Count,
+	// FirstSeen and LastSeen; suppressed threshold groups become Examples.
+	CountSuppressed bool `yaml:"count_suppressed,omitempty"`
+
 	// Kind is "finding" or "inventory". Unset, info-severity rules are
 	// inventory. Alert views list findings unless asked for inventory.
 	Kind string `yaml:"kind,omitempty"`
@@ -366,6 +371,9 @@ func CompileRules(config *Config) error {
 					return fmt.Errorf("rule %s: dedupe_by: %w", rule.Name, err)
 				}
 			}
+		}
+		if rule.CountSuppressed && len(rule.DedupeBy) == 0 {
+			return fmt.Errorf("rule %s: count_suppressed needs dedupe_by", rule.Name)
 		}
 		if rule.DedupeWindow < 0 || rule.DedupeWindow > maxSequenceWithinSeconds || rule.DedupeWindow > 0 && len(rule.DedupeBy) == 0 {
 			return fmt.Errorf("rule %s: dedupe_window needs dedupe_by and must be within 0..%d", rule.Name, maxSequenceWithinSeconds)

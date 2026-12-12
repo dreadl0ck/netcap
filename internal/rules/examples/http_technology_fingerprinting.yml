@@ -16,7 +16,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)nginx")
     severity: info
     tags: ["fingerprinting", "nginx", "webserver"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Apache Detection
@@ -26,7 +26,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Apache")
     severity: info
     tags: ["fingerprinting", "apache", "webserver"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Microsoft IIS Detection
@@ -36,7 +36,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Microsoft-IIS")
     severity: info
     tags: ["fingerprinting", "iis", "webserver", "microsoft"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # LiteSpeed Detection
@@ -46,7 +46,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)LiteSpeed")
     severity: info
     tags: ["fingerprinting", "litespeed", "webserver"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Caddy Detection
@@ -56,7 +56,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Caddy")
     severity: info
     tags: ["fingerprinting", "caddy", "webserver"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -70,7 +70,7 @@ rules:
     expression: ResponseHeader["X-AspNet-Version"] != "" || ResponseHeader["X-AspNetMvc-Version"] != "" || MatchesPattern(ResponseHeader["Server"], "(?i)Microsoft-IIS") || MatchesPattern(ResponseHeader["Set-Cookie"], "ASP\\.NET_SessionId")
     severity: info
     tags: ["fingerprinting", "aspnet", "framework", "microsoft"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # PHP Detection
@@ -80,7 +80,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)PHP") || MatchesPattern(ResponseHeader["Set-Cookie"], "PHPSESSID")
     severity: info
     tags: ["fingerprinting", "php", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Node.js Detection
@@ -90,7 +90,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)(Express|Node\\.js)")
     severity: info
     tags: ["fingerprinting", "nodejs", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Express.js Detection
@@ -100,7 +100,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)Express")
     severity: info
     tags: ["fingerprinting", "expressjs", "nodejs", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Django Detection
@@ -110,7 +110,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)(csrftoken|sessionid)") && MatchesPattern(ResponseHeader["Server"], "(?i)(WSGIServer|gunicorn|uwsgi)")
     severity: info
     tags: ["fingerprinting", "django", "python", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Flask Detection
@@ -120,7 +120,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)(Werkzeug|Flask)") || (MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)session") && MatchesPattern(ResponseHeader["Server"], "(?i)(gunicorn|uwsgi)"))
     severity: info
     tags: ["fingerprinting", "flask", "python", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Ruby on Rails Detection
@@ -130,7 +130,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)_.*_session") || MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)(Phusion Passenger|Rack)")
     severity: info
     tags: ["fingerprinting", "rails", "ruby", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Java/JSP Detection
@@ -140,7 +140,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Set-Cookie"], "JSESSIONID") || MatchesPattern(ResponseHeader["Server"], "(?i)(Tomcat|Jetty|WildFly|JBoss|WebLogic|WebSphere)")
     severity: info
     tags: ["fingerprinting", "java", "jsp", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Spring Framework Detection
@@ -150,7 +150,7 @@ rules:
     expression: HeaderValue(ResponseHeader, "X-Application-Context") != "" || MatchesPattern(HeaderValue(ResponseHeader, "Set-Cookie"), "(?i)SPRING")
     severity: info
     tags: ["fingerprinting", "spring", "java", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Laravel Detection
@@ -160,7 +160,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)(laravel_session|XSRF-TOKEN)")
     severity: info
     tags: ["fingerprinting", "laravel", "php", "framework"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -174,7 +174,7 @@ rules:
     expression: MatchesPattern(URL, "(?i)(/wp-content/|/wp-includes/|/wp-admin/|/wp-json/)") || MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)WordPress") || MatchesPattern(ResponseHeader["Link"], "(?i)wp-json")
     severity: info
     tags: ["fingerprinting", "wordpress", "cms", "php"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Drupal Detection
@@ -184,7 +184,7 @@ rules:
     expression: MatchesPattern(HeaderValue(ResponseHeader, "X-Generator"), "(?i)Drupal") || HeaderValue(ResponseHeader, "X-Drupal-Cache") != "" || MatchesPattern(URL, "(?i)(^|/)(sites/(default|all)/|core/misc/drupal[.]js)")
     severity: info
     tags: ["fingerprinting", "drupal", "cms", "php"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Joomla Detection
@@ -194,7 +194,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["X-Content-Encoded-By"], "(?i)Joomla") || MatchesPattern(URL, "(?i)(/components/|/modules/|/templates/com_)")
     severity: info
     tags: ["fingerprinting", "joomla", "cms", "php"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Magento Detection
@@ -204,7 +204,7 @@ rules:
     expression: HasHeaderPrefix(ResponseHeader, "X-Magento-") || MatchesPattern(HeaderValue(ResponseHeader, "Set-Cookie"), "(?i)frontend=") || MatchesPattern(URL, "(?i)/magento/")
     severity: info
     tags: ["fingerprinting", "magento", "ecommerce", "php"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Shopify Detection
@@ -214,7 +214,7 @@ rules:
     expression: HeaderValue(ResponseHeader, "X-Shopify-Stage") != "" || MatchesPattern(Host, "(?i)myshopify\\.com")
     severity: info
     tags: ["fingerprinting", "shopify", "ecommerce", "saas"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -228,7 +228,7 @@ rules:
     expression: ResponseHeader["CF-Ray"] != "" || MatchesPattern(ResponseHeader["Server"], "(?i)cloudflare")
     severity: info
     tags: ["fingerprinting", "cdn", "cloudflare", "waf"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Akamai Detection
@@ -238,7 +238,7 @@ rules:
     expression: ResponseHeader["X-Akamai-Transformed"] != "" || ResponseHeader["Akamai-Cache-Status"] != "" || ResponseHeader["X-Akamai-Request-ID"] != ""
     severity: info
     tags: ["fingerprinting", "cdn", "akamai"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # AWS CloudFront Detection
@@ -248,7 +248,7 @@ rules:
     expression: ResponseHeader["X-Amz-Cf-Id"] != "" || ResponseHeader["X-Amz-Cf-Pop"] != "" || MatchesPattern(ResponseHeader["Via"], "(?i)CloudFront")
     severity: info
     tags: ["fingerprinting", "cdn", "aws", "cloudfront"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Fastly CDN Detection
@@ -258,7 +258,7 @@ rules:
     expression: ResponseHeader["Fastly-Restarts"] != "" || MatchesPattern(ResponseHeader["X-Served-By"], "(?i)cache.*fastly") || MatchesPattern(ResponseHeader["Via"], "(?i)fastly")
     severity: info
     tags: ["fingerprinting", "cdn", "fastly"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Cloudflare cache indicators
@@ -268,7 +268,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["X-Cache"], "(?i)cloudflare") || ResponseHeader["CF-Cache-Status"] != ""
     severity: info
     tags: ["fingerprinting", "cdn", "cloudflare"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Varnish Cache Detection
@@ -278,7 +278,7 @@ rules:
     expression: ResponseHeader["X-Varnish"] != "" || MatchesPattern(ResponseHeader["Via"], "(?i)varnish")
     severity: info
     tags: ["fingerprinting", "varnish", "cache"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Nginx Caching
@@ -288,7 +288,7 @@ rules:
     expression: ResponseHeader["X-Nginx-Cache-Status"] != "" || MatchesPattern(ResponseHeader["X-Cache"], "(?i)nginx")
     severity: info
     tags: ["fingerprinting", "nginx", "cache"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -302,7 +302,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)HAProxy")
     severity: info
     tags: ["fingerprinting", "haproxy", "load-balancer"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # F5 BIG-IP Detection
@@ -312,7 +312,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Set-Cookie"], "(?i)BIGipServer") || MatchesPattern(ResponseHeader["Server"], "(?i)BigIP")
     severity: info
     tags: ["fingerprinting", "f5", "big-ip", "load-balancer"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Squid Proxy Detection
@@ -322,7 +322,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)squid") || MatchesPattern(ResponseHeader["Via"], "(?i)squid")
     severity: info
     tags: ["fingerprinting", "squid", "proxy"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -336,7 +336,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Mod_Security") || ResponseHeader["X-Mod-Security-Message"] != ""
     severity: info
     tags: ["fingerprinting", "modsecurity", "waf"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # AWS WAF Detection
@@ -346,7 +346,7 @@ rules:
     expression: ResponseHeader["X-Amzn-RequestId"] != "" || ResponseHeader["X-Amzn-Trace-Id"] != ""
     severity: info
     tags: ["fingerprinting", "aws", "waf"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Cloudflare WAF Block
@@ -382,7 +382,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Apache.*Tomcat")
     severity: info
     tags: ["fingerprinting", "tomcat", "java", "app-server"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Jetty Detection
@@ -392,7 +392,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Jetty")
     severity: info
     tags: ["fingerprinting", "jetty", "java", "app-server"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Gunicorn Detection
@@ -402,7 +402,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)gunicorn")
     severity: info
     tags: ["fingerprinting", "gunicorn", "python", "wsgi"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # uWSGI Detection
@@ -412,7 +412,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)uwsgi")
     severity: info
     tags: ["fingerprinting", "uwsgi", "python"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Passenger Detection
@@ -422,7 +422,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)Phusion Passenger") || MatchesPattern(ResponseHeader["X-Powered-By"], "(?i)Phusion Passenger")
     severity: info
     tags: ["fingerprinting", "passenger", "ruby", "app-server"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # ========================================
@@ -436,7 +436,7 @@ rules:
     expression: MatchesPattern(ResponseHeader["Via"], "(?i)heroku") || MatchesPattern(Host, "(?i)\\.herokuapp\\.com")
     severity: info
     tags: ["fingerprinting", "heroku", "paas"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Vercel Detection
@@ -446,7 +446,7 @@ rules:
     expression: ResponseHeader["X-Vercel-Id"] != "" || MatchesPattern(ResponseHeader["Server"], "(?i)Vercel") || MatchesPattern(Host, "(?i)\\.vercel\\.app")
     severity: info
     tags: ["fingerprinting", "vercel", "paas"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # Netlify Detection
@@ -456,7 +456,7 @@ rules:
     expression: ResponseHeader["X-Nf-Request-Id"] != "" || MatchesPattern(ResponseHeader["Server"], "(?i)Netlify") || MatchesPattern(Host, "(?i)\\.netlify\\.app")
     severity: info
     tags: ["fingerprinting", "netlify", "paas"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true
 
   # GitHub Pages Detection
@@ -466,5 +466,5 @@ rules:
     expression: MatchesPattern(ResponseHeader["Server"], "(?i)GitHub\\.com") || MatchesPattern(Host, "(?i)\\.github\\.io")
     severity: info
     tags: ["fingerprinting", "github", "pages"]
-    dedupe_by: [ServerIP, ServerPort]
+    dedupe_by: [ServerIP]
     enabled: true

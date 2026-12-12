@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,27 +113,30 @@ func TestShowcaseRoleAndLegacyOSControls(t *testing.T) {
 	os := exampleRules(t, "asset_discovery.yml")["Legacy Windows OS Detected"]
 	if matches(t, os, &types.DeviceProfile{OS: "MSFT 5.0"}) || !matches(t, os, &types.DeviceProfile{OS: "Windows 7"}) {
 		t.Fatal("DHCP vendor class mistaken for Windows version")
-	}
-}
+	}}
 
+// Saved copies of the inventory rules as v0.16.22 (no dedupe_by) and v0.16.23
+// (one row per server port) shipped them migrate; edited copies do not.
 func TestShowcaseInventoryMigrationPreservesCustomizations(t *testing.T) {
 	pack := exampleRules(t, "http_technology_fingerprinting.yml")
 	for _, current := range pack {
 		if !current.Enabled {
 			continue
 		}
-		old := current.SavedCopy()
-		old.DedupeBy = nil
-		digest := sha256.Sum256(legacyComparable(&old))
-		if legacyV01622[old.Name] != hex.EncodeToString(digest[:]) {
-			t.Fatalf("snapshot missing or altered: %s", old.Name)
-		}
-		if got := migrateLegacyPredicate(current, &old); len(got.DedupeBy) != 2 {
-			t.Fatalf("saved rule did not migrate: %s", old.Name)
-		}
-		old.Expression += " && StatusCode == 200"
-		if got := migrateLegacyPredicate(current, &old); len(got.DedupeBy) != 0 {
-			t.Fatalf("operator rule overwritten: %s", old.Name)
+		for release, dedupeBy := range [][]string{nil, {"ServerIP", "ServerPort"}} {
+			old := current.SavedCopy()
+			old.DedupeBy = dedupeBy
+			digest := sha256.Sum256(legacyComparable(&old))
+			if legacyDigestSets[release][old.Name] != hex.EncodeToString(digest[:]) {
+				t.Fatalf("snapshot %d missing or altered: %s", release, old.Name)
+			}
+			if got := migrateLegacyPredicate(current, &old); !slices.Equal(got.DedupeBy, current.DedupeBy) {
+				t.Fatalf("saved rule did not migrate: %s", old.Name)
+			}
+			old.Expression += " && StatusCode == 200"
+			if got := migrateLegacyPredicate(current, &old); !slices.Equal(got.DedupeBy, dedupeBy) {
+				t.Fatalf("operator rule overwritten: %s", old.Name)
+			}
 		}
 	}
 }
@@ -152,6 +156,9 @@ func TestShowcaseDNSCooldownFoldsQuestionCase(t *testing.T) {
 		if _, err := r.Evaluate(dnsMessage(at(time.Duration(i)*time.Second), "10.0.0.2", "8.8.8.8", name, 1, false)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := r.Finalize(); err != nil {
+		t.Fatal(err)
 	}
 	if count != 1 {
 		t.Fatalf("one name generated %d alerts", count)
