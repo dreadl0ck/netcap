@@ -205,7 +205,7 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 	// JA4 Client Hello fingerprint, credited to the sender only
 	var ch *tlsx.ClientHello
 	if source {
-		ch = tlsx.GetClientHello(i.Packet)
+		ch = packetClientHello(i.Packet)
 	}
 	if ch != nil {
 		if ch.SNI != "" {
@@ -292,8 +292,9 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bo
 	if !source {
 		return
 	}
-	// Handle JA4 (TLS Client Hello) fingerprinting
-	ch := tlsx.GetClientHello(i.Packet)
+	// Handle JA4 (TLS Client Hello) fingerprinting; Connection credits hellos
+	// split across segments (hostHelloCredit.apply).
+	ch := packetClientHello(i.Packet)
 	if ch != nil {
 		if ch.SNI != "" {
 			if p.SNIs == nil {
@@ -324,6 +325,50 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bo
 			p.Ja4SFingerprints = addUniqueString(p.Ja4SFingerprints, ja4sfp)
 		}
 	}
+}
+
+// apply adds a hello the Connection decoder reassembled to the sender's Host.
+// Host saw the hello's first segment, so the sender exists whenever Host runs.
+func (c *hostHelloCredit) apply() {
+	if c == nil {
+		return
+	}
+	hosts.operations.RLock()
+	defer hosts.operations.RUnlock()
+	if conf != nil && conf.AggregateStore != nil {
+		_ = conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
+			if _, found, err := tx.Get("host/base/" + c.addr); err != nil || !found {
+				return err
+			}
+			encoded := storageKey(c.addr)
+			delta := &types.Host{Ja4Fingerprints: []string{c.ja4}}
+			if c.sni != "" {
+				delta.SNIs = map[string]int64{c.sni: 1}
+			}
+			if err := putHostProperties(tx, "host/fields/"+encoded+"/", delta); err != nil {
+				return err
+			}
+			// A live flush rewrites the host although its packet count is unchanged.
+			return tx.DeleteKey("host/flushed/" + encoded)
+		})
+		return
+	}
+	hosts.Lock()
+	p := hosts.Items[c.addr]
+	hosts.Unlock()
+	if p == nil {
+		return
+	}
+	p.Lock()
+	defer p.Unlock()
+	if c.sni != "" {
+		if p.SNIs == nil {
+			p.SNIs = make(map[string]int64)
+		}
+		p.SNIs[c.sni]++
+	}
+	p.Ja4Fingerprints = addUniqueString(p.Ja4Fingerprints, c.ja4)
+	p.flushedPackets = -1
 }
 
 // handleDHCPFingerprinting handles DHCP fingerprinting for an IP profile

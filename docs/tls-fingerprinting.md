@@ -41,7 +41,7 @@ See [protocol experiments](protocol-experiments.md) for plaintext analysis of tr
 
 `Connection.Ja4` retains the BSD-licensed client fingerprint. `Connection.TorEvidence` distinguishes `dpi`, a Tor-like `certificate` candidate, and `client-ja4-sni` correlation. Correlation requires observed TCP initiation, the same capture scope, client and JA4, a Tor-shaped SNI, and a corroborated profile within 30 minutes. Certificate shape and correlated profiles are supporting evidence, not proof that a session used Tor.
 
-`Connection.Ja4` and `Connection.Sni` are read from a ClientHello carried in one TCP segment. A ClientHello split across segments, common with post-quantum key shares, leaves both empty and takes no part in `client-ja4-sni` correlation. The `TLSClientHello` record carries the JA4 of the reassembled hello in either case.
+`Connection.Ja4` and `Connection.Sni` come from the connection's first ClientHello. A hello split across TCP segments, as every hello with a post-quantum key share is, is reassembled from the sender's in-order segments up to one TLS record (16 KiB) and credited to the sender's `Host` as well. A gap, reset or close before the record completes leaves both fields empty; out-of-order segments and a hello fragmented over several TLS records are left to the `TLSClientHello` record, which reassembles the stream. With JA4+, `ClientHelloTimestamp` is the time of the hello's first segment.
 
 ## Certificate observation and assessment
 

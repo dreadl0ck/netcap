@@ -36,7 +36,7 @@ func marshalConnection(c *connection) ([]byte, error) {
 		return nil, err
 	}
 	var flags uint8
-	for i, flag := range []bool{c.archived, c.tcpClosed, c.tcpSynSeen, c.finClient, c.finServer, c.flushed} {
+	for i, flag := range []bool{c.archived, c.tcpClosed, c.tcpSynSeen, c.finClient, c.finServer, c.flushed, c.helloDone} {
 		if flag {
 			flags |= 1 << i
 		}
@@ -56,6 +56,11 @@ func marshalConnection(c *connection) ([]byte, error) {
 		}
 		buffer.WriteString(text)
 	}
+	hello := marshalHelloAssembly(c.hello)
+	if err = binary.Write(&buffer, binary.LittleEndian, uint32(len(hello))); err != nil {
+		return nil, err
+	}
+	buffer.Write(hello)
 	return buffer.Bytes(), nil
 }
 
@@ -79,7 +84,7 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	if err := binary.Read(reader, binary.LittleEndian, &state); err != nil {
 		return nil, err
 	}
-	var texts [3]string
+	var texts [4][]byte
 	for i := range texts {
 		if err := binary.Read(reader, binary.LittleEndian, &length); err != nil {
 			return nil, err
@@ -87,16 +92,19 @@ func unmarshalConnection(data []byte) (*connection, error) {
 		if uint64(length) > uint64(reader.Len()) {
 			return nil, io.ErrUnexpectedEOF
 		}
-		raw := make([]byte, int(length))
-		if _, err := io.ReadFull(reader, raw); err != nil {
+		texts[i] = make([]byte, int(length))
+		if _, err := io.ReadFull(reader, texts[i]); err != nil {
 			return nil, err
 		}
-		texts[i] = string(raw)
 	}
 	if reader.Len() != 0 {
 		return nil, fmt.Errorf("trailing connection state bytes")
 	}
-	c := &connection{Connection: &record, clientIP: texts[0], clientPort: texts[1], sni: texts[2], packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0}
+	c := &connection{Connection: &record, clientIP: string(texts[0]), clientPort: string(texts[1]), sni: string(texts[2]), packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0, helloDone: state.Flags&64 != 0}
+	var err error
+	if c.hello, err = unmarshalHelloAssembly(texts[3]); err != nil {
+		return nil, err
+	}
 	if len(record.Applications) > 0 {
 		c.applications = make(map[string]struct{}, len(record.Applications))
 		for _, app := range record.Applications {
@@ -124,6 +132,9 @@ func putStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
 }
 
 func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
+	var credit *hostHelloCredit
+	// The store is not re-entrant: Host is credited after Do returns.
+	defer func() { credit.apply() }()
 	_ = conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
 		base := id.String()
 		key := "connection/current/" + base64.RawURLEncoding.EncodeToString([]byte(base))
@@ -170,6 +181,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 			return putStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, c.generation+1))
 		}
 		updateConnection(c, p, ll, nl, tl)
+		credit = c.takeHelloCredit()
 		return putStoredConnection(tx, key, c)
 	})
 }

@@ -103,10 +103,6 @@ type connection struct {
 	clientIP   string
 	clientPort string
 
-	// to break the initialization loop when accessing the connectionDecoder variable within the connection processor
-	// we simply set a reference to it when passing connections to the workers.
-	decoder *Decoder
-
 	// track unique applications detected via DPI
 	applications map[string]struct{}
 
@@ -135,6 +131,12 @@ type connection struct {
 
 	// TLS SNI (Server Name Indication)
 	sni string // SNI hostname from TLS ClientHello
+
+	// The first ClientHello sets Ja4 and sni; hello buffers it while it spans
+	// segments, and helloCredit passes a reassembled one on to Host.
+	helloDone   bool
+	hello       *helloAssembly
+	helloCredit *hostHelloCredit
 }
 
 // atomicConnMap contains all connections and provides synchronized access.
@@ -199,12 +201,8 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 			return err
 		}
 
-		cp := connectionProcessor{}
-		cp.initWorkers(decoderconfig.Instance.StreamBufferSize, decoderconfig.Instance.NumStreamWorkers)
-
 		conns.Lock()
-		cp.numTotal = len(conns.Items)
-
+		defer conns.Unlock()
 		// stable output order: Items is a map
 		idents := make([]string, 0, len(conns.Items))
 		for ident := range conns.Items {
@@ -217,21 +215,15 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 				seedConnectionTor(conns.Items[ident])
 			}
 		}
-		for _, ident := range idents {
-			conn := conns.Items[ident]
-			conn.decoder = decoder
-			cp.handleConnection(conn)
+		// The writer serializes records anyway; writing in key order keeps the
+		// output identical between runs, as the aggregate-store path does.
+		for i, ident := range idents {
+			writeConnectionRecord(decoder, conns.Items[ident])
+			if !decoderconfig.Instance.Quiet {
+				utils.ClearLine()
+				fmt.Print("processing remaining Connection audit records... ", "(", i+1, "/", len(idents), ")")
+			}
 		}
-		conns.Unlock()
-		cp.wg.Wait()
-
-		// CRITICAL: Stop all workers by sending nil, then close channels
-		for i, w := range cp.workers {
-			w <- nil            // Signal worker to exit
-			close(w)            // Close the channel
-			cp.workers[i] = nil // Nil out reference to help GC
-		}
-
 		return nil
 	},
 	// FlushState: Write current state without clearing in-memory data
@@ -367,7 +359,9 @@ retry:
 		}
 
 		updateConnection(conn, p, ll, nl, tl)
+		credit := conn.takeHelloCredit()
 		conn.Unlock()
+		credit.apply()
 	} else {
 		conns.Items[key] = makeConnection(p, connID, ll, nl, tl, 0)
 		conns.Unlock()
@@ -824,91 +818,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	}
 }
 
-// internal data structure to parallelize processing of Connection audit records
-// when the core engine is stopped and the stored connections are processed.
-type connectionProcessor struct {
-	sync.Mutex
-	workers    []chan *connection
-	numWorkers int
-	next       int
-	wg         sync.WaitGroup
-	numDone    int
-	numTotal   int
-	bufferSize int
-}
-
-// to process the streams in parallel
-// they are passed to several worker goroutines in round robin style.
-func (cp *connectionProcessor) handleConnection(conn *connection) {
-	cp.wg.Add(1)
-
-	// send the packetInfo to the decoder routine
-	cp.workers[cp.next] <- conn
-
-	// increment or reset next
-	if cp.numWorkers == cp.next+1 {
-		// reset
-		cp.next = 0
-	} else {
-		cp.next++
-	}
-}
-
-// worker spawns a new worker goroutine
-// and returns a channel for receiving input connections.
-// the wait group has already been incremented for each non-nil connection,
-// so wg.Done() must be called before returning for each item.
-func (cp *connectionProcessor) connectionWorker(wg *sync.WaitGroup) chan *connection {
-
-	// init channel to receive input connections
-	chanInput := make(chan *connection, cp.bufferSize)
-
-	// start worker
-	go func() {
-		for conn := range chanInput {
-			// nil conn is used to exit the loop,
-			// the processing logic will never send a streamReader in here that is nil
-			if conn == nil {
-				return
-			}
-
-			// Calculate JA4L fingerprints before writing
-			calculateJA4L(conn)
-			conn.decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
-
-			cp.Lock()
-			cp.numDone++
-
-			if !decoderconfig.Instance.Quiet {
-				utils.ClearLine()
-				fmt.Print("processing remaining Connection audit records... ", "(", cp.numDone, "/", cp.numTotal, ")")
-			}
-
-			cp.Unlock()
-			wg.Done()
-		}
-	}()
-
-	// return input channel
-	return chanInput
-}
-
-// spawn the configured number of workers.
-func (cp *connectionProcessor) initWorkers(bufferSize int, numStreamWorkers int) {
-	cp.bufferSize = bufferSize
-	// Zero workers would make handleConnection index an empty slice.
-	cp.workers = make([]chan *connection, max(numStreamWorkers, 1))
-
-	for i := range cp.workers {
-		cp.workers[i] = cp.connectionWorker(&cp.wg)
-	}
-
-	cp.numWorkers = len(cp.workers)
-}
-
-// writeConnectionRecord writes a connection record during periodic flushing.
-// This is a simpler version that doesn't use workers since we're flushing
-// existing state, not processing new packets.
+// writeConnectionRecord writes a connection's current state.
 func writeConnectionRecord(decoder *Decoder, conn *connection) {
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)

@@ -3,7 +3,6 @@
 package packet
 
 import (
-	"github.com/dreadl0ck/netcap/internal/decoder/tlshello"
 	"github.com/dreadl0ck/tlsx"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -27,14 +26,9 @@ func trackJA4LTiming(conn *connection, packet gopacket.Packet) {
 		}
 	}
 
-	if conn.clientHelloTimestamp == 0 {
-		if hello := tlsx.GetClientHello(packet); hello != nil {
-			conn.Ja4 = tlshello.JA4(hello)
-			conn.clientHelloTimestamp = timestamp
-			if hello.SNI != "" && conn.sni == "" {
-				conn.sni = hello.SNI
-			}
-		}
+	// JA4L measures from the hello's first segment, as the FoxIO reference does.
+	if started, ok := trackClientHello(conn, packet); ok {
+		conn.clientHelloTimestamp = started
 	}
 	if conn.serverHelloTimestamp == 0 {
 		if tlsx.GetServerHello(packet) != nil {
