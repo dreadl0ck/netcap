@@ -160,17 +160,46 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 // Allow all four dashboard charts to render concurrently.
 var connectionResponseSlots = make(chan struct{}, 4)
 
-func admitConnectionResponse(w http.ResponseWriter, r *http.Request) func() {
-	if r.Context().Err() != nil {
-		return nil
+// connectionResponseWait is how long a request queues for a response slot
+// before it gets 429: a page loading its table and four charts, or parallel MCP
+// list_connections calls, would otherwise fail at once.
+var connectionResponseWait = 5 * time.Second
+
+var errAdmissionTimeout = errors.New("admission wait expired")
+
+// acquireSlot takes a slot, waiting at most wait. A request that ends first
+// gets its context's error and holds nothing.
+func acquireSlot(ctx context.Context, slots chan struct{}, wait time.Duration) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	release := func() { <-slots }
 	select {
-	case connectionResponseSlots <- struct{}{}:
-		return func() { <-connectionResponseSlots }
+	case slots <- struct{}{}:
+		return release, nil
 	default:
-		RespondJSON(w, http.StatusTooManyRequests, map[string]string{"error": "connection inventory responses are busy"})
-		return nil
 	}
+	if wait <= 0 {
+		return nil, errAdmissionTimeout
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case slots <- struct{}{}:
+		return release, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, errAdmissionTimeout
+	}
+}
+
+func admitConnectionResponse(w http.ResponseWriter, r *http.Request) func() {
+	release, err := acquireSlot(r.Context(), connectionResponseSlots, connectionResponseWait)
+	if errors.Is(err, errAdmissionTimeout) {
+		RespondJSON(w, http.StatusTooManyRequests, map[string]string{"error": "connection inventory responses are busy"})
+	}
+	return release
 }
 
 func serveConnectionSnapshot(w http.ResponseWriter, r *http.Request, outDir string) *connectionSnapshot {

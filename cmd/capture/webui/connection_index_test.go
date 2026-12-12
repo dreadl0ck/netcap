@@ -187,6 +187,9 @@ func TestConnectionSnapshotBuildLimitKeepsCacheHitsAvailable(t *testing.T) {
 }
 
 func TestConnectionResponsesShareCapacityThroughWrite(t *testing.T) {
+	old := connectionResponseWait
+	t.Cleanup(func() { connectionResponseWait = old })
+	connectionResponseWait = 20 * time.Millisecond
 	s := newTimelineTestServer(t.TempDir())
 	request := func() *http.Request { return httptest.NewRequest(http.MethodGet, "/?limit=1", nil) }
 	charts := []http.HandlerFunc{s.handleConnectionsTopByTraffic, s.handleConnectionsProtocols, s.handleConnectionsApplications, s.handleConnectionsDuration}
@@ -208,9 +211,33 @@ func TestConnectionResponsesShareCapacityThroughWrite(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleConnections(w, request())
 	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "responses are busy") {
-		t.Fatalf("inventory with four chart writes in flight: %d %s", w.Code, w.Body)
+		t.Fatalf("inventory after waiting out four chart writes: %d %s", w.Code, w.Body)
 	}
+	// A request that ends while queued writes nothing and holds no slot.
+	connectionResponseWait = time.Minute
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan *httptest.ResponseRecorder)
+	go func() {
+		w := httptest.NewRecorder()
+		s.handleConnections(w, request().WithContext(ctx))
+		done <- w
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	if w = <-done; w.Body.Len() != 0 || len(connectionResponseSlots) != 4 {
+		t.Fatalf("canceled waiter wrote %q; %d slots held", w.Body, len(connectionResponseSlots))
+	}
+	// A queued request is served once a chart finishes, instead of failing.
+	go func() {
+		w := httptest.NewRecorder()
+		s.handleConnections(w, request())
+		done <- w
+	}()
+	time.Sleep(20 * time.Millisecond)
 	finish()
+	if w = <-done; w.Code != http.StatusOK {
+		t.Fatalf("queued inventory request: %d %s", w.Code, w.Body)
+	}
 	for i, response := range responses {
 		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "text/html" {
 			t.Fatalf("chart %d: %d %s", i, response.Code, response.Header().Get("Content-Type"))
@@ -218,8 +245,29 @@ func TestConnectionResponsesShareCapacityThroughWrite(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	s.handleConnections(w, request())
-	if w.Code != http.StatusOK {
+	if w.Code != http.StatusOK || len(connectionResponseSlots) != 0 {
 		t.Fatalf("inventory retry: %d %s", w.Code, w.Body)
+	}
+}
+
+// Forty parallel list_connections calls queue for the four response slots
+// instead of failing with 429 (MCP probe_stress).
+func TestParallelConnectionRequestsQueueForResponseSlots(t *testing.T) {
+	s := newTimelineTestServer(t.TempDir())
+	var wg sync.WaitGroup
+	codes := make([]int, 40)
+	for i := range codes {
+		wg.Go(func() {
+			w := httptest.NewRecorder()
+			s.handleConnections(w, httptest.NewRequest(http.MethodGet, "/?limit=1", nil))
+			codes[i] = w.Code
+		})
+	}
+	wg.Wait()
+	for i, code := range codes {
+		if code != http.StatusOK {
+			t.Fatalf("request %d: %d", i, code)
+		}
 	}
 }
 
