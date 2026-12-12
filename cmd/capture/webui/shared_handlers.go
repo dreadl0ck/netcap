@@ -950,7 +950,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 		}
 		if window != nil {
 			// The order is only known once the scan ends, so offset applies to the window.
-			if err := window.offerRecord(record, totalScanned, raw); err != nil {
+			if err := window.offerRecord(record, totalScanned); err != nil {
 				sendError(err.Error())
 				return
 			}
@@ -988,14 +988,19 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	}
 	if window != nil {
 		ordered := window.sorted()
-		for _, item := range ordered[min(offset, len(ordered)):] {
+		page := ordered[min(offset, len(ordered)):]
+		records, err := auditPageRecords(r.Context(), auditReader, page[:min(limit, len(page))], func(input io.Reader) io.Reader {
+			return auditContextReader{ctx: r.Context(), input: input}
+		})
+		if err != nil {
+			if r.Context().Err() == nil {
+				sendError(err.Error())
+			}
+			return
+		}
+		for _, record := range records {
 			if count >= limit || pageFull || r.Context().Err() != nil {
 				break
-			}
-			record, err := auditReader.DecodeRecord(item.frame)
-			if err != nil {
-				sendError(fmt.Sprintf("Failed to decode audit record: %v", err))
-				return
 			}
 			if emit(record) {
 				return

@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"reflect"
 	"strings"
@@ -109,6 +110,30 @@ func auditRecordReaderFromInput(file *os.File, reader io.Reader, compressed bool
 		delimitedReader: delimited.NewReader(reader),
 		commit:          commit,
 	}, nil
+}
+
+// rewind returns a reader over r's open file from its start, bounded by the
+// same commit. Closing it leaves the file open for r.
+func (r *AuditRecordReader) rewind(wrap func(io.Reader) io.Reader) (*AuditRecordReader, error) {
+	var input io.Reader = io.NewSectionReader(r.file, 0, math.MaxInt64)
+	if r.commit != nil {
+		input = io.LimitReader(input, r.commit.Bytes)
+	}
+	if wrap != nil {
+		input = wrap(input)
+	}
+	var gz *gzip.Reader
+	if r.gzReader != nil {
+		var err error
+		if gz, err = gzip.NewReader(input); err != nil {
+			return nil, err
+		}
+		input = gz
+		if wrap != nil {
+			input = wrap(input)
+		}
+	}
+	return &AuditRecordReader{reader: input, gzReader: gz, delimitedReader: delimited.NewReader(input), recordType: r.recordType, commit: r.commit}, nil
 }
 
 const maxAuditHeaderBytes = 1 << 20

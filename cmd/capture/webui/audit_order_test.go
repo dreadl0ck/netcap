@@ -360,7 +360,7 @@ func TestAuditWindowMatchesAFullSort(t *testing.T) {
 			digests := 0
 			for _, i := range rng.Perm(len(rows)) {
 				r := rows[i]
-				if err := w.offer(r.time, r.ordinal, []byte{byte(i)}, func() ([sha256.Size]byte, error) { digests++; return r.digest, nil }); err != nil {
+				if err := w.offer(r.time, r.ordinal, func() ([sha256.Size]byte, error) { digests++; return r.digest, nil }); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -383,16 +383,133 @@ func TestAuditWindowMatchesAFullSort(t *testing.T) {
 
 func TestAuditWindowRefusesToExceedItsBudget(t *testing.T) {
 	w := newAuditWindow(10, auditOrderAsc)
-	w.budget = 3 * (100 + auditItemOverhead)
-	frame := make([]byte, 100)
+	w.budget = 3 * auditItemOverhead
 	digest := func() ([sha256.Size]byte, error) { return [sha256.Size]byte{}, nil }
 	for i := range 3 {
-		if err := w.offer(int64(i), i, frame, digest); err != nil {
+		if err := w.offer(int64(i), i, digest); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.offer(3, 3, frame, digest); err != errAuditWindowFull {
+	if err := w.offer(3, 3, digest); err != errAuditWindowFull {
 		t.Fatalf("got %v, want %v", err, errAuditWindowFull)
+	}
+	// A full window replaces its last record without growing.
+	w = newAuditWindow(3, auditOrderAsc)
+	w.budget = 3 * auditItemOverhead
+	for i := range 6 {
+		if err := w.offer(int64(6-i), i, digest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := w.sorted(); len(got) != 3 || got[0].time != 1 || got[2].time != 3 {
+		t.Fatalf("window kept %+v", got)
+	}
+}
+
+// largeShuffledRequests writes n requests of about 2 KiB with distinct times in
+// shuffled storage order.
+func largeShuffledRequests(t *testing.T, n int) string {
+	t.Helper()
+	records := make([]*types.HTTP, n)
+	pad := strings.Repeat("x", 2048)
+	for i := range records {
+		records[i] = &types.HTTP{Timestamp: int64(10_000 + i), Method: "GET", URL: fmt.Sprintf("/r%05d", i), RequestHeader: map[string]string{"X-Pad": pad}}
+	}
+	return writeShuffledHTTP(t, records, 11)
+}
+
+// The window holds keys, not frames, so a deep ordered page fails only where
+// the keys exceed the budget (V1622-1: past ~150,000 Connection records every
+// asc/desc page failed while sort=storage worked).
+func TestAuditStreamDeepOrderedPagesHoldKeysOnly(t *testing.T) {
+	const n = 3000
+	file := largeShuffledRequests(t, n)
+	old := auditWindowBudget
+	t.Cleanup(func() { auditWindowBudget = old })
+	// Room for every key, while the frames alone are about 2,000 times larger.
+	auditWindowBudget = n * auditItemOverhead
+	for _, order := range []string{"asc", "desc"} {
+		page := requestAuditPage(t, file, "full=true&fields=URL&sort="+order+"&limit=50&offset=2950")
+		if len(page.errors) != 0 || len(page.urls) != 50 || page.complete["hasMore"] != false {
+			t.Fatalf("%s deep page: %v %d records %v", order, page.errors, len(page.urls), page.complete)
+		}
+		for i, got := range page.urls {
+			want := fmt.Sprintf("/r%05d", 2950+i)
+			if order == "desc" {
+				want = fmt.Sprintf("/r%05d", n-1-2950-i)
+			}
+			if got != want {
+				t.Fatalf("%s position %d: %s, want %s", order, 2950+i, got, want)
+			}
+		}
+	}
+	auditWindowBudget = 100 * auditItemOverhead
+	if page := requestAuditPage(t, file, "full=true&sort=asc&limit=50&offset=200"); len(page.errors) != 1 || !strings.Contains(page.errors[0], "memory budget") || len(page.urls) != 0 {
+		t.Fatalf("a window over its key budget: %v %d records", page.errors, len(page.urls))
+	}
+}
+
+// The second pass reads only the page's records and refuses a file whose
+// records no longer match the keys of the first pass.
+func TestAuditPageRecordsRejectAChangedFile(t *testing.T) {
+	rows := func(prefix string) []proto.Message {
+		out := make([]proto.Message, 20)
+		for i := range out {
+			out[i] = &types.HTTP{Timestamp: int64(i), Method: "GET", URL: fmt.Sprintf("/%s%02d", prefix, i)}
+		}
+		return out
+	}
+	dir := t.TempDir()
+	original := writeTimelineAuditFile(t, filepath.Join(dir), "HTTP", types.Type_NC_HTTP, rows("a"))
+	keys := func(path string) []auditItem {
+		r, err := NewAuditRecordReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err = r.ReadHeader(); err != nil {
+			t.Fatal(err)
+		}
+		w := newAuditWindow(20, auditOrderDesc)
+		for ordinal := 1; ; ordinal++ {
+			record, err := r.NextRecord()
+			if err != nil {
+				break
+			}
+			if err = w.offerRecord(record, ordinal); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.sorted()[5:8]
+	}
+	page := keys(original)
+	read := func(path string, page []auditItem) ([]proto.Message, error) {
+		r, err := NewAuditRecordReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err = r.ReadHeader(); err != nil {
+			t.Fatal(err)
+		}
+		return auditPageRecords(t.Context(), r, page, nil)
+	}
+	records, err := read(original, page)
+	if err != nil || len(records) != 3 {
+		t.Fatal(records, err)
+	}
+	for i, record := range records {
+		if got, want := record.(*types.HTTP).URL, fmt.Sprintf("/a%02d", 14-i); got != want {
+			t.Fatalf("record %d is %s, want %s", i, got, want)
+		}
+	}
+	changed := writeTimelineAuditFile(t, filepath.Join(dir, ".."), "HTTP", types.Type_NC_HTTP, rows("b"))
+	if _, err = read(changed, page); err != errAuditChanged {
+		t.Fatalf("changed file: %v", err)
+	}
+	shorter := writeTimelineAuditFile(t, t.TempDir(), "HTTP", types.Type_NC_HTTP, rows("a")[:10])
+	if _, err = read(shorter, page); err != errAuditChanged {
+		t.Fatalf("truncated file: %v", err)
 	}
 }
 

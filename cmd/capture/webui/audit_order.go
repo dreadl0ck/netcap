@@ -3,8 +3,10 @@ package webui
 import (
 	"bytes"
 	"container/heap"
+	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"sort"
 
 	"github.com/dreadl0ck/netcap/internal/rules"
@@ -21,13 +23,20 @@ const (
 )
 
 const (
-	// maxAuditWindowBytes bounds the frames an ordered page holds. The scan
-	// itself stops at maxFullAuditScanBytes, so this adds no new failure.
+	// maxAuditWindowBytes bounds the keys an ordered page holds: 64 bytes per
+	// record, about a million records. Frames are read again once the order is
+	// known, so they do not count twice against maxFullAuditScanBytes.
 	maxAuditWindowBytes = maxFullAuditScanBytes
-	auditItemOverhead   = 128
+	auditItemOverhead   = 64 // an auditItem plus slice growth
 )
 
-var errAuditWindowFull = errors.New("ordered page exceeds the memory budget; use sort=storage or a narrower filter")
+// auditWindowBudget is maxAuditWindowBytes; tests lower it.
+var auditWindowBudget = maxAuditWindowBytes
+
+var (
+	errAuditWindowFull = errors.New("ordered page exceeds the memory budget; use sort=storage or a narrower filter")
+	errAuditChanged    = errors.New("audit file changed during the ordered query; retry")
+)
 
 func parseAuditSort(value string) (string, error) {
 	switch value {
@@ -62,25 +71,24 @@ func auditRecordTime(message proto.Message) int64 {
 	return 0
 }
 
+// auditItem identifies a record by its sort key and its position in the file.
 type auditItem struct {
 	time    int64
 	digest  [sha256.Size]byte
 	ordinal int
-	frame   []byte
 }
 
-// auditWindow keeps the first n records of the requested order while the audit
-// streams past, instead of holding and sorting the whole file.
+// auditWindow keeps the keys of the first n records of the requested order
+// while the audit streams past, instead of holding and sorting the whole file.
 type auditWindow struct {
 	items  []auditItem
 	n      int
 	desc   bool
-	bytes  int
 	budget int
 }
 
 func newAuditWindow(n int, order string) *auditWindow {
-	return &auditWindow{n: n, desc: order == auditOrderDesc, budget: maxAuditWindowBytes}
+	return &auditWindow{n: n, desc: order == auditOrderDesc, budget: auditWindowBudget}
 }
 
 // compare orders by time, then content; the scan ordinal only separates records
@@ -117,7 +125,7 @@ func (w *auditWindow) Pop() any {
 
 // offer considers one matching record. The digest is only computed when the
 // record's time does not already place it after the whole window.
-func (w *auditWindow) offer(time int64, ordinal int, frame []byte, digest func() ([sha256.Size]byte, error)) error {
+func (w *auditWindow) offer(time int64, ordinal int, digest func() ([sha256.Size]byte, error)) error {
 	if w.n <= 0 {
 		return nil
 	}
@@ -132,34 +140,84 @@ func (w *auditWindow) offer(time int64, ordinal int, frame []byte, digest func()
 		return err
 	}
 	item := auditItem{time: time, digest: sum, ordinal: ordinal}
-	if full && w.compare(&item, &w.items[0]) >= 0 {
+	if full {
+		if w.compare(&item, &w.items[0]) < 0 {
+			w.items[0] = item
+			heap.Fix(w, 0)
+		}
 		return nil
 	}
-	item.frame = bytes.Clone(frame)
-	cost := len(item.frame) + auditItemOverhead
-	if full {
-		cost -= len(w.items[0].frame) + auditItemOverhead
-	}
-	if w.bytes+cost > w.budget {
+	if (len(w.items)+1)*auditItemOverhead > w.budget {
 		return errAuditWindowFull
 	}
-	w.bytes += cost
-	if full {
-		w.items[0] = item
-		heap.Fix(w, 0)
-	} else {
-		heap.Push(w, item)
-	}
+	heap.Push(w, item)
 	return nil
 }
 
-func (w *auditWindow) offerRecord(record proto.Message, ordinal int, frame []byte) error {
-	return w.offer(auditRecordTime(record), ordinal, frame, func() ([sha256.Size]byte, error) { return auditDigest(record) })
+func (w *auditWindow) offerRecord(record proto.Message, ordinal int) error {
+	return w.offer(auditRecordTime(record), ordinal, func() ([sha256.Size]byte, error) { return auditDigest(record) })
 }
 
-// sorted returns the retained records in the requested order.
+// sorted returns the retained records in the requested order. It sorts in
+// place, so the window takes no further offers.
 func (w *auditWindow) sorted() []auditItem {
-	out := append([]auditItem(nil), w.items...)
-	sort.Slice(out, func(i, j int) bool { return w.compare(&out[i], &out[j]) < 0 })
-	return out
+	sort.Slice(w.items, func(i, j int) bool { return w.compare(&w.items[i], &w.items[j]) < 0 })
+	return w.items
+}
+
+// auditPageRecords reads an ordered page's records in a second pass over the
+// same file, so the window never holds frames. Each record must still have its
+// first-pass time and digest.
+func auditPageRecords(ctx context.Context, r *AuditRecordReader, page []auditItem, wrap func(io.Reader) io.Reader) ([]proto.Message, error) {
+	if len(page) == 0 {
+		return nil, nil
+	}
+	second, err := r.rewind(wrap)
+	if err != nil {
+		return nil, err
+	}
+	defer second.Close()
+	if _, err = second.ReadHeader(); err != nil {
+		return nil, err
+	}
+	slots := make(map[int]int, len(page))
+	last := 0
+	for i, item := range page {
+		slots[item.ordinal] = i
+		last = max(last, item.ordinal)
+	}
+	records := make([]proto.Message, len(page))
+	for ordinal := 1; ordinal <= last; ordinal++ {
+		i, wanted := slots[ordinal]
+		if !wanted {
+			if err = second.delimitedReader.Skip(ctx); err != nil {
+				return nil, auditPassError(err)
+			}
+			continue
+		}
+		raw, err := second.delimitedReader.NextWithLimit(maxFullAuditFrameBytes)
+		if err != nil {
+			return nil, auditPassError(err)
+		}
+		record, err := second.DecodeRecord(raw)
+		if err != nil {
+			return nil, err
+		}
+		sum, err := auditDigest(record)
+		if err != nil {
+			return nil, err
+		}
+		if auditRecordTime(record) != page[i].time || sum != page[i].digest {
+			return nil, errAuditChanged
+		}
+		records[i] = record
+	}
+	return records, nil
+}
+
+func auditPassError(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return errAuditChanged
+	}
+	return err
 }
