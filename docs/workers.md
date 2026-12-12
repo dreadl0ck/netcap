@@ -17,7 +17,7 @@ More workers do not always give more throughput. Disk, parsing, native analyzers
 | Retained TCP payload: 64 MiB                 | `-max-retained-tcp-bytes` limits resident reader payload, including backing-store materialization, across all workers; zero is unlimited. |
 | Retained reassembly pages: 32 MiB            | `-max-retained-reassembly-bytes` limits allocated TCP page payload and metadata across all workers; zero is unlimited. |
 | TCP state: 64 MiB                           | `-max-retained-tcp-state-bytes` counts parser storage, backing-reader materialization and pool/connection credits; zero is unlimited. |
-| Encoded capture state: 32 MiB             | `-max-aggregate-state-bytes` bounds the resident Connection/Host/DeviceProfile/Service/Software/UDP/network cache and vulnerability/exploit deduplication keys, with excess state on disk; zero selects the in-memory implementation. |
+| Encoded capture state: 96 MiB             | `-max-aggregate-state-bytes` bounds the resident Connection/Host/DeviceProfile/Service/Software/UDP/network cache and vulnerability/exploit deduplication keys, with excess state on disk; zero selects the in-memory implementation. |
 | DPI automatic contexts                      | Up to 8; separate from protocol workers                                                                                                    |
 | Evidence index                              | 64 MiB of accounted storage plus record and link limits                                                                                    |
 | Optional packet retention                   | Default 32 MiB segments / 512 MiB retained                                                                                                 |
@@ -65,14 +65,14 @@ These are three separate storage limits. Together they do not add up to a 192 Mi
 
 ## Spill aggregate audit state
 
-`-max-aggregate-state-bytes` defaults to 33,554,432 bytes in the CLI. Connection,
+`-max-aggregate-state-bytes` defaults to 100,663,296 bytes (96 MiB) in the CLI. Connection,
 Host, DeviceProfile, Service and Software state use a private SQLite scratch file. Port/SNI counters,
 profile labels, contacts, service/software-flow membership and deferred-DPI samples are separate records, so an
 update does not rewrite an ever-growing aggregate.
 
 | Property | Contract |
 | --- | --- |
-| Cache | Encoded values, keys and 256 bytes per entry. State that fits the limit never touches the file (`diskReads`/`diskWrites` stay 0); the first eviction turns the cache into a write-back layer over it. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes |
+| Cache | Encoded values, keys and 256 bytes per entry. State that fits the limit never touches the file (`diskReads`/`diskWrites` stay 0); the first eviction writes the dirty state once in key order and turns the cache into a write-back layer of at most 4,096 entries over the file. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes. The 96 MiB default holds the nodpi state of the MAC floods sec-macof (58 MB) and macflood_13k (56 MB) and of 30,000 connections with an unfilled gap each (ooo30k, 82 MB); with DPI, macflood_13k reaches 140 MB and ooo30k 340 MB, and both spill |
 | Other memory | SQLite has a separate 1 MiB page cache and 16 KiB pages. Decoded output records, codec scratch and TCP reassembly are outside this limit |
 | User-agent cache | `LookupUserAgent` bounds the shared HTTP/mail result cache to 1 MiB of encoded results, keys and 256 bytes per entry, with at most 4,096 entries. Eviction reparses without dropping observations; uap-go's three ARC caches are separately configured with `CacheSize: 1024` and remain outside this byte budget |
 | Scratch lifecycle | `.netcap-aggregate-*.sqlite` uses mode `0600` on POSIX and the output directory's inherited ACL on Windows; normal cleanup removes it. It is not a restart/recovery log |

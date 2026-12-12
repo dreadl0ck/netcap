@@ -10,12 +10,24 @@ import (
 )
 
 // forceSpill puts a store in write-back mode, as its first eviction would.
-func forceSpill(s *Store) { s.spilled, s.index = true, nil }
+func forceSpill(s *Store) { s.spilled = true }
 
-// checkDirtyIndex verifies the invariants flushPrefix relies on: the index is
-// sorted and covers every dirty key.
+// checkDirtyIndex verifies the invariants flushPrefix and spill rely on: once
+// spilled the dirty-key index is sorted and covers every dirty key; before, the
+// key index covers every cached key and nothing is logged.
 func checkDirtyIndex(t *testing.T, s *Store) {
 	t.Helper()
+	for key := range s.cache {
+		if n := s.index.atLeast(key); n == nil || n.key != key {
+			t.Fatalf("cached key %q is missing from the key index", key)
+		}
+	}
+	if !s.spilled {
+		if len(s.dirtyKeys)+len(s.dirtyLog) != 0 {
+			t.Fatal("memory mode logged dirty keys")
+		}
+		return
+	}
 	if !slices.IsSorted(s.dirtyKeys) {
 		t.Fatal("dirty key index is not sorted")
 	}

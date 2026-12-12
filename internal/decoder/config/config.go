@@ -109,7 +109,7 @@ var DefaultConfig = &Config{
 	StreamBufferSize:              100,
 	MaxStreamBytes:                100 << 20, // Matches the default maximum extracted file size.
 	MaxRetainedTCPStateBytes:      64 << 20,
-	MaxAggregateStateBytes:        32 << 20,
+	MaxAggregateStateBytes:        defaults.MaxAggregateStateBytes,
 	MaxBufferedPagesPerConnection: 0, // unlimited by default
 	MaxBufferedPagesTotal:         0, // unlimited by default
 }

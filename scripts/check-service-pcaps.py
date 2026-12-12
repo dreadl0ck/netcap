@@ -297,7 +297,7 @@ def cli_alert_parity(binary, captures, sessions, data, root, env, dpi, timeout):
         out.mkdir(parents=True)
         command = [str(binary), "capture", "-read", str(data / "pcaps" / capture["name"]), "-out", str(out), "-http", "", "-quiet", "-y", "-rules", "embedded",
                    "-capture-evidence=true", "-capture-time-idle-expiry=false", "-dns-resolution-context=false", f"-dpi={dpi}", "-flow-exports=true", "-incremental-http=false",
-                   "-max-aggregate-state-bytes=33554432", "-max-retained-reassembly-bytes=0", "-max-retained-tcp-bytes=0", "-max-retained-tcp-state-bytes=0",
+                   "-max-aggregate-state-bytes=100663296", "-max-retained-reassembly-bytes=0", "-max-retained-tcp-bytes=0", "-max-retained-tcp-state-bytes=0",
                    "-network-detection=true", "-payload=false", "-retain-packets=false", "-reassemble-connections=true", "-writeincomplete=true", "-ignorefsmerr=true", "-allowmissinginit=true",
                    "-conns", "-fileStorage", "files", "-geoProviders", "dbip,geolite2", "-geoDB=false", "-file-config", str(service_out / "artifact-config.yml")]
         with (out / "cli.log").open("w") as log:

@@ -42,7 +42,8 @@ type Health struct {
 // operation is answered from the cache and its ordered key index without SQL.
 // From then on the cache is a write-back layer over the file, holding at most
 // maxSpilledEntries: state that outgrew the budget is read back from the file
-// either way, and a larger resident set only adds GC and index cost.
+// either way, and a larger resident set only adds GC and index cost. The key
+// index stays, so prefix deletes and Find never scan the cache.
 type Store struct {
 	mu         sync.Mutex
 	db         *sql.DB
@@ -50,10 +51,10 @@ type Store struct {
 	path       string
 	cache      map[string]*list.Element
 	dirty      map[string]*entry
-	dirtyKeys  []string // sorted; holds every key of dirty, plus stale keys that flushRange skips
-	dirtyLog   []string // keys dirtied since the last merge into dirtyKeys
+	dirtyKeys  []string // once spilled: sorted; every key of dirty, plus stale keys that flushRange skips
+	dirtyLog   []string // once spilled: keys dirtied since the last merge into dirtyKeys
 	lru        list.List
-	index      *keyIndex // every cached key, ordered; nil once spilled
+	index      *keyIndex // every cached key, ordered
 	spilled    bool      // a row has reached the file
 	health     Health
 	err        error
@@ -178,9 +179,7 @@ func (s *Store) uncache(element *list.Element) {
 	s.lru.Remove(element)
 	delete(s.cache, e.key)
 	delete(s.dirty, e.key)
-	if s.index != nil {
-		s.index.remove(e.key)
-	}
+	s.index.remove(e.key)
 }
 
 // remember caches a value, evicting least recently used entries over the
@@ -199,7 +198,7 @@ func (s *Store) remember(key string, value []byte, dirty, cold bool) error {
 	e := &entry{key: key, value: value, dirty: dirty}
 	cost := charge(e)
 	if cost > s.health.LimitBytes {
-		if indexed && s.index != nil {
+		if indexed {
 			s.index.remove(key)
 		}
 		if err := s.spill(); err != nil {
@@ -226,12 +225,14 @@ func (s *Store) remember(key string, value []byte, dirty, cold bool) error {
 	} else {
 		s.cache[key] = s.lru.PushFront(e)
 	}
-	if !indexed && s.index != nil {
+	if !indexed {
 		s.index.insert(key)
 	}
 	if dirty {
 		s.dirty[key] = e
-		if !wasDirty {
+		// In memory mode the key index orders the dirty set for spill();
+		// logging there re-sorted the whole dirty set every 16,384 new keys.
+		if !wasDirty && s.spilled {
 			s.logDirty(key)
 		}
 	}
@@ -243,17 +244,22 @@ func (s *Store) remember(key string, value []byte, dirty, cold bool) error {
 // maxSpilledEntries bounds the cache once the store has spilled.
 const maxSpilledEntries = 4096
 
-// spill switches to write-back mode: one key-ordered pass writes every dirty
-// entry, then the least recently used clean entries are dropped down to
-// maxSpilledEntries. The key index is dropped: range reads now go to the file,
-// and scanning a cache this small is cheaper than keeping it ordered.
+// spill switches to write-back mode: one pass in key-index order writes every
+// dirty entry, then the least recently used clean entries are dropped down to
+// maxSpilledEntries.
 func (s *Store) spill() error {
 	if s.spilled {
 		return nil
 	}
-	s.spilled, s.index = true, nil
-	if err := (&Tx{store: s}).flushRange(""); err != nil {
-		return err
+	s.spilled = true
+	for n := s.index.atLeast(""); n != nil; n = n.next[0] {
+		if e := s.dirty[n.key]; e != nil {
+			if err := s.write(e); err != nil {
+				// Index what is still dirty so a later range read retries it.
+				s.rebuildDirtyKeys()
+				return err
+			}
+		}
 	}
 	for len(s.cache) > maxSpilledEntries {
 		s.uncache(s.lru.Back())
@@ -318,18 +324,10 @@ func (t *Tx) Delete(prefix string) error {
 			return err
 		}
 	}
-	if s.index != nil {
-		for n := s.index.atLeast(prefix); n != nil && strings.HasPrefix(n.key, prefix); {
-			next := n.next[0]
-			s.uncache(s.cache[n.key])
-			n = next
-		}
-		return nil
-	}
-	for key, element := range s.cache {
-		if strings.HasPrefix(key, prefix) {
-			s.uncache(element)
-		}
+	for n := s.index.atLeast(prefix); n != nil && strings.HasPrefix(n.key, prefix); {
+		next := n.next[0]
+		s.uncache(s.cache[n.key])
+		n = next
 	}
 	return nil
 }
@@ -409,13 +407,9 @@ func (t *Tx) Find(prefix, upper string, descending bool) (string, []byte, bool, 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", nil, false, err
 	}
-	for candidate, element := range s.cache {
-		if candidate < prefix || candidate >= prefixEnd(prefix) || upper != "" && candidate > upper {
-			continue
-		}
-		if !found || descending && candidate > key || !descending && candidate < key || candidate == key {
-			key, value, found = candidate, element.Value.(*entry).value, true
-		}
+	// A cached key at least as near replaces the row: the cache is newer.
+	if n := s.nearestCached(prefix, upper, descending); n != nil && (!found || descending && n.key >= key || !descending && n.key <= key) {
+		key, value, found = n.key, s.cache[n.key].Value.(*entry).value, true
 	}
 	return key, append([]byte(nil), value...), found, nil
 }

@@ -20,6 +20,8 @@ import (
 
 	"github.com/mark3labs/mcp-go/client"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/dreadl0ck/netcap/defaults"
 )
 
 func TestHuntCLIRegressions(t *testing.T) {
@@ -117,7 +119,7 @@ func TestHuntCLIRegressions(t *testing.T) {
 		if manifest.Producer.Commit != buildCommit {
 			t.Fatal("capture producer lost build commit", manifest.Producer.Commit)
 		}
-		if manifest.Config.MaxAggregateStateBytes != 32<<20 {
+		if manifest.Config.MaxAggregateStateBytes != defaults.MaxAggregateStateBytes {
 			t.Fatal("CLI did not enable the default aggregate cache", manifest.Config)
 		}
 		data, err = os.ReadFile(filepath.Join(out, "AggregateStateHealth.json"))
@@ -129,7 +131,7 @@ func TestHuntCLIRegressions(t *testing.T) {
 			DiskWrites            uint64
 		}
 		// The fixture's state fits the default budget, so it never reaches the file.
-		if err = json.Unmarshal(data, &health); err != nil || health.LimitBytes != 32<<20 || health.PeakBytes == 0 || health.PeakBytes > health.LimitBytes || health.DiskWrites != 0 {
+		if err = json.Unmarshal(data, &health); err != nil || health.LimitBytes != defaults.MaxAggregateStateBytes || health.PeakBytes == 0 || health.PeakBytes > health.LimitBytes || health.DiskWrites != 0 {
 			t.Fatalf("aggregate cache was not exercised in memory: %s %v", data, err)
 		}
 		if paths, err := filepath.Glob(filepath.Join(out, ".netcap-aggregate-*")); err != nil || len(paths) > 0 {

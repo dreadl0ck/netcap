@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Until the budget forces a row out, the file is empty and no operation needs
@@ -218,5 +219,90 @@ func TestFirstSpillWritesOnceAndTrimsTheCache(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Memory mode keeps no dirty-key log: the key index orders the dirty set when
+// the store spills. The log re-sorted the whole dirty set every 16,384 new
+// keys, which made filling a large budget quadratic (V1622-2).
+func TestMemoryModeKeepsNoDirtyKeyLog(t *testing.T) {
+	const n = 40_000
+	s, err := Open(t.TempDir(), 1<<30, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err = s.Do(func(tx *Tx) error {
+		for i := range n {
+			if err := tx.Put(fmt.Sprintf("k/%08x", uint32(i)*2654435761), []byte("v")); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.dirtyKeys)+len(s.dirtyLog) != 0 || len(s.dirty) != n {
+		t.Fatalf("memory mode logged %d dirty keys", len(s.dirtyKeys)+len(s.dirtyLog))
+	}
+	if err = s.Do(func(tx *Tx) error { return s.spill() }); err != nil {
+		t.Fatal(err)
+	}
+	if h := s.Health(); h.DiskWrites != n || len(s.dirty) != 0 || len(s.cache) != maxSpilledEntries {
+		t.Fatalf("spill wrote %d of %d rows, %d still dirty", h.DiskWrites, n, len(s.dirty))
+	}
+	checkDirtyIndex(t, s)
+}
+
+// Once spilled, a prefix delete and Find use the key index; scanning the
+// cache on every call cost 31% of CPU on ooo30k (V1622-2).
+func TestSpilledDeleteAndFindDoNotScanTheCache(t *testing.T) {
+	perCall := func(cached int, op func(*Tx) error) time.Duration {
+		s, err := Open(t.TempDir(), 64<<20, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		best := time.Hour
+		if err = s.Do(func(tx *Tx) error {
+			for i := range cached {
+				if err := tx.Put(fmt.Sprintf("cached/%05d", i), []byte("v")); err != nil {
+					return err
+				}
+			}
+			if err := s.spill(); err != nil {
+				return err
+			}
+			for range 5 {
+				start := time.Now()
+				for range 500 {
+					if err := op(tx); err != nil {
+						return err
+					}
+				}
+				best = min(best, time.Since(start)/500)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return best
+	}
+	for name, op := range map[string]func(*Tx) error{
+		"Delete": func(tx *Tx) error { return tx.Delete("absent/") },
+		"Find":   func(tx *Tx) error { _, _, _, err := tx.Find("absent/", "", false); return err },
+	} {
+		// Scanning 4096 entries costs ~10x one SQL statement; the index lookup
+		// does not grow. Retry so one noisy sample cannot fail the build.
+		var small, large time.Duration
+		for range 3 {
+			small, large = max(perCall(16, op), time.Nanosecond), perCall(maxSpilledEntries, op)
+			if large < 3*small {
+				break
+			}
+		}
+		if large >= 3*small {
+			t.Fatalf("%s cost grows with the cache: %v with 16 entries, %v with %d", name, small, large, maxSpilledEntries)
+		}
 	}
 }
