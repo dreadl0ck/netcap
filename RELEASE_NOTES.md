@@ -1,3 +1,20 @@
+## v0.16.24 — split ClientHellos, deep ordered pages and named Windows releases
+
+| Area | Change |
+| --- | --- |
+| TLS | `Connection.Ja4` and `Sni` come from ClientHellos split across TCP segments, as every hello with a post-quantum key share is, and the sender's `Host` gains the JA4 and SNI. The first hello wins in both builds; JA4L measures from its first segment. On the 20 showcase captures 2,159 Connection JA4s equal tshark and their `TLSClientHello`, with none missing. |
+| Device profiles | `DeviceProfile.OS` names the Windows release a host states in NTLM, SMB1 server NativeOS, NetBIOS browser announcements, `Microsoft-CryptoAPI` user agents or UPnP, instead of the DHCP vendor class `MSFT 5.0`. `Legacy Windows OS Detected` fires again for Windows 2000 to 7 and Server 2003/2008: 3 hosts on the WannaCry showcase, none on The Ultimate PCAP. |
+| MCP | Deep `sort=asc`/`desc` pages of `query_audit_records` hold sort keys rather than records and read the page in a second pass; on 200,000 Connection records offsets 150,000 and 199,500 succeed. `list_connections` waits up to 5 s for a response slot instead of answering 429 at once. |
+| Performance | Aggregate state defaults to 96 MiB (was 32 MiB), which keeps sec-macof (58 MB of state) and ooo30k (82 MB) in memory in nodpi builds. Spilled state no longer scans its cache for each prefix delete: at 32 MiB macflood_13k takes 2.1 s (was 5.2 s) and ooo30k 5.8 s (was 10.6 s) on Darwin arm64. |
+| Findings | HTTP technology inventory is once per server address and product. Rules with `count_suppressed` report the matches their cooldown suppressed: the backconnect finding counts its requests, and DNS beaconing raises one alert per client and hour listing the names. A directory-traversal scan raises one threshold alert per 30 minutes. Credential alerts carry ports. Saved copies of the 50 changed v0.16.23 rules migrate. |
+| Service signatures | Operators can add their own signatures in `service-signatures-user.json`: an RE2 pattern over the first 8 KiB a server sends, optional ports and product/version templates. They are checked before the verified catalogue and recorded in the capture's signature inventory. `POST`/`DELETE /api/service-signatures/user` and `POST /api/service-signatures/test` manage them; service mode refuses writes. |
+| WebUI | Schema labels keep versioned and plural acronyms whole (ICMPv6, DHCPv4, SNIs) in all six locales. netcap-ui 0.14.6 lets a host application replace the sidebar's System section with a Settings button and tabs, and show its own version lines. |
+| Corrections | `-rules` with `-elastic` fails like `-json`. `PPP.HasPPTPHeader` is set only for PPTP's enhanced GRE. Connection records without an aggregate store, and TLSCertificate records, are written in key order. |
+
+The qualification ledger key `recheckV01624` lists the tests; `make recheck-v01624` is the gate. The larger aggregate budget raises peak RSS on ooo30k from 727 to 903 MB; DPI builds peak at 140 MB (macflood_13k) and 340 MB (ooo30k) of state and still spill. `count_suppressed` alerts appear when the replay of their record type finishes; live capture writes them at once, uncounted.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.23...v0.16.24
+
 ## v0.16.23 — consistent alerts and stronger showcase findings
 
 | Area | Change |
