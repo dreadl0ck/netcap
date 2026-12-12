@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -136,4 +137,34 @@ func FuzzCertificateHandshakeSemantics(f *testing.F) {
 		h := &tlsReader{conversation: &core.ConversationInfo{}}
 		h.parseCertificateMessage(b, 1, reassembly.TCPDirServerToClient)
 	})
+}
+
+// Certificates are written in fingerprint order whatever the number of stream
+// workers, so two runs of a capture produce identical TLSCertificate files.
+func TestFlushCertificatesWritesInFingerprintOrder(t *testing.T) {
+	oldConfig := decoderconfig.Instance
+	decoderconfig.Instance = &decoderconfig.Config{Quiet: true, StreamBufferSize: 1, NumStreamWorkers: 8}
+	old, oldCount := Decoder.Writer, Decoder.NumRecordsWritten
+	defer func() {
+		decoderconfig.Instance = oldConfig
+		Decoder.Writer, Decoder.NumRecordsWritten = old, oldCount
+		ResetCertificates()
+	}()
+	for run := range 3 {
+		ResetCertificates()
+		for i := range 64 {
+			AddOrUpdateCertificate(&types.TLSCertificate{SHA256Fingerprint: fmt.Sprintf("%02x", (i*37)%64), Timestamp: int64(i)})
+		}
+		w := &semanticsCertificateWriter{}
+		Decoder.Writer, Decoder.NumRecordsWritten = w, 0
+		flushCertificates(Decoder)
+		if len(w.records) != 64 || Decoder.NumRecordsWritten != 64 {
+			t.Fatalf("run %d wrote %d records, counted %d", run, len(w.records), Decoder.NumRecordsWritten)
+		}
+		for i, r := range w.records {
+			if r.SHA256Fingerprint != fmt.Sprintf("%02x", i) {
+				t.Fatalf("run %d: record %d is %s", run, i, r.SHA256Fingerprint)
+			}
+		}
+	}
 }
