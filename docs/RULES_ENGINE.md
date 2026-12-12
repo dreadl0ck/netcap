@@ -223,7 +223,7 @@ An HTTP record whose request was not captured has empty request fields and `Pars
 
 | Rule execution | Ordering and limits |
 | --- | --- |
-| `capture -read … -rules embedded` or a saved rule pack | After audit writers close, replay each type by timestamp and record digest, through the service's evaluator. Alerts appear at file completion; replay failure prevents the ready marker. Requires local protobuf output. External index runs bound resident ordering state; local scratch is limited to 16 GiB. |
+| `capture -read … -rules embedded` or a saved rule pack | After audit writers close, replay each type by timestamp and record digest, through the service's evaluator. Alerts appear at file completion; replay failure prevents the ready marker. Requires local protobuf output: `-csv`, `-json`, `-null`, `-unix` and `-elastic` are refused. External index runs bound resident ordering state; local scratch is limited to 16 GiB. |
 | Service post-analysis | Same ordering and evaluator; a shared 2 GiB scratch budget covers concurrent jobs. `make try-parity` compares CLI/service counts by rule, severity and kind on all 20 showcase captures. |
 | Live capture or an explicit `capture_time` pack | Evaluated as records arrive, preserving observed capture scopes. |
 

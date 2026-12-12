@@ -804,7 +804,7 @@ func GetFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:    "rules",
-			Usage:   "path to rules file for alert generation (YAML format)",
+			Usage:   "rules file or directory (YAML), or embedded; file captures replay them after capture and need protobuf output",
 			Sources: cli.EnvVars("NC_RULES"),
 		},
 		&cli.StringFlag{

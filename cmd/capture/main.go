@@ -1049,8 +1049,8 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			return err
 		}
 		if !live && pack.CaptureTime == nil {
-			if !flagProto || flagNull || flagCSV || flagJSON || flagUNIX {
-				return fmt.Errorf("file rule replay requires protobuf audit output")
+			if err := fileRuleReplayOutput(flagProto, flagNull, flagCSV, flagJSON, flagUNIX, flagElastic); err != nil {
+				return err
 			}
 			if err := rules.CompileRules(pack); err != nil {
 				return err
@@ -1737,4 +1737,14 @@ func makeWriterConfig(name string, typ types.Type, elasticAddrs []string) *netio
 		Version:       netcap.Version,
 		StartTime:     time.Now(),
 	}
+}
+
+// fileRuleReplayOutput refuses outputs that leave no local protobuf audit
+// files: file captures replay rules from them. Elastic replaces the protobuf
+// writer, so it would replay nothing and report no alerts.
+func fileRuleReplayOutput(proto, null, csv, json, unix, elastic bool) error {
+	if !proto || null || csv || json || unix || elastic {
+		return errors.New("file rule replay requires protobuf audit output; -csv, -json, -null, -unix and -elastic replace it")
+	}
+	return nil
 }
