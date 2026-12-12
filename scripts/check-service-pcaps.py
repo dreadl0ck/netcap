@@ -167,8 +167,9 @@ def check_mcp_parity(base, token, rows):
 
 def showcase_report(base, captures, rows, data, dpi, strict):
     stories = json.loads((REPO / "cmd/capture/webui/showcase_stories.json").read_text())
+    smb_exploitation = ["DoublePulsar Backdoor Response", "MS17-010 Probe Response"]
     floors = {
-        "WannaCry-ransomware-using-EnternalBlue-exploit.pcap": ["DoublePulsar Backdoor Response", "MS17-010 Probe Response"],
+        "WannaCry-ransomware-using-EnternalBlue-exploit.pcap": smb_exploitation + ["Legacy Windows OS Detected"],
         "snort.log.1426118407.pcap": ["Webshell Command Parameter", "Reverse Shell Indicator In HTTP Request"],
         "traffic-from-malspam-pushing-Dreambot.pcap": ["Onion Destination In DNS", "Onion Destination In Cleartext HTTP"],
         "Blank-Slate-campaign-pushes-Sage-2.2-ransomware.pcap": ["udp.fanout", "Repeated Opaque HTTP Check-In"],
@@ -242,7 +243,7 @@ def showcase_report(base, captures, rows, data, dpi, strict):
                     for rule in ("POP3 Detected", "policy.cleartext-service"):
                         if inventory.get(rule, 0) > 30:
                             errors.append(f"{rule} repeated across the same mail endpoints")
-            if strict and name == "smb.pcap" and any(alerts.get(rule) for rule in floors["WannaCry-ransomware-using-EnternalBlue-exploit.pcap"]):
+            if strict and name == "smb.pcap" and any(alerts.get(rule) for rule in smb_exploitation):
                 errors.append("ordinary SMB triggered a backdoor/probe finding")
             pages = {}
             if name.startswith("arp-dns"):

@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"strings"
 	"time"
+
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 )
 
 func browserExtract(data []byte, _ string, _ time.Time) *DiscoveryResult {
@@ -35,5 +37,10 @@ func browserExtract(data []byte, _ string, _ time.Time) *DiscoveryResult {
 	if !nbnsIsValidName(name) {
 		return nil
 	}
-	return &DiscoveryResult{Hostnames: []string{name}, Roles: []string{"Workstation"}}
+	result := &DiscoveryResult{Hostnames: []string{name}, Roles: []string{"Workstation"}}
+	// The OS version and server type follow the name (MS-BRWS 2.2.1).
+	if len(announcement) >= 28 {
+		result.Release, _ = osrelease.Browser(announcement[22], announcement[23], binary.LittleEndian.Uint32(announcement[24:28]))
+	}
+	return result
 }

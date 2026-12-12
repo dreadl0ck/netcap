@@ -70,6 +70,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/linkaudit"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/networkdetect"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/packetview"
 	"github.com/dreadl0ck/netcap/internal/performance"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
@@ -99,6 +100,8 @@ type Collector struct {
 	hostIdentity           *identity.Engine
 	recordScopes           map[string]recordScope
 	ipScopes               map[string]recordScope
+	osReleases             map[string]osrelease.Release
+	removeOSObserver       func()
 	applicationRecords     []networkdetect.ApplicationObservation
 	applicationDetector    *networkdetect.ApplicationEngine
 	applicationQueuedBytes int64

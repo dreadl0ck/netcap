@@ -113,7 +113,24 @@ func TestShowcaseRoleAndLegacyOSControls(t *testing.T) {
 	os := exampleRules(t, "asset_discovery.yml")["Legacy Windows OS Detected"]
 	if matches(t, os, &types.DeviceProfile{OS: "MSFT 5.0"}) || !matches(t, os, &types.DeviceProfile{OS: "Windows 7"}) {
 		t.Fatal("DHCP vendor class mistaken for Windows version")
-	}}
+	}
+	// Observed releases are named by osrelease.Release.Label.
+	for label, legacy := range map[string]bool{
+		"Windows 2000 (NT 5.0; NetBIOS browser announcement)":       true,
+		"Windows XP (NT 5.1.2600; CryptoAPI user agent)":            true,
+		"Windows XP x64 / Server 2003 (NT 5.2.3790; SMB1 NativeOS)": true,
+		"Windows Vista / Server 2008 (NT 6.0.6002; NTLM CHALLENGE)": true,
+		"Windows 7 / Server 2008 R2 (NT 6.1.7601; SMB1 NativeOS)":   true,
+		"Windows 8 / Server 2012 (NT 6.2.9200; NTLM CHALLENGE)":     false,
+		"Windows 8.1 / Server 2012 R2 (NT 6.3.9600; SMB1 NativeOS)": false,
+		"Windows 10 or later (NT 10.0.19041; NTLM AUTHENTICATE)":    false,
+		"Microsoft-Windows/10.0 UPnP/1.0 UPnP-Device-Host/1.0":      false,
+	} {
+		if matches(t, os, &types.DeviceProfile{OS: label}) != legacy {
+			t.Errorf("%q: legacy=%v", label, !legacy)
+		}
+	}
+}
 
 // Saved copies of the inventory rules as v0.16.22 (no dedupe_by) and v0.16.23
 // (one row per server port) shipped them migrate; edited copies do not.

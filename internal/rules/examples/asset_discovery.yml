@@ -6,9 +6,9 @@ description: "Detection rules for network asset discovery and device classificat
 rules:
   # Legacy OS Detection
   - name: Legacy Windows OS Detected
-    description: Device running end-of-life Windows version (XP, Vista, 7, Server 2003/2008)
+    description: Device running end-of-life Windows version (2000, XP, Vista, 7, Server 2003/2008), as it announced itself in NTLM, SMB1, NetBIOS browser, CryptoAPI or UPnP traffic
     type: DeviceProfile
-    expression: 'MatchesPattern(OS, "(?i)(Windows XP|Windows Vista|Windows 7|Windows Server 200[38])")'
+    expression: 'MatchesPattern(OS, "(?i)(Windows 2000|Windows XP|Windows Vista|Windows 7|Windows Server 200[38])")'
     severity: medium
     mitre: ["T1588.001"]
     tags: ["legacy-os", "asset-inventory", "eol"]

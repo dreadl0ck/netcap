@@ -37,6 +37,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/aggregate"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/types"
 )
@@ -168,6 +169,31 @@ func (a *atomicDeviceProfileMap) FindByIP(ip string) *deviceProfile {
 		}
 	}
 	return match
+}
+
+// ApplyOSRelease names the Windows release observed for the device when its OS
+// is missing or only a hint such as the DHCP vendor class "MSFT 5.0".
+func (dp *deviceProfile) ApplyOSRelease(label string) {
+	if dp.storage != nil {
+		DeviceProfiles.operations.RLock()
+		defer DeviceProfiles.operations.RUnlock()
+		if conf != nil && conf.AggregateStore == dp.storage && dp.storageGeneration == DeviceProfiles.generation {
+			_ = dp.storage.Do(func(tx *aggregate.Tx) error {
+				p, found, err := loadDeviceBase(tx, dp.MacAddr)
+				if err != nil || !found || !osrelease.WeakHint(p.OS) {
+					return err
+				}
+				p.OS = label
+				return putDeviceFields(tx, p.DeviceProfile)
+			})
+		}
+		return
+	}
+	dp.Lock()
+	defer dp.Unlock()
+	if osrelease.WeakHint(dp.OS) {
+		dp.OS = label
+	}
 }
 
 // EnrichFromDiscovery merges discovery data into the device profile.

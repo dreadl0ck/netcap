@@ -30,11 +30,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/dcerpc"
 	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/types"
 	"go.uber.org/zap"
 )
@@ -496,7 +498,7 @@ func (s *smbReader) parseSMB1Message(msg []byte, isClient bool) error {
 	case SMB1_COM_NEGOTIATE:
 		s.parseSMB1Negotiate(paramWords, dataBytes, isResponse)
 	case SMB1_COM_SESSION_SETUP_ANDX:
-		s.parseSMB1SessionSetup(paramWords, dataBytes, isResponse, status)
+		s.parseSMB1SessionSetup(paramWords, dataBytes, isResponse, status, flags2, 35+wordCount*2)
 	case SMB1_COM_TREE_CONNECT_ANDX:
 		s.action = "TREE_CONNECT"
 		if !isResponse {
@@ -755,8 +757,9 @@ func (s *smbReader) parseSMB1Negotiate(params, data []byte, isResponse bool) {
 }
 
 // parseSMB1SessionSetup parses SMB1 SESSION_SETUP_ANDX
-func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, status uint32) {
+func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, status uint32, flags2 uint16, dataOffset int) {
 	s.action = "SESSION_SETUP"
+	s.reportNTLMRelease(data, isResponse)
 
 	if isResponse {
 		if status == 0 {
@@ -765,6 +768,11 @@ func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, 
 			s.authStatus = "IN_PROGRESS"
 		} else {
 			s.authStatus = "FAILED"
+		}
+		if nativeOS, lanMan, ok := smb1NativeOS(params, data, flags2, dataOffset); ok && s.conversation != nil {
+			if release, ok := osrelease.NativeOS(nativeOS, lanMan); ok {
+				osrelease.Report(s.conversation.ServerIP, release)
+			}
 		}
 		return
 	}
@@ -849,6 +857,7 @@ func (s *smbReader) parseSMB2Negotiate(body []byte, isResponse bool) {
 // parseSMB2SessionSetup parses SMB2 SESSION_SETUP command
 func (s *smbReader) parseSMB2SessionSetup(body []byte, isResponse bool, status uint32) {
 	s.action = "SESSION_SETUP"
+	s.reportNTLMRelease(body, isResponse)
 
 	if isResponse {
 		if status == 0 {
@@ -1704,4 +1713,76 @@ func getSMB2CommandName(cmd uint16) string {
 		return name
 	}
 	return fmt.Sprintf("UNKNOWN(0x%04X)", cmd)
+}
+
+// reportNTLMRelease reports the NTLM Version in a session setup for its
+// sender: a CHALLENGE comes from the server, NEGOTIATE and AUTHENTICATE from
+// the client.
+func (s *smbReader) reportNTLMRelease(data []byte, isResponse bool) {
+	release, ok := osrelease.NTLMVersion(data)
+	if !ok || s.conversation == nil || (release.Rank == osrelease.RankAnnounced) != isResponse {
+		return
+	}
+	ip := s.conversation.ClientIP
+	if isResponse {
+		ip = s.conversation.ServerIP
+	}
+	osrelease.Report(ip, release)
+}
+
+// smb1NativeOS reads NativeOS and NativeLanMan from a SESSION_SETUP_ANDX
+// response. With extended security (4 words) the security blob comes first;
+// Unicode strings are 2-byte aligned from the SMB header, which starts
+// dataOffset bytes before data.
+func smb1NativeOS(params, data []byte, flags2 uint16, dataOffset int) (string, string, bool) {
+	pos := 0
+	switch len(params) {
+	case 6:
+	case 8:
+		pos = int(binary.LittleEndian.Uint16(params[6:8]))
+	default:
+		return "", "", false
+	}
+	unicode := flags2&0x8000 != 0
+	if unicode && (dataOffset+pos)%2 == 1 {
+		pos++
+	}
+	nativeOS, next := smb1String(data, pos, unicode)
+	lanMan, _ := smb1String(data, next, unicode)
+	return nativeOS, lanMan, nativeOS != ""
+}
+
+// smb1String reads a NUL-terminated string at pos and returns the position
+// after it, or "" for text that is not printable.
+func smb1String(data []byte, pos int, unicode bool) (string, int) {
+	if pos < 0 || pos >= len(data) {
+		return "", len(data)
+	}
+	var units []uint16
+	end := len(data)
+	if unicode {
+		for i := pos; i+1 < len(data); i += 2 {
+			unit := binary.LittleEndian.Uint16(data[i:])
+			if unit == 0 {
+				end = i + 2
+				break
+			}
+			units = append(units, unit)
+		}
+	} else {
+		for i := pos; i < len(data); i++ {
+			if data[i] == 0 {
+				end = i + 1
+				break
+			}
+			units = append(units, uint16(data[i]))
+		}
+	}
+	text := string(utf16.Decode(units))
+	for _, r := range text {
+		if r < 0x20 || r == utf8.RuneError {
+			return "", end
+		}
+	}
+	return strings.TrimSpace(text), end
 }
