@@ -100,11 +100,11 @@
     }
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "react-router": "^7.18.5"
+    "react-router": "^7.18.7"
   },
   "keywords": [
     "netcap",
