@@ -18,9 +18,8 @@
  */
 
 import React, { ReactNode } from 'react';
-import { Box, Card, CardContent, Typography } from '@mui/material';
-// MUI 7's Grid ignores item/xs; GridLegacy keeps the v5 API these pages use.
-import Grid from '@mui/material/GridLegacy';
+import { Box, ButtonBase, Typography } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import { getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { renderText } from "../lib/i18n";
 
@@ -46,8 +45,9 @@ export interface StatBoxProps {
 }
 
 /**
- * A compact stat box component for displaying statistics in table mode.
- * Supports click-to-filter behavior with visual feedback.
+ * One cell of a StatBoxGrid summary strip: label above value, no card of its
+ * own. Clickable cells filter the page and show their state with a coloured
+ * underline.
  */
 export default function StatBox({
   icon,
@@ -60,34 +60,44 @@ export default function StatBox({
   learnHint,
 }: StatBoxProps) {
   const __uiLocale = useUILocale();
-  const cardSx = onClick
-    ? {
-        cursor: 'pointer',
-        border: '1px solid',
-        borderColor: `${activeColor}.main`,
-        boxShadow: isActive ? `0 0 0 1px var(--netcap-blue)` : undefined,
-        '&:hover': {
-          borderColor: `${activeColor}.main`,
-          transform: 'translateY(-1px)',
-        },
-      }
-    : { border: '1px solid', borderColor: 'divider' };
-
-  return (
-    <Card sx={cardSx} onClick={onClick} data-learn={renderText(learnHint)}><CardContent sx={{ py: 1.75, px: 2, '&:last-child': { pb: 1.75 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}><Box sx={{
-            width: 36,
-            height: 36,
-            borderRadius: 2,
-            display: 'grid',
-            placeItems: 'center',
-            color: `${activeColor}.main`,
-             backgroundColor: 'action.hover',
-            flexShrink: 0,
-            '& .MuiSvgIcon-root': { fontSize: 19 },
-          }}>{icon}</Box><Box sx={{ minWidth: 0 }}><Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.68rem', lineHeight: 1.2, letterSpacing: '0.055em', textTransform: 'uppercase' }}>{label}</Typography><Typography variant="h6" sx={{ mt: 0.25, fontFamily: 'var(--netcap-mono)', fontSize: '1.05rem', fontWeight: 600, lineHeight: 1.3 }}>{typeof value === 'number' ? value.toLocaleString(getUILocale()) : value}</Typography></Box></Box>{isActive && activeText && (
-          <Typography variant="caption" color={`${activeColor}.main`} sx={{ display: 'block', mt: 0.5, fontSize: '0.7rem' }}>{activeText}</Typography>
-        )}</CardContent></Card>
+  const content = (
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '100%', '& .MuiSvgIcon-root': { fontSize: 16 } }}>
+        {icon}
+        <Typography variant="body2" color="text.secondary" noWrap sx={{ fontSize: '0.78rem', lineHeight: 1.3 }}>{label}</Typography>
+      </Box>
+      <Typography sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '1.2rem', fontWeight: 600, lineHeight: 1.3 }}>
+        {typeof value === 'number' ? value.toLocaleString(getUILocale()) : value}
+      </Typography>
+      {isActive && activeText && (
+        <Typography variant="caption" color={`${activeColor}.main`} sx={{ fontSize: '0.7rem' }}>{activeText}</Typography>
+      )}
+    </>
   );
+  const cellSx = {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+    gap: 0.25,
+    width: '100%',
+    minWidth: 0,
+    px: 2,
+    py: 1.25,
+    textAlign: 'left',
+    bgcolor: isActive ? 'action.selected' : 'transparent',
+    boxShadow: (theme: Theme) => (isActive ? `inset 0 -2px 0 ${theme.palette[activeColor].main}` : 'none'),
+    transition: 'background-color 150ms ease',
+  } as const;
+
+  if (onClick) {
+    return (
+      <ButtonBase onClick={onClick} aria-pressed={isActive} data-learn={renderText(learnHint)} sx={{ ...cellSx, '&:hover': { bgcolor: isActive ? 'action.selected' : 'action.hover' } }}>
+        {content}
+      </ButtonBase>
+    );
+  }
+  return <Box data-learn={renderText(learnHint)} sx={cellSx}>{content}</Box>;
 }
 
 export interface StatBoxGridProps {
@@ -96,14 +106,33 @@ export interface StatBoxGridProps {
 }
 
 /**
- * Grid wrapper for StatBox components.
- * Provides consistent spacing and responsive layout.
+ * Summary strip for StatBox cells: one bordered row on desktop, two columns
+ * on phones.
  */
 export function StatBoxGrid({ children }: StatBoxGridProps) {
   const __uiLocale = useUILocale();
+  const count = Math.max(1, React.Children.toArray(children).length);
   return (
-    <Grid container spacing={2} sx={{ mb: 3 }}>{React.Children.map(children, (child) => (
-        <Grid item xs={12} sm={6} md={3}>{child}</Grid>
-      ))}</Grid>
+    <Box
+      sx={(theme: Theme) => ({
+        display: 'grid',
+        gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
+        mb: 2,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: '10px',
+        overflow: 'hidden',
+        bgcolor: 'background.paper',
+        '& > *': { borderLeft: `1px solid ${theme.palette.divider}` },
+        '& > *:first-of-type': { borderLeft: 'none' },
+        [theme.breakpoints.down('md')]: {
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          '& > *:nth-of-type(odd)': { borderLeft: 'none' },
+          '& > *:nth-of-type(n + 3)': { borderTop: `1px solid ${theme.palette.divider}` },
+        },
+      })}
+    >
+      {children}
+    </Box>
   );
 }

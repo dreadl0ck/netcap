@@ -1271,11 +1271,10 @@ export default function AuditRecords() {
                       p: 2, 
                       mb: 1.5, 
                       bgcolor: viewMode === 'json' ? 'background.default' : 'action.hover',
-                      borderRadius: 2,
+                      borderRadius: '10px',
                       border: 1,
                       borderColor: 'divider',
                       '&:hover': {
-                        boxShadow: 4,
                         borderColor: 'primary.main'
                       }
                     }}>

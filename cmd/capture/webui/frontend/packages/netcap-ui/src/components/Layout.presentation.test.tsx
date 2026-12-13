@@ -31,7 +31,7 @@ it('forwards the global header slot, renders full live titles/hints/captions, an
   for (const locale of supportedLocales) {
     act(() => setLocale(locale));
     expect(heading).toHaveTextContent(translate('Investigation evidence'));
-    expect(screen.getByText(translate('Network traffic intelligence'))).toBeInTheDocument();
+    expect(screen.queryByText(translate('Network traffic intelligence'))).toBeNull();
     const hint = translate('Records: Explore detailed network traffic records organized by protocol type with advanced filtering.');
     expect(container.querySelector('[data-learn]')?.getAttribute('data-learn')).toBe(translate('Dashboard: Overview of system status, processing statistics, and quick access to key metrics.'));
     expect(Array.from(container.querySelectorAll('[data-learn]')).some(node => node.getAttribute('data-learn') === hint)).toBe(true);

@@ -129,7 +129,7 @@ const DashboardChartTile = forwardRef<HTMLDivElement, Props>(function DashboardC
             borderBottom: 1,
             borderColor: 'divider',
             cursor: editing ? 'move' : 'default',
-            background: 'linear-gradient(90deg, rgba(59,130,246,.07), rgba(139,92,246,.025))',
+            background: 'transparent',
           }}><Box sx={{ minWidth: 0, flex: 1 }}><Typography variant="subtitle2" noWrap title={suppliedMetadataText(chart, 'title')}>{suppliedMetadataText(chart, 'title')}</Typography><Typography variant="caption" color="text.secondary" noWrap sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '.65rem' }}>{recordTypeLabel(chart.auditType)}· {chart.field}· {chart.chartType}</Typography></Box><Box sx={{ display: 'flex', gap: 0.5, ml: 1 }} onMouseDown={(e) => e.stopPropagation()}>{chart.description && (
               <Tooltip title={<Typography variant="caption" sx={{ whiteSpace: 'pre-wrap' }}>{suppliedMetadataText(chart, 'description')}</Typography>}
                 arrow

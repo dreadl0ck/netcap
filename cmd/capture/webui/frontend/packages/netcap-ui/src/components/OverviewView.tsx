@@ -27,6 +27,7 @@ import { ALL_PCAPS_SCOPE } from './DashboardPcapScopeSelector';
 
 import { ChartFrame } from './ChartFrame';
 import { ShowcaseStory } from './ShowcaseStory';
+import StatBox, { StatBoxGrid } from './StatBox';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
@@ -35,9 +36,7 @@ import { captureLabel, formatPacketRate, liveCoverageText } from '../lib/liveCap
 
 // Compact cards keep the overview within one screen.
 const COMPACT_CONTENT_SX = { py: 1.5, '&:last-child': { pb: 1.5 } };
-const STAT_VALUE_SX = { mt: 0.25, fontFamily: 'var(--netcap-mono)', fontSize: '1.5rem' };
-const STAT_LABEL_SX = { textTransform: 'uppercase', letterSpacing: '.06em' } as const;
-const SYSTEM_TILE_SX = { px: 1.5, py: 1, borderRadius: 2 };
+const SECTION_TITLE_SX = { fontWeight: 600, mb: 1 } as const;
 
 interface Props {
   scope: string;
@@ -90,7 +89,7 @@ export default function OverviewView({ scope }: Props) {
     <Box>{scope === 'current' && <ShowcaseStory sessionId={status?.sessionId} />}{live && (
         <Box mb={2}><Card data-testid="overview-live-capture"><CardContent><Box display="flex" alignItems="center" gap={1} mb={1.5}><SpeedIcon color="error" /><Typography variant="h6">{i18nText("ui:m_885a2f4d1a9b018f38ec")}</Typography><Typography variant="body2" sx={{ ml: 'auto', fontFamily: 'var(--netcap-mono)' }}>{liveCapture.file ? captureLabel(liveCapture.file) : stats?.processingStats?.currentFile}</Typography></Box><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}><Typography variant="body2">{i18nText("ui:m_94ab2e0e70b26bb01a5b", { arg0: live.packets })}</Typography><Typography variant="body2">{formatPacketRate(live.packetsPerSecond)}</Typography><Typography variant="body2">{i18nText("ui:m_b51187a1af8edb545759", { arg0: formatBytes(live.capturedBytes) })}</Typography>{live.kernelDrops !== undefined && <Typography variant="body2" color={live.kernelDrops > 0 ? 'warning.main' : undefined}>{i18nText("ui:m_b2dfada6dfcede7a3af8", { arg0: live.kernelDrops })}</Typography>}</Box>{liveCoverageText(live) && <Alert severity="warning" sx={{ mt: 1.5 }}>{liveCoverageText(live)}</Alert>}</CardContent></Card></Box>
       )}{status?.isProcessing && !live && stats?.processingStats && (
-        <Box mb={2}><Card data-learn={i18nText("ui:m_84c137a7305554d87b6c")} sx={{ borderColor: 'rgba(59,130,246,.42)', boxShadow: '0 16px 50px rgba(59,130,246,.08)' }}><CardContent><Box display="flex" alignItems="center" gap={1} mb={2}><SpeedIcon color="primary" /><Typography variant="h6">{i18nText("ui:m_edb9732a0e38a2035859")}</Typography><Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, color: 'success.main', fontFamily: 'var(--netcap-mono)', fontSize: '0.68rem' }}><Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', boxShadow: '0 0 12px currentColor' }} />{i18nText("ui:m_1c60a0eefc2b38261cab")}
+        <Box mb={2}><Card data-learn={i18nText("ui:m_84c137a7305554d87b6c")} sx={{ borderColor: 'primary.main' }}><CardContent><Box display="flex" alignItems="center" gap={1} mb={2}><SpeedIcon color="primary" /><Typography variant="h6">{i18nText("ui:m_edb9732a0e38a2035859")}</Typography><Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, color: 'success.main', fontFamily: 'var(--netcap-mono)', fontSize: '0.68rem' }}><Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', boxShadow: 'none' }} />{i18nText("ui:m_1c60a0eefc2b38261cab")}
                 </Box></Box>{status.isServiceMode ? (
                 <Grid container spacing={3}><Grid item xs={12} md={6}><Box display="flex" alignItems="center" gap={2} mb={1}><InsertDriveFileIcon fontSize="small" color="action" /><Typography variant="body2">{i18nRichText("ui:m_450817484cf1f3043c75", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</Typography></Box><Typography variant="h6" sx={{ ml: 4, fontFamily: 'monospace' }}>{stats.processingStats.currentFile || i18nText("ui:m_a5d19b9b86ff54945f03")}</Typography></Grid><Grid item xs={12} md={6}><Box display="flex" alignItems="center" gap={2} mb={1}><Typography variant="body2">{i18nRichText("ui:m_b2eca18914dff22e0975", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</Typography></Box><Typography variant="h6" sx={{ ml: 4 }}>
                       {i18nRichText("ui:m_4e3fae4e355d1e536caa", { arg0: stats.processingStats.queueLength || 0 })}
@@ -105,23 +104,39 @@ export default function OverviewView({ scope }: Props) {
                     </Typography></Grid></Grid>
               )}</CardContent></Card></Box>
       )}{auditStats && (auditStats.exploitCount > 0 || auditStats.vulnerabilityCount > 0 || auditStats.secretCount > 0 || auditStats.softwareCount > 0) && (
-        <Box mb={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" justifyContent="space-between" mb={1.25}><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_1a81d5d40ef6e910ccad")}</Typography><Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--netcap-mono)' }}>{i18nText("ui:m_a863fe3c4de652e7b74e")}</Typography></Box><Grid container spacing={1.5}>{[
-                  { label: 'Exploits', count: auditStats.exploitCount, bg: 'rgba(251,113,133,.08)', border: 'rgba(251,113,133,.25)' },
-                  { label: 'Vulnerabilities', count: auditStats.vulnerabilityCount, bg: 'rgba(251,191,36,.08)', border: 'rgba(251,191,36,.25)' },
-                  { label: 'Secrets', count: auditStats.secretCount, bg: 'rgba(56,189,248,.08)', border: 'rgba(56,189,248,.25)' },
-                  { label: 'Software', count: auditStats.softwareCount, bg: 'rgba(52,211,153,.08)', border: 'rgba(52,211,153,.25)' },
-                ].map((m) => (
-                  <Grid key={m.label} item xs={12} sm={6} md={3}><Box sx={{ px: 1.5, py: 1, borderRadius: 2, border: '1px solid', borderColor: m.border, backgroundColor: m.bg, color: 'text.primary', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}><Typography variant="caption" color="text.secondary" sx={STAT_LABEL_SX}>{i18nText(m.label)}</Typography><Typography variant="h5" sx={{ fontFamily: 'var(--netcap-mono)', fontWeight: 600, fontSize: '1.35rem' }}>{m.count.toLocaleString(getUILocale())}</Typography></Box></Grid>
-                ))}</Grid></CardContent></Card></Box>
-      )}<Grid container spacing={1.5}><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" justifyContent="space-between" alignItems="center"><Box><Typography color="text.secondary" variant="caption" sx={STAT_LABEL_SX}>{i18nText("ui:m_e4f95cae6c8955928534")}</Typography><Typography variant="h3" sx={STAT_VALUE_SX}>{inputFilesCount}</Typography></Box><Box sx={{ p: 0.75, borderRadius: 2, display: 'flex', color: 'primary.main', bgcolor: 'rgba(59,130,246,.1)' }}><StorageIcon fontSize="small" /></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" justifyContent="space-between" alignItems="center"><Box><Typography color="text.secondary" variant="caption" sx={STAT_LABEL_SX}>{i18nText("ui:m_2532227a0436e915130b")}</Typography><Typography variant="h3" sx={STAT_VALUE_SX}>{auditFiles?.length || 0}</Typography></Box><Box sx={{ p: 0.75, borderRadius: 2, display: 'flex', color: 'secondary.main', bgcolor: 'rgba(139,92,246,.1)' }}><DatasetIcon fontSize="small" /></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" justifyContent="space-between" alignItems="center"><Box><Typography color="text.secondary" variant="caption" sx={STAT_LABEL_SX}>{i18nText("ui:m_8d0f39c8c61ddd849518")}</Typography><Typography variant="h3" sx={STAT_VALUE_SX}>{totalAuditRecords.toLocaleString(getUILocale())}</Typography></Box><Box sx={{ p: 0.75, borderRadius: 2, display: 'flex', color: 'info.main', bgcolor: 'rgba(56,189,248,.1)' }}><PublicIcon fontSize="small" /></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" justifyContent="space-between" alignItems="center"><Box><Typography color="text.secondary" variant="caption" sx={STAT_LABEL_SX}>{i18nText("ui:m_645dd13a0d169310324b")}</Typography><Typography variant="h3" sx={STAT_VALUE_SX}>{logFiles?.length || 0}</Typography></Box><Box sx={{ p: 0.75, borderRadius: 2, display: 'flex', color: 'success.main', bgcolor: 'rgba(52,211,153,.1)' }}><TerminalIcon fontSize="small" /></Box></Box></CardContent></Card></Grid></Grid>{totalAuditRecords > 0 && (
-        <Box mt={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1.5}><PublicIcon color="primary" /><Box><Typography variant="h6">{i18nText("ui:m_0715ed77873d72a3b553")}</Typography><Typography variant="caption" color="text.secondary">{i18nText("ui:m_d4133c1acda7757fb799")}</Typography></Box></Box><Box sx={{ width: '100%', height: { xs: 300, sm: 450, md: 560 }, borderRadius: 2, overflow: 'hidden', backgroundColor: 'background.default', border: '1px solid', borderColor: 'divider' }}><ChartFrame key={scope}
+        <Box mb={2}>
+          <Typography variant="subtitle1" sx={SECTION_TITLE_SX}>{i18nText("ui:m_1a81d5d40ef6e910ccad")}</Typography>
+          <StatBoxGrid>
+            <StatBox icon={null} label={i18nText('Exploits')} value={auditStats.exploitCount} />
+            <StatBox icon={null} label={i18nText('Vulnerabilities')} value={auditStats.vulnerabilityCount} />
+            <StatBox icon={null} label={i18nText('Secrets')} value={auditStats.secretCount} />
+            <StatBox icon={null} label={i18nText('Software')} value={auditStats.softwareCount} />
+          </StatBoxGrid>
+        </Box>
+      )}<StatBoxGrid>
+        <StatBox icon={<StorageIcon color="primary" />} label={i18nText("ui:m_e4f95cae6c8955928534")} value={inputFilesCount} />
+        <StatBox icon={<DatasetIcon color="secondary" />} label={i18nText("ui:m_2532227a0436e915130b")} value={auditFiles?.length || 0} />
+        <StatBox icon={<PublicIcon color="info" />} label={i18nText("ui:m_8d0f39c8c61ddd849518")} value={totalAuditRecords} />
+        <StatBox icon={<TerminalIcon color="success" />} label={i18nText("ui:m_645dd13a0d169310324b")} value={logFiles?.length || 0} />
+      </StatBoxGrid>{totalAuditRecords > 0 && (
+        <Box mb={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1.5}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography></Box><Box sx={{ width: '100%', height: { xs: 300, sm: 450, md: 560 }, borderRadius: '8px', overflow: 'hidden', backgroundColor: 'background.default', border: '1px solid', borderColor: 'divider' }}><ChartFrame key={scope}
                   src={geoSrc}
                   style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-                  title={i18nText("ui:m_26416df1cb50ccf4334b")} /></Box><Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>{scope === ALL_PCAPS_SCOPE ? i18nText("ui:m_5f8c99f4062e3d8d9481") : i18nText("ui:m_c1c6be061fca910c66ff")}</Typography></CardContent></Card></Box>
+                  title={i18nText("ui:m_26416df1cb50ccf4334b")} /></Box></CardContent></Card></Box>
       )}{systemInfo && (
-        <Box mt={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1.25}><MemoryIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_f855538adb6dd2022390")}</Typography></Box><Grid container spacing={1.5}><Grid item xs={12} sm={6} md={3}><Box sx={{ ...SYSTEM_TILE_SX, bgcolor: 'rgba(59,130,246,.08)', border: '1px solid rgba(59,130,246,.2)' }}><Typography variant="caption" color="text.secondary" sx={STAT_LABEL_SX}>{i18nText("ui:m_2de24b8cc8d36a3fbfbb")}</Typography><Typography variant="h5" sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '1.25rem' }}>{systemInfo.numCPU}</Typography></Box></Grid><Grid item xs={12} sm={6} md={3}><Box sx={{ ...SYSTEM_TILE_SX, bgcolor: 'rgba(52,211,153,.07)', border: '1px solid rgba(52,211,153,.18)' }}><Typography variant="caption" color="text.secondary" sx={STAT_LABEL_SX}>{i18nText("ui:m_3a51b8b38270acb52a17")}</Typography><Typography variant="h5" sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '1.25rem' }}>{formatBytes(systemInfo.totalMemory)}</Typography></Box></Grid><Grid item xs={12} sm={6} md={3}><Box sx={{ ...SYSTEM_TILE_SX, bgcolor: 'rgba(56,189,248,.07)', border: '1px solid rgba(56,189,248,.18)' }}><Typography variant="caption" color="text.secondary" sx={STAT_LABEL_SX}>{i18nText("ui:m_6867473d4478413a0792")}</Typography><Typography variant="h5" sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '1.25rem' }}>{formatBytes(systemInfo.freeMemory)}</Typography><Typography variant="caption" sx={{ opacity: 0.8, display: 'block', mt: 0.5 }}>
-                      {i18nRichText("ui:m_605d85a25489fce4db34", { arg0: i18nNumber(((systemInfo.freeMemory / systemInfo.totalMemory) * 100), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) })}
-                    </Typography></Box></Grid><Grid item xs={12} sm={6} md={3}><Box sx={{ ...SYSTEM_TILE_SX, bgcolor: 'rgba(139,92,246,.08)', border: '1px solid rgba(139,92,246,.2)' }}><Typography variant="caption" color="text.secondary" sx={STAT_LABEL_SX}>{i18nText("ui:m_c40842521044a48c10eb")}</Typography><Typography variant="h5" sx={{ fontFamily: 'var(--netcap-mono)', fontSize: '1.25rem' }}>{systemInfo.goos}/{systemInfo.goarch}</Typography><Typography variant="caption" sx={{ opacity: 0.8, display: 'block', mt: 0.5 }}>{i18nRichText("ui:m_799cdcc01b403befa169", { arg0: systemInfo.numGoroutine })}</Typography></Box></Grid></Grid></CardContent></Card></Box>
+        <Box>
+          <Box display="flex" alignItems="center" gap={1} mb={1}><MemoryIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_f855538adb6dd2022390")}</Typography></Box>
+          <StatBoxGrid>
+            <StatBox icon={null} label={i18nText("ui:m_2de24b8cc8d36a3fbfbb")} value={systemInfo.numCPU} />
+            <StatBox icon={null} label={i18nText("ui:m_3a51b8b38270acb52a17")} value={formatBytes(systemInfo.totalMemory)} />
+            <StatBox
+              icon={null}
+              label={i18nText("ui:m_6867473d4478413a0792")}
+              value={`${formatBytes(systemInfo.freeMemory)} (${i18nNumber((systemInfo.freeMemory / systemInfo.totalMemory) * 100, { minimumFractionDigits: 0, maximumFractionDigits: 0, useGrouping: false })}%)`}
+            />
+            <StatBox icon={null} label={i18nText("ui:m_c40842521044a48c10eb")} value={`${systemInfo.goos}/${systemInfo.goarch}`} />
+          </StatBoxGrid>
+        </Box>
       )}</Box>
   );
 }

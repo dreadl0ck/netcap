@@ -335,7 +335,7 @@ export default function Harvesters() {
                 <Grid item xs={12} key={harvester.name}><Card><CardContent sx={{ 
                         cursor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'pointer' : 'default',
                         '&:hover': {
-                          bgcolor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'action.hover' : 'transparent',
+                          bgcolor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'action.hover' : 'transparent'
                         },
                       }}
                       onClick={() => {

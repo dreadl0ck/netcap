@@ -687,9 +687,7 @@ export default function Explore() {
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>{/* Show example record if available */}{exampleRecord && selectedAuditType && (
               <Box sx={{ mb: 3 }}><Accordion defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><CodeIcon /><Typography variant="h6">
                         {i18nRichText("ui:m_3bebb17adbc334081208", { arg0: selectedAuditType })}
-                      </Typography></Box></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {i18nText("ui:m_664b2081922192e6f01d")}
-                    </Typography><Paper sx={{ 
+                      </Typography></Box></AccordionSummary><AccordionDetails><Paper sx={{ 
                         p: 2, 
                         bgcolor: 'background.default',
                         overflow: 'auto',
@@ -706,12 +704,10 @@ export default function Explore() {
                 justifyContent: 'center',
                 minHeight: 300,
                 mt: exampleRecord ? 0 : 8,
-              }}><BarChartIcon sx={{ fontSize: 80, color: 'text.disabled', mb: 2 }} /><Typography variant="h6" color="text.secondary">
+              }}><BarChartIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} /><Typography variant="h6" color="text.secondary">
                 {i18nText("ui:m_ab405deafd811f845511")}
               </Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {i18nText("ui:m_17f68d5ac919553d31c8")}
-              </Typography><Typography variant="caption" color="text.secondary" align="center" sx={{ maxWidth: 500 }}>
-                {i18nText("ui:m_70270fa1d0f38f4c9365")}
               </Typography></Box></Box>
         )}{switchingFile && (
           <Box sx={{
@@ -733,9 +729,7 @@ export default function Explore() {
                       {i18nText("ui:m_5c3abac72f2086844bf1")}
                     </Typography></Box>
                 ) : exampleRecord ? (
-                  <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>
-                      {i18nRichText("ui:m_d886fa0e6c9ab38e3952", { arg0: selectedAuditType })}
-                    </Alert><Paper sx={{ 
+                  <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Paper sx={{ 
                         p: 2, 
                         bgcolor: 'background.default',
                         overflow: 'auto',

@@ -212,8 +212,6 @@ export default function ErrorsPage() {
           mb: 3 
         }}><Box sx={{ flex: 1 }}><Typography variant="body1" fontWeight="medium">
               {i18nRichText("ui:m_0465bb176cb25c88ae4b", { arg0: sortedErrorLogs.length })}
-            </Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {i18nText("ui:m_26aa67d3f6638911f565")}
             </Typography></Box><Button data-learn={i18nText("ui:m_359ef4fc88dc2363b96f")}
             variant="outlined" 
             startIcon={<RefreshIcon />} 

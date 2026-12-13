@@ -256,50 +256,50 @@ export default function FingerprintsPage() {
               onClick={() => { setFilterType('all'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'all' ? 2 : 0,
                 borderColor: 'primary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><FingerprintIcon color="primary" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_69fcd9877bc9847f4367")}
                     </Typography><Typography variant="h6">{totalCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_986b6d72a781a8c950aa")}
               onClick={() => { setFilterType('JA4'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4' ? 2 : 0,
                 borderColor: 'success.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VpnLockIcon color="success" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_1ecdd91fab83aec71251")}
                     </Typography><Typography variant="h6">{ja4Count.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_32ee75f90a9823c42743")}
               onClick={() => { setFilterType('JA4S'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4S' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VpnLockIcon color="info" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_882a5993aa766ba31098")}
                     </Typography><Typography variant="h6">{ja4sCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_acdb00755da7d745843c")}
               onClick={() => { setFilterType('JA4H'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4H' ? 2 : 0,
                 borderColor: 'secondary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><HttpIcon color="secondary" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_8e4ec15e25640c1bba90")}
                     </Typography><Typography variant="h6">{ja4hCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_d262614abda164d9c082")}
               onClick={() => { setFilterType('JA4X'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4X' ? 2 : 0,
                 borderColor: 'secondary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VerifiedUserIcon sx={{ color: 'secondary.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_a3e21dc5642ba9be62ea")}
                     </Typography><Typography variant="h6">{ja4xCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid></Grid>
@@ -308,40 +308,40 @@ export default function FingerprintsPage() {
               onClick={() => { setFilterType('JA4T'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4T' ? 2 : 0,
                 borderColor: 'warning.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><MemoryIcon sx={{ color: 'warning.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_de8b6468912754437181")}
                     </Typography><Typography variant="h6">{ja4tCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_a77dbf9937b943ca9120")}
               onClick={() => { setFilterType('JA4TS'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4TS' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><MemoryIcon sx={{ color: 'info.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_9f6a56b8e786c8e3f511")}
                     </Typography><Typography variant="h6">{ja4tsCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_9573b1e12bf503aacb9e")}
               onClick={() => { setFilterType('JA4SSH'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4SSH' ? 2 : 0,
                 borderColor: 'warning.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><SecurityIcon color="warning" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_8d90fe9abe7685569b49")}
                     </Typography><Typography variant="h6">{ja4sshCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_c0a14aa2c310b7b7a435")}
               onClick={() => { setFilterType('DHCP'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'DHCP' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><RouterIcon color="info" /><Box><Typography variant="caption" color="text.secondary">DHCP
                     </Typography><Typography variant="h6">{dhcpCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid></Grid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (

@@ -65,7 +65,8 @@ async function json(request, path) {
 
 async function overviewCount(page, expected) {
   const total = page.getByText('Total Records', { exact: true });
-  await check(total.locator('..').getByRole('heading')).toHaveText(expected.toLocaleString('en-US'));
+  // StatBox cell: label row (icon + label), then the value.
+  await check(total.locator('xpath=../..').getByText(expected.toLocaleString('en-US'), { exact: true })).toBeVisible();
 }
 
 async function snapshot(page, name) {

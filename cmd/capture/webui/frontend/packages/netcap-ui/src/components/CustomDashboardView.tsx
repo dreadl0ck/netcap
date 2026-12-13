@@ -260,7 +260,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
       ) : (
         <Box ref={gridRef} sx={{
           minWidth: 0,
-          '& .react-grid-placeholder': { background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', opacity: 0.2, borderRadius: 2 },
+          '& .react-grid-placeholder': { background: '#3b82f6', opacity: 0.2, borderRadius: '10px' },
           '& .react-resizable-handle::after': { borderColor: 'primary.main' },
         }}>{gridWidth > 0 && <Responsive className="layout"
             width={gridWidth}

@@ -76,7 +76,7 @@ export function CommunityIDChip({ communityId, mode = 'chip', label, truncate = 
             gap: 0.5,
             '&:hover': {
               color: 'primary.main',
-              textDecoration: 'underline',
+              textDecoration: 'underline'
             },
           }}
           data-learn={i18nText("ui:m_026134c409446b1d1116")}>{isSelected && <CheckIcon sx={{ fontSize: '0.9rem' }} />}{displayLabel}{!isSelected && <FilterListIcon sx={{ fontSize: '0.9rem', ml: 0.5, opacity: 0.7 }} />}</Typography></Tooltip>
@@ -94,7 +94,7 @@ export function CommunityIDChip({ communityId, mode = 'chip', label, truncate = 
           fontSize: '0.75rem',
           cursor: 'pointer',
           '&:hover': {
-            backgroundColor: isSelected ? 'primary.main' : 'action.hover',
+            backgroundColor: isSelected ? 'primary.main' : 'action.hover'
           },
         }}
         data-learn={i18nText("ui:m_026134c409446b1d1116")} /></Tooltip>

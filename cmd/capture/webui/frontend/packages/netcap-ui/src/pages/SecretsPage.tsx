@@ -866,8 +866,6 @@ function AuthActivityView() {
   return (
     <><Typography variant="h6" sx={{ mb: 2 }}>
         {i18nRichText("ui:m_bfa36be828f3b1fcb450", { arg0: events.length })}
-      </Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {i18nText("ui:m_0d1db9c7a4ed141d04e4")}
       </Typography><TableContainer component={Paper}><Table size="small"><TableHead><TableRow><TableCell>{i18nText("ui:m_b62418ba3d29bf760ea0")}</TableCell><TableCell>{i18nText("ui:m_2d5b0d13af7edb332cfd")}</TableCell><TableCell>{i18nText("ui:m_b8a7a17f8bccb97b1b0e")}</TableCell><TableCell>{i18nText("ui:m_e1d47e59dd85d4abaa0f")}</TableCell><TableCell>{i18nText("ui:m_1a3caa8a333177645dfb")}</TableCell><TableCell>{i18nText("ui:m_cf025c2b66b1d8e97700")}</TableCell><TableCell>{i18nText("ui:m_4113167561ccea5b6c6b")}</TableCell><TableCell>{i18nText("ui:m_4b35e0eccce697e20a4d")}</TableCell><TableCell>{i18nText("ui:m_0e07624e3854b301c0e2")}</TableCell></TableRow></TableHead><TableBody>{sortedEvents.slice(0, 500).map((event, idx) => (
               <TableRow key={idx} hover><TableCell><Typography variant="body2" noWrap>{event?.timestamp ? formatTimestamp(event.timestamp, 'nanoseconds') : '-'}</Typography></TableCell><TableCell><Chip label={event?.protocol || i18nText("ui:m_b1b6b391498fb13c454c")}
                     size="small"

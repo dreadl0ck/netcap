@@ -977,9 +977,6 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <Typography variant="h5" component="h1" sx={{ fontSize: { xs: '1rem', sm: '1.05rem' }, overflowWrap: 'anywhere' }}>
               {t(title)}
             </Typography>
-            <Typography variant="caption" noWrap color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, fontFamily: 'var(--netcap-mono)' }}>
-              {t('Network traffic intelligence')}
-            </Typography>
           </Box>
           {headerAction && !isMobile && (
             // Shrinks and wraps rather than overflowing onto the fullscreen button.

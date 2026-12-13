@@ -69,7 +69,7 @@ export function CommunityIDFilterBar() {
           borderColor: isFilterEnabled ? 'primary.main' : 'action.disabled',
           borderRadius: 1,
           opacity: isFilterEnabled ? 1 : 0.8,
-          transition: 'all 0.2s ease-in-out',
+          transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
         }}
         data-learn={i18nText("ui:m_0434328930d7c05b6485")}><Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>{/* Toggle and Label */}<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mr: 1 }}><Tooltip title={isFilterEnabled ? i18nText("ui:m_5145fe29da45514aafc1") : i18nText("ui:m_3063f452c50e9a7241af")}><FormControlLabel control={<Switch size="small" 
                     checked={isFilterEnabled} 

@@ -280,10 +280,8 @@ export default function AnalyzePage() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 2,
-              }}><CloudUploadIcon sx={{ fontSize: 64, color: 'primary.main' }} /><Typography variant="h5" color="primary">
+              }}><CloudUploadIcon sx={{ fontSize: 40, color: 'primary.main' }} /><Typography variant="h6">
                 {i18nText("ui:m_bd7fd4846d31a3ef7a8f")}
-              </Typography><Typography variant="body1" color="text.secondary">
-                {i18nText("ui:m_2a2d3393eeef6bb9003a")}
               </Typography><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_15977a91b38842e08835")}
               </Typography>{isServiceMode && (
@@ -309,18 +307,6 @@ export default function AnalyzePage() {
                   {i18nText("ui:m_ac6ad85e43fda0a52a03")}
                 </Typography><Typography component="li" variant="body2" color="text.secondary">
                   {i18nText("ui:m_bfe90d7997939f1623e6")}
-                </Typography></Box></CardContent></Card>
-        )}{/* Local Mode Info */}{!isServiceMode && (
-          <Card sx={{ mt: 3 }}><CardContent><Typography variant="h6" gutterBottom color="primary">
-                {i18nText("ui:m_d33ff75f822a29fd4d54")}
-              </Typography><Box component="ul" sx={{ m: 0, pl: 2 }}><Typography component="li" variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                  {i18nText("ui:m_f90d35c8d3cd251d2835")}
-                </Typography><Typography component="li" variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                  {i18nText("ui:m_ed9788e696f913e308d1")}
-                </Typography><Typography component="li" variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                  {i18nText("ui:m_4a53e0acdaaf9a774353")}
-                </Typography><Typography component="li" variant="body2" color="text.secondary">
-                  {i18nText("ui:m_2b2b7f08fa46b8cbfc4f")}
                 </Typography></Box></CardContent></Card>
         )}{/* Previous Analyses (service mode) or Available Files (local mode) */}{((isServiceMode && sessions.length > 0) || (!isServiceMode && inputFiles.filter(f => f.isCompleted).length > 0)) && (
           <Card sx={{ mt: 3 }}><CardContent><Typography variant="h6" gutterBottom>{isServiceMode ? i18nText("ui:m_cf228446d8a5aae85bcd") : i18nText("ui:m_bf633a8009d15bd302a5")}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{isServiceMode ? i18nText("ui:m_617b839d7f0e24085665") : i18nText("ui:m_c6fe6d1245f1136275ba")}</Typography><TableContainer><Table><TableHead><TableRow><TableCell>{i18nText("ui:m_de894275a403ef797d92")}</TableCell><TableCell>{isServiceMode ? i18nText("ui:m_89c8f46532e0e41f4371") : i18nText("ui:m_b335bad6aaf88c35cb6c")}</TableCell><TableCell>{i18nText("ui:m_9f40c21a49494ff4c88e")}</TableCell><TableCell>{i18nText("ui:m_cf025c2b66b1d8e97700")}</TableCell><TableCell align="right">{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell></TableRow></TableHead><TableBody>{isServiceMode ? sessions.map((session) => (

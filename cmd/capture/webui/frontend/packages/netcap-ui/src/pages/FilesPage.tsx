@@ -1211,9 +1211,7 @@ export default function ExtractedFilesPage() {
                           border: selectedFileKey === file.path ? 2 : 0,
                           borderColor: selectedFileKey === file.path ? 'primary.main' : 'transparent',
                           '&:hover': {
-                            boxShadow: 6,
-                            transform: 'translateY(-2px)',
-                            transition: 'all 0.2s ease-in-out',
+                            transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease'
                           },
                         }}
                         onClick={() => handlePreviewFile(file)}><CardMedia component="img"
@@ -1567,7 +1565,7 @@ export default function ExtractedFilesPage() {
                                 py: 0.25,
                                 px: 1,
                                 '&:hover': {
-                                  bgcolor: 'action.hover',
+                                  bgcolor: 'action.hover'
                                 },
                               }}>{/* Offset */}<Box sx={{ color: 'text.secondary', minWidth: '60px' }}>{row.offset.toString(16).padStart(8, '0')}</Box>{/* Hex bytes (split into two groups of 8) */}<Box sx={{ display: 'flex', gap: 2, minWidth: '400px' }}><Box sx={{ display: 'flex', gap: 0.5 }}>{row.hexBytes.slice(0, 8).map((hex, i) => (
                                     <Box key={i} sx={{ minWidth: '20px' }}>{hex}</Box>

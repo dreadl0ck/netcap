@@ -207,9 +207,7 @@ export default function DashboardPage() {
           flexDirection: { xs: 'column', md: 'row' },
           gap: 2,
           pb: { xs: 0.5, md: 1 },
-        }}><Box><Typography component="h2" variant="h4">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 620 }}>
-              {i18nText("ui:m_2cc7656d50b861f3c12f")}
-            </Typography></Box><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
+        }}><Typography component="h2" variant="h5">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
           onSelect={setActiveView}
           onCreate={openCreate}

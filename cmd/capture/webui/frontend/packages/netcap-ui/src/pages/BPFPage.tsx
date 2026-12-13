@@ -142,9 +142,7 @@ export default function BPF() {
                 sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{chunks}</Link> })}
             </Box></Box></CardContent></Card><Card><CardContent><Accordion defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontWeight: 600 }}>
                 {i18nText("ui:m_8a7e596223c5ad17cad8")}
-              </Typography></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" paragraph>
-                {i18nText("ui:m_2e358ee6e0563a96f066")}
-              </Typography><List>{bpfData.examples.map((example) => (
+              </Typography></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{i18nText("ui:m_2e358ee6e0563a96f066")}</Typography><List>{bpfData.examples.map((example) => (
                   <ListItem data-learn={i18nText("ui:m_4a5cf5934e3491903009")}
                     key={`${example.name}-${example.filter}`}
                     sx={{
@@ -154,7 +152,7 @@ export default function BPF() {
                       mb: 1,
                       '&:hover': {
                         bgcolor: 'action.hover',
-                        cursor: 'pointer',
+                        cursor: 'pointer'
                       },
                     }}
                     onClick={() => handleCopyExample(example.filter)}><ListItemText primary={<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{suppliedMetadataText(example, "name")}</Typography><IconButton size="small"
@@ -171,26 +169,6 @@ export default function BPF() {
                             }}><BPFExpressionHighlight expression={example.filter}
                               fontSize="0.9rem"
                               wrap={true} /></Box><Typography variant="body2" color="text.secondary">{metadataText(example, "description")}</Typography></>} /></ListItem>
-                ))}</List></AccordionDetails></Accordion></CardContent></Card><Card sx={{ mt: 3 }}><CardContent><Typography variant="h6" gutterBottom>
-            {i18nText("ui:m_eacf0211f9346f3ec5d3")}
-          </Typography><Typography variant="body2" color="text.secondary" paragraph>
-            {i18nText("ui:m_433a4f5a0d5ff619e59b")}
-          </Typography><Typography variant="body2" color="text.secondary" paragraph>
-            {i18nText("ui:m_1193e8f26b65e56b2c66")}
-          </Typography><List sx={{ pl: 2 }}><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_527ec0c583d2e0e409ff")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_ed58f57c38f01949eddc")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_9ae110a8a4e148f2bed4")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_61ef41a8cc8383247a9c")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_8b05ff27c9f506a3063f")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_e040ecfb7e8cee100068")}
-              </Typography></ListItem></List><Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            {i18nRichText("ui:m_3bf711488cbe36e437fd", { tag0: (chunks: import('react').ReactNode[]) => <Link href={bpfData.docsUrl} target="_blank" rel="noopener noreferrer">{chunks}</Link> })}
-          </Typography></CardContent></Card></Box></Layout>
+                ))}</List></AccordionDetails></Accordion></CardContent></Card></Box></Layout>
   );
 }

@@ -599,11 +599,9 @@ export default function Decoders() {
               p: 2, 
               bgcolor: 'background.default',
               cursor: 'pointer',
-              transition: 'all 0.2s',
+              transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
               '&:hover': {
-                bgcolor: 'action.hover',
-                transform: 'translateY(-2px)',
-                boxShadow: 1,
+                bgcolor: 'action.hover'
               }
             }}
             onClick={() => window.open('https://github.com/gopacket/gopacket', '_blank', 'noopener,noreferrer')}><Box display="flex" justifyContent="space-between" alignItems="start"><Box flex={1}><Typography variant="body2" color="text.secondary" gutterBottom>
@@ -673,10 +671,10 @@ export default function Decoders() {
                               bgcolor: isExpanded ? 'action.selected' : 'background.default',
                               borderRadius: 1,
                               cursor: 'pointer',
-                              transition: 'all 0.2s',
+                              transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                               '&:hover': {
                                 bgcolor: isExpanded ? 'action.selected' : 'action.hover',
-                                borderLeftColor: category.color,
+                                borderLeftColor: category.color
                               },
                             }}
                             onClick={() => handleDecoderClick(decoder.name)}><Box sx={{ mr: 2 }}>{isEnabled ? (

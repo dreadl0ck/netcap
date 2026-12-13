@@ -86,17 +86,12 @@ interface ProgressEntry {
   errorMessage?: string;
 }
 
-/** Pulsing red halo marking the button that explains a failed analysis. */
+/** Marks the button that explains a failed analysis. */
 const errorGlowSx = {
-  animation: 'glow-red 2s ease-in-out infinite',
-  '@keyframes glow-red': {
-    '0%, 100%': {
-      boxShadow: '0 0 5px rgba(244, 67, 54, 0.5)',
-    },
-    '50%': {
-      boxShadow: '0 0 20px rgba(244, 67, 54, 1), 0 0 30px rgba(244, 67, 54, 0.8)',
-    },
-  },
+  color: 'error.main',
+  border: '1px solid',
+  borderColor: 'error.main',
+  borderRadius: '8px',
 } as const;
 
 export default function PCAPs() {

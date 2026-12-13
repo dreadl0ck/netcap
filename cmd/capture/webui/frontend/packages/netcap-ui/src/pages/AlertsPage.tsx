@@ -63,6 +63,7 @@ import UndoIcon from '@mui/icons-material/Undo';
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import Layout from '../components/Layout';
+import StatBox, { StatBoxGrid } from '../components/StatBox';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import { Alert, GroupedAlert, AlertStatsResponse, formatBytes } from '../lib/api';
@@ -398,20 +399,18 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
             {i18nRichText("ui:m_d1fec055a51de9318b59", { arg0: renderError(error) })}
           </MuiAlert>
         )}<FormControl size="small" sx={{ mb: 2, minWidth: 240 }}><InputLabel id="finding-class-label">{i18nText("ui:m_ce0227fef732712341e3")}</InputLabel><Select labelId="finding-class-label" label={i18nText("ui:m_ce0227fef732712341e3")} value={classificationFilter} onChange={event => { setClassificationFilter(event.target.value); setPage(0); }}><MenuItem value="">{i18nText("ui:m_7543b75b9150514fd1a1")}</MenuItem><MenuItem value="indicator-match">{i18nText("ui:m_4927de4ce6e603ca7260")}</MenuItem><MenuItem value="behavioral-suspicion">{i18nText("ui:m_252e1f238d91fa786162")}</MenuItem><MenuItem value="policy-observation">{i18nText("ui:m_6d9badd743a5785976f6")}</MenuItem></Select></FormControl>{/* Statistics Cards */}{stats && (
-          <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent><Typography color="text.secondary" gutterBottom>
-                    {i18nText("ui:m_bd3b66813b0e0d1b31ac")}
-                  </Typography><Typography variant="h4">{stats.totalAlerts}</Typography></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent><Typography color="text.secondary" gutterBottom>
-                    {i18nText("ui:m_0b6c65025445659a60b3")}
-                  </Typography><Typography variant="h4" color="error">{stats.criticalAlerts}</Typography></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent><Typography color="text.secondary" gutterBottom>
-                    {i18nText("ui:m_6b642f61f2505b500f84")}
-                  </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>{Object.entries(stats.bySeverity).map(([severity, count]) => (
-                      <Chip key={severity}
-                        label={`${severity}: ${count}`}
-                        size="small"
-                        color={getSeverityColor(severity) as any} />
-                    ))}</Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={3}><Card sx={{ height: '100%' }}><CardContent><Typography color="text.secondary" gutterBottom>
-                    {i18nText("ui:m_410c86407a7428204db4")}
-                  </Typography><Typography variant="h4">{Object.keys(stats.byRule).length}</Typography></CardContent></Card></Grid></Grid>
+          <Box sx={{ mb: 2 }}><StatBoxGrid>
+            <StatBox icon={null} label={i18nText("ui:m_bd3b66813b0e0d1b31ac")} value={stats.totalAlerts} />
+            <StatBox icon={null} label={i18nText("ui:m_0b6c65025445659a60b3")} value={stats.criticalAlerts} />
+            <StatBox icon={null} label={i18nText("ui:m_410c86407a7428204db4")} value={Object.keys(stats.byRule).length} />
+          </StatBoxGrid>{Object.keys(stats.bySeverity).length > 0 && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, mt: -1 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>{i18nText("ui:m_6b642f61f2505b500f84")}</Typography>
+              {Object.entries(stats.bySeverity).map(([severity, count]) => (
+                <Chip key={severity} label={`${severity}: ${count}`} size="small" color={getSeverityColor(severity) as any} />
+              ))}
+            </Box>
+          )}</Box>
         )}{/* Filters */}<Paper sx={{ p: 2, mb: 2 }}><Grid container spacing={2} alignItems="center"><Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_2c83187c8d6ef78ec584")}</InputLabel><Select data-learn={i18nText("ui:m_56caae8fe9d03f61f020")}
                   value={severityFilter}
                   label={i18nText("ui:m_2c83187c8d6ef78ec584")}
