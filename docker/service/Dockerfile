@@ -96,7 +96,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     -o /netcap/bin/netcap github.com/dreadl0ck/netcap/cmd/net
 
 # Runtime stage
-FROM --platform=linux/amd64 alpine:3.24.4@sha256:93b41ef40b1677fce8fcc64ff4af09daddfacf5040afde618bc46c1e2d1cc7d4 AS os-runtime
+FROM --platform=linux/amd64 alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS os-runtime
 
 LABEL maintainer="Philipp Mieden <dreadl0ck@protonmail.ch>"
 LABEL description="Netcap Service Mode - Upload and analyze PCAP files (with DPI support)"
@@ -181,12 +181,12 @@ VOLUME ["/data"]
 # Use entrypoint script to bootstrap databases
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-FROM --platform=linux/amd64 alpine:3.24.4@sha256:93b41ef40b1677fce8fcc64ff4af09daddfacf5040afde618bc46c1e2d1cc7d4 AS showcase-magika-archive
+FROM --platform=linux/amd64 alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS showcase-magika-archive
 ADD --checksum=sha256:4ce475c965cd20e724b5fc53e8a303a479b9d8649beef8721d05e9b3988fbab4 https://github.com/google/magika/releases/download/cli/v1.0.2/magika-x86_64-unknown-linux-gnu.tar.xz /tmp/magika.tar.xz
 RUN mkdir /magika && tar -xJOf /tmp/magika.tar.xz magika-x86_64-unknown-linux-gnu/magika > /magika/magika && \
     chmod 0755 /magika/magika
 
-FROM --platform=linux/amd64 ubuntu:24.04@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a AS showcase-magika
+FROM --platform=linux/amd64 ubuntu:24.10@sha256:cdf755952ed117f6126ff4e65810bf93767d4c38f5c7185b50ec1f1078b464cc AS showcase-magika
 COPY --from=showcase-magika-archive /magika/ /magika/
 COPY scripts/strip-linux-runtime.py scripts/check-binary-hygiene.py /tmp/
 RUN apt-get update && apt-get install -y --no-install-recommends binutils python3

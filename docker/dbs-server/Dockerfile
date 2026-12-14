@@ -37,7 +37,7 @@ RUN apk add --no-cache libpcap-dev linux-headers
 RUN CGO_ENABLED=1 GOOS=linux go build -tags "nodpi noyara" -a -installsuffix cgo -ldflags="-s -w" -o netcap ./cmd/net
 
 # Runtime stage
-FROM alpine:3.24.4@sha256:93b41ef40b1677fce8fcc64ff4af09daddfacf5040afde618bc46c1e2d1cc7d4
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 LABEL maintainer="Philipp Mieden <dreadl0ck@protonmail.ch>"
 LABEL description="Netcap Database Server - Serves and rebuilds netcap databases nightly"
