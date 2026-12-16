@@ -130,6 +130,7 @@ type connection struct {
 	synTTL                uint8 // TTL from the SYN packet
 	handshakeACKTimestamp int64
 	resetTimestamp        int64
+	prefixLastNS          int64
 	clientHelloTimestamp  int64 // Timestamp when TLS ClientHello was first seen
 	serverHelloTimestamp  int64 // Timestamp when TLS ServerHello was first seen
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gogo/protobuf/proto"
 	"github.com/gopacket/gopacket/layers"
@@ -71,6 +72,15 @@ func TestOfflineConnectionSchedule(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestConnectionPrefixRange(t *testing.T) {
+	for n, ok := range map[int]bool{-1: false, 0: true, 30: true, 64: true, 65: false} {
+		c := &Collector{config: &Config{DecoderConfig: &config.Config{ConnectionPrefixPackets: n}}}
+		if err := c.validateConnectionSchedule(); (err == nil) != ok {
+			t.Fatalf("%d: %v", n, err)
 		}
 	}
 }

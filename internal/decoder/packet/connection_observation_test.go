@@ -2,6 +2,7 @@ package packet
 
 import (
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -224,4 +225,47 @@ func udpPacket(t *testing.T, src, dst string, sport, dport layers.UDPPort, offse
 	p := gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
 	p.Metadata().CaptureInfo = gopacket.CaptureInfo{Timestamp: helloEpoch.Add(time.Duration(offsetMS) * time.Millisecond), CaptureLength: len(buf.Bytes()), Length: len(buf.Bytes())}
 	return p
+}
+
+func TestConnectionPrefixFollowsCaptureOrder(t *testing.T) {
+	connectionConcurrencySetup(t)
+	conf.ConnectionPrefixPackets = 3
+	syn := obsC2S(100, 0, nil)
+	syn.syn = true
+	synack := obsS2C(900, 101, nil)
+	synack.syn, synack.ack = true, true
+	timed := helloSegmentPackets(t, []helloSegment{syn, synack, obsC2S(101, 901, []byte("abc")), obsS2C(901, 104, []byte("de"))})
+	storeModes(t, func(t *testing.T, store *aggregate.Store) {
+		// The SYN-ACK arrives first and the SYN late: the endpoints swap once
+		// and the recorded directions swap with them.
+		c := onlyRecord(t, runConnections(t, []gopacket.Packet{timed[1], timed[0], timed[2], timed[3]}, store))
+		x := c.Prefix
+		if x == nil || x.Horizon != 3 || x.Length != 3 || len(x.GapNS) != 3 || len(x.TCPFlags) != 3 {
+			t.Fatalf("prefix %+v", x)
+		}
+		if want := []bool{false, true, true}; !slices.Equal(x.FromClient, want) {
+			t.Fatalf("directions %v", x.FromClient)
+		}
+		if !slices.Equal(x.GapNS, []int64{0, -ms(1), ms(2)}) || x.LatePackets != 1 {
+			t.Fatalf("gaps %v late %d", x.GapNS, x.LatePackets)
+		}
+		if !slices.Equal(x.TCPFlags, []uint32{2 | 16, 2, 8 | 16}) || !slices.Equal(x.PayloadBytes, []uint32{0, 0, 3}) {
+			t.Fatalf("flags %v payload %v", x.TCPFlags, x.PayloadBytes)
+		}
+		if x.WireBytes[2] != uint32(len(timed[2].Data())) {
+			t.Fatalf("wire %v", x.WireBytes)
+		}
+	})
+	storeModes(t, func(t *testing.T, store *aggregate.Store) {
+		c := onlyRecord(t, runConnections(t, []gopacket.Packet{udpPacket(t, obsClient, obsServer, 5353, 53, 0)}, store))
+		if x := c.Prefix; x == nil || x.Length != 1 || len(x.TCPFlags) != 0 || !x.FromClient[0] {
+			t.Fatalf("short UDP prefix %+v", x)
+		}
+	})
+	conf.ConnectionPrefixPackets = 0
+	storeModes(t, func(t *testing.T, store *aggregate.Store) {
+		if c := onlyRecord(t, runConnections(t, timed, store)); c.Prefix != nil {
+			t.Fatal("prefix without opt-in")
+		}
+	})
 }

@@ -131,6 +131,7 @@ var (
 	flagLiveFlushInterval              time.Duration
 	flagConnectionSnapshotInterval     time.Duration
 	flagConnectionSnapshotPackets      uint64
+	flagConnectionPrefix               int
 	flagUseRE2                         bool
 	flagStopAfterHarvesterMatch        bool
 	flagStopAfterServiceProbeMatch     bool
@@ -285,6 +286,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagLiveFlushInterval = c.Duration("live-flush-interval")
 	flagConnectionSnapshotInterval = c.Duration("connection-snapshot-interval")
 	flagConnectionSnapshotPackets = c.Uint64("connection-snapshot-packets")
+	flagConnectionPrefix = c.Int("connection-prefix")
 	flagUseRE2 = c.Bool("re2")
 	flagStopAfterHarvesterMatch = c.Bool("stop-after-harvester-match")
 	flagStopAfterServiceProbeMatch = c.Bool("stop-after-service-match")

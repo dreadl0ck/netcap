@@ -696,6 +696,7 @@ func GetFlags() []cli.Flag {
 		&cli.BoolFlag{Name: "local-completion-state-loss", Usage: "continue offline capture after an application completion working-state refusal and exit 2 for partial coverage; TCP connection-pool exhaustion still fails capture"},
 		&cli.DurationFlag{Name: "connection-snapshot-interval", Usage: "flush changed offline connections at capture-time intervals (e.g. 2s)"},
 		&cli.Uint64Flag{Name: "connection-snapshot-packets", Usage: "flush changed offline connections after each N admitted packets instead of a time interval"},
+		&cli.IntFlag{Name: "connection-prefix", Usage: "record the first N packets (at most 64) of each Connection observation"},
 		&cli.BoolFlag{Name: "capture-time-idle-expiry", Usage: "expire offline TCP state at monotonic packet-time watermarks (one-second capture-time maintenance); EOF flushes remaining state", Sources: cli.EnvVars("NC_CAPTURE_TIME_IDLE_EXPIRY")},
 		&cli.Int64Flag{
 			Name: "max-retained-tcp-state-bytes", Value: defaults.MaxRetainedTCPStateBytes,

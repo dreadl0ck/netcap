@@ -1,6 +1,7 @@
 package packet
 
 import (
+	"math"
 	"time"
 
 	"github.com/gopacket/gopacket"
@@ -61,6 +62,57 @@ func reorient(conn *connection, source string) {
 	a.HasClientPayload, a.HasServerPayload = a.HasServerPayload, a.HasClientPayload
 	a.FirstClientPayloadNS, a.FirstServerPayloadNS = a.FirstServerPayloadNS, a.FirstClientPayloadNS
 	a.LastClientPayloadNS, a.LastServerPayloadNS = a.LastServerPayloadNS, a.LastClientPayloadNS
+	if co.Prefix != nil {
+		for i := range co.Prefix.FromClient {
+			co.Prefix.FromClient[i] = !co.Prefix.FromClient[i]
+		}
+	}
+}
+
+// MaxConnectionPrefix bounds -connection-prefix.
+const MaxConnectionPrefix = 64
+
+func trackPrefix(conn *connection, p gopacket.Packet, at int64, horizon int) {
+	co := conn.Connection
+	if co.Prefix == nil {
+		co.Prefix = &types.ConnectionPrefix{Horizon: uint32(horizon)}
+	}
+	x := co.Prefix
+	if int(x.Length) >= horizon {
+		return
+	}
+	var gap int64
+	if x.Length > 0 {
+		gap = at - conn.prefixLastNS
+		if gap < 0 {
+			x.LatePackets++
+		}
+	}
+	conn.prefixLastNS = at
+	_, wire, _, _ := packetview.Accounting(p)
+	var payload int
+	if tl := p.TransportLayer(); tl != nil {
+		payload = len(tl.LayerPayload())
+	}
+	var ordinal uint64
+	if context := packetview.FromCapture(p.Metadata().CaptureInfo); context != nil && len(context.Packets) > 0 {
+		ordinal = context.Packets[0].Ordinal
+	}
+	x.FromClient = append(x.FromClient, fromClient(conn, p))
+	x.WireBytes = append(x.WireBytes, uint32(min(wire, math.MaxUint32)))
+	x.PayloadBytes = append(x.PayloadBytes, uint32(min(payload, math.MaxUint32)))
+	x.GapNS = append(x.GapNS, gap)
+	x.Ordinals = append(x.Ordinals, ordinal)
+	if tcp, ok := p.TransportLayer().(*layers.TCP); ok && (x.Length == 0 || len(x.TCPFlags) > 0) {
+		var flags uint32
+		for i, set := range []bool{tcp.FIN, tcp.SYN, tcp.RST, tcp.PSH, tcp.ACK, tcp.URG, tcp.ECE, tcp.CWR, tcp.NS} {
+			if set {
+				flags |= 1 << i
+			}
+		}
+		x.TCPFlags = append(x.TCPFlags, flags)
+	}
+	x.Length++
 }
 
 // trackObservation records lifecycle, timing and activity evidence for one
@@ -104,6 +156,9 @@ func trackObservation(conn *connection, p gopacket.Packet, prevLast int64, first
 			*lastNS = at
 		}
 		*has = true
+	}
+	if conf != nil && conf.ConnectionPrefixPackets > 0 {
+		trackPrefix(conn, p, at, conf.ConnectionPrefixPackets)
 	}
 	if !closedBefore && at > a.LastProductiveNS {
 		a.LastProductiveNS = at

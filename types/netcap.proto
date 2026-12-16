@@ -509,6 +509,21 @@ message Connection {
   ConnectionLifecycle Lifecycle = 81;
   ConnectionTiming Timing = 82;
   ConnectionActivity Activity = 83;
+  ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
+}
+
+// The first packets of an observation in admission order. Parallel arrays hold
+// Length entries; FromClient flips with the record's endpoints.
+message ConnectionPrefix {
+  uint32 Horizon = 1;
+  uint32 Length = 2;
+  repeated bool FromClient = 3;
+  repeated uint32 WireBytes = 4;
+  repeated uint32 PayloadBytes = 5;
+  repeated int64 GapNS = 6;     // Since the previous prefix packet; negative for a late packet.
+  repeated uint32 TCPFlags = 7; // FIN 1, SYN 2, RST 4, PSH 8, ACK 16, URG 32, ECE 64, CWR 128, NS 256. Empty for other transports.
+  repeated uint64 Ordinals = 8; // Input ordinal of the first datagram; zero when unavailable.
+  uint32 LatePackets = 9;
 }
 
 // Client and server are SrcIP:SrcPort and DstIP:DstPort of the same record.

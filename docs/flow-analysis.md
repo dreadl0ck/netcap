@@ -50,6 +50,10 @@ The first timestamp anchors the intervals. A packet at or beyond a boundary ente
 
 `Duration` runs from the first to the last packet. `Activity.ProductiveDurationNS` follows `zeek-closed-v1`: packets after both FINs, or over 5 s after the first RST, are excluded. Zeek 9.0.2 matched it within 1 µs on 237 of 238, 208 of 211 and 70 of 93 TCP connections in three test captures. In 22 of the 27 mismatches, Zeek had split an observation that Netcap keeps whole, after its reset or attempt timeouts. `TerminationReason` is `rst`, `fin`, `half-closed`, `new-syn` or `open`.
 
+## Packet prefixes
+
+`-connection-prefix 30` adds `Connection.Prefix`: the first N packets (at most 64) of each observation, in admission order. Each packet carries its direction, wire and payload bytes, gap, TCP flags and input ordinal. `Length` is below `Horizon` for short flows. A late packet has a negative gap and is counted in `LatePackets`. Directions flip with `DirectionChanges`, so read them from the same snapshot as `SrcIP`. On the 2017-09-19 exercise capture, all 335 prefixes matched TShark's frame order, lengths and directions.
+
 ## Collect flow exports
 
 ```sh

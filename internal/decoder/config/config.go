@@ -358,6 +358,9 @@ type Config struct {
 	// CaptureTimeIdleExpiry opts offline assembly into capture-watermark idle expiry.
 	CaptureTimeIdleExpiry bool
 
+	// ConnectionPrefixPackets adds the first N packets of each Connection observation; 0 disables.
+	ConnectionPrefixPackets int
+
 	// PerfTracker tracks performance metrics
 	PerfTracker *performance.Tracker
 

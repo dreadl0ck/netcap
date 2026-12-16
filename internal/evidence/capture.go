@@ -50,6 +50,7 @@ type CaptureConfig struct {
 	CaptureTimeIdleExpiry      bool   `json:"captureTimeIdleExpiry,omitempty"`
 	ConnectionSnapshotNS       int64  `json:"connectionSnapshotNs,omitempty,string"`
 	ConnectionSnapshotPackets  uint64 `json:"connectionSnapshotPackets,omitempty,string"`
+	ConnectionPrefixPackets    int    `json:"connectionPrefixPackets,omitempty"`
 }
 
 type CaptureSegment struct {

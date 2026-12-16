@@ -16,6 +16,9 @@ type connectionSchedule struct {
 }
 
 func (c *Collector) validateConnectionSchedule() error {
+	if n := c.config.DecoderConfig.ConnectionPrefixPackets; n < 0 || n > packet.MaxConnectionPrefix {
+		return fmt.Errorf("connection prefix must be between 0 and %d packets", packet.MaxConnectionPrefix)
+	}
 	d, n := c.config.ConnectionSnapshotInterval, c.config.ConnectionSnapshotPackets
 	if d == 0 && n == 0 {
 		return nil
