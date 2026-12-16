@@ -360,6 +360,8 @@ type Config struct {
 	ProtocolEvidence           bool
 	DeviceProfileSnapshots     bool
 	ExchangeRun                *exchange.Run `json:"-"`
+	// ConnectionRun numbers Connection rows of snapshot schedules without ExchangeRun.
+	ConnectionRun *exchange.Run `json:"-"`
 
 	// IncrementalHTTP opts HTTP/1 into transaction-time decoding and retirement.
 	IncrementalHTTP          bool

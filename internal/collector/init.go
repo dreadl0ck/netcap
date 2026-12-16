@@ -141,6 +141,11 @@ func (c *Collector) initialize(producer bool) (err error) {
 	if c.config.DecoderConfig.HTTPExchangeIDs {
 		c.config.DecoderConfig.ExchangeRun = exchange.New("capture-http")
 	}
+	// Snapshot schedules record capture chronology even without HTTP exchange IDs.
+	c.config.DecoderConfig.ConnectionRun = nil
+	if c.config.DecoderConfig.ExchangeRun == nil && (c.config.ConnectionSnapshotInterval > 0 || c.config.ConnectionSnapshotPackets > 0) {
+		c.config.DecoderConfig.ConnectionRun = exchange.New("capture-connection")
+	}
 	c.config.DecoderConfig.TorCertificates = new(torobserve.Index)
 	previousPacket := packet.SetConfig(dc)
 	previousEnricher, previousDNS, previousDebug := streamutils.DeviceEnricher, packet.LocalDNS, stream.Debug

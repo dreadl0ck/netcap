@@ -55,3 +55,14 @@ func (r *Run) WriteConnection(c *types.Connection, write func(proto.Message) err
 	c.RunID, c.CaptureSequence, c.AvailableAtNS = r.id, r.capture, time.Now().UnixNano()
 	return write(c)
 }
+
+// WriteConnectionReplay numbers Connection rows of a run without HTTP
+// exchanges. It sets no wall-clock AvailableAtNS, so replays of the same input
+// differ only in RunID; Checkpoint.AvailableInputPacketOrdinal gives availability.
+func (r *Run) WriteConnectionReplay(c *types.Connection, write func(proto.Message) error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.capture++
+	c.RunID, c.CaptureSequence = r.id, r.capture
+	return write(c)
+}

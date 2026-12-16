@@ -63,6 +63,11 @@ func TestOfflineConnectionSchedule(t *testing.T) {
 						} else if mark == nil || !mark.HasWatermark || mark.InputPacketOrdinal != uint64(want[i]) || mark.Final != (i == len(rows)-1) || (mark.Reason == "initial") != (i == 0) {
 							t.Fatal(mark)
 						}
+						// Schedules number their rows; the final-only default stays unchanged.
+						if (mark != nil) != (row.RunID != "") || mark != nil && row.CaptureSequence != uint64(i+1) {
+							t.Fatal("chronology", row.RunID, row.CaptureSequence)
+						}
+						row.RunID = "" // random per run
 						got = append(got, row.String())
 					}
 					if reference == nil {

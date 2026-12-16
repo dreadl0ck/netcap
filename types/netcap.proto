@@ -651,6 +651,7 @@ message ConnectionCheckpoint {
   bool HasWatermark = 5;
   int64 SnapshotAtNS = 6;
   bool Final = 7;
+  uint64 AvailableInputPacketOrdinal = 8; // Source record whose admission made the row available: the packet past an interval boundary, the Nth packet, the first packet for an initial snapshot, the last record at EOF.
 }
 
 //

@@ -294,7 +294,7 @@ func writeInitialSnapshots(decoder *Decoder) (int64, error) {
 	})
 	var n int64
 	for _, s := range pending {
-		mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
+		mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
 		if s.timestamps {
 			mark.HasWatermark, mark.WatermarkNS, mark.SnapshotAtNS = true, s.at, s.at
 		}
@@ -923,6 +923,8 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	var err error
 	if conf.ExchangeRun != nil {
 		err = conf.ExchangeRun.WriteConnection(conn, d.Writer.Write)
+	} else if conf.ConnectionRun != nil {
+		err = conf.ConnectionRun.WriteConnectionReplay(conn, d.Writer.Write)
 	} else {
 		err = d.Writer.Write(conn)
 	}

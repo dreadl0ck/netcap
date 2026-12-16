@@ -766,6 +766,13 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	// Capture metadata before transferring ownership to the worker.
 	ref := p.Metadata().CaptureInfo.Timestamp
 	timeAvailable := !inputPacketInfo(p.Metadata().CaptureInfo).NoTimestamp
+	if c.snapshots.decoder != nil {
+		// The packet about to be admitted is what reveals a crossed boundary.
+		c.snapshots.available = c.flowIngressOrdinal + 1
+		if source := inputPacketInfo(p.Metadata().CaptureInfo).Source.Ordinal; source != 0 {
+			c.snapshots.available = source
+		}
+	}
 	if c.snapshots.decoder != nil && !c.beforeSnapshotPacket(ref, timeAvailable) {
 		return false
 	}
@@ -878,7 +885,7 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	if c.snapshots.decoder != nil {
 		c.snapshots.ordinal = ordinal
 		if n := c.config.ConnectionSnapshotPackets; n > 0 && c.admittedPackets%n == 0 {
-			c.snapshotConnections("packets", c.snapshots.watermark)
+			c.snapshotConnections("packets", c.snapshots.watermark, ordinal)
 		}
 	}
 	if c.config != nil && c.config.ReassembleConnections && c.config.DecoderConfig.FlushEvery > 0 {
