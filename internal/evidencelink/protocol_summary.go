@@ -51,15 +51,44 @@ type SSHSummary struct {
 	WeakMAC       int64 `json:"weakMac"`
 }
 
+// SMBSummary counts SMB messages; failures are responses with a nonzero status.
+type SMBSummary struct {
+	Requests         int64            `json:"requests"`
+	Responses        int64            `json:"responses"`
+	Commands         map[string]int64 `json:"commands"`
+	FailedResponses  int64            `json:"failedResponses"`
+	LogonFailures    int64            `json:"logonFailures"` // STATUS_LOGON_FAILURE
+	Encrypted        int64            `json:"encrypted"`
+	Signed           int64            `json:"signed"`
+	BytesTransferred int64            `json:"bytesTransferred"`
+}
+
+// ModbusSummary counts Modbus PDUs by role and function code.
+type ModbusSummary struct {
+	Roles         map[string]int64 `json:"roles"` // request, response or unknown
+	FunctionCodes map[string]int64 `json:"functionCodes"`
+	Exceptions    int64            `json:"exceptions"`
+	Writes        int64            `json:"writes"` // function codes 5, 6, 15, 16, 22 and 23
+}
+
+// MQTTSNSummary counts MQTT-SN messages by type.
+type MQTTSNSummary struct {
+	Messages int64            `json:"messages"`
+	Types    map[string]int64 `json:"types"`
+}
+
 // ProtocolSummary aggregates the protocol records owned by one observation.
 // Available lists the protocols that contributed at least one owned record.
 type ProtocolSummary struct {
-	ObservationID string       `json:"observationId"`
-	Available     []string     `json:"available"`
-	DNS           *DNSSummary  `json:"dns,omitempty"`
-	HTTP          *HTTPSummary `json:"http,omitempty"`
-	TLS           *TLSSummary  `json:"tls,omitempty"`
-	SSH           *SSHSummary  `json:"ssh,omitempty"`
+	ObservationID string         `json:"observationId"`
+	Available     []string       `json:"available"`
+	DNS           *DNSSummary    `json:"dns,omitempty"`
+	HTTP          *HTTPSummary   `json:"http,omitempty"`
+	TLS           *TLSSummary    `json:"tls,omitempty"`
+	SSH           *SSHSummary    `json:"ssh,omitempty"`
+	SMB           *SMBSummary    `json:"smb,omitempty"`
+	Modbus        *ModbusSummary `json:"modbus,omitempty"`
+	MQTTSN        *MQTTSNSummary `json:"mqttsn,omitempty"`
 }
 
 // SummaryReport holds every observation with owned records. Records inside
@@ -70,7 +99,7 @@ type SummaryReport struct {
 	Truncated    bool               `json:"truncated"`
 }
 
-var summaryTypes = []string{"DNS", "HTTP", "SSH", "TLSClientHello", "TLSServerHello"}
+var summaryTypes = []string{"DNS", "HTTP", "MQTTSN", "Modbus", "SMB", "SSH", "TLSClientHello", "TLSServerHello"}
 
 // owner returns the single observation containing a record, as Coverage counts it.
 func (idx *Index) owner(cid string, at int64) *Session {
@@ -122,6 +151,12 @@ func (idx *Index) Summaries(dir string) (*SummaryReport, error) {
 			case *types.TLSClientHello:
 				cid, at = m.CommunityID, m.Timestamp
 			case *types.TLSServerHello:
+				cid, at = m.CommunityID, m.Timestamp
+			case *types.SMB:
+				cid, at = m.CommunityID, m.Timestamp
+			case *types.Modbus:
+				cid, at = m.CommunityID, m.Timestamp
+			case *types.MQTTSN:
 				cid, at = m.CommunityID, m.Timestamp
 			}
 			s := idx.owner(cid, at)
@@ -215,6 +250,60 @@ func addSummary(p *ProtocolSummary, message any) {
 			version = m.Version
 		}
 		tls(p).ServerVersions[fmt.Sprintf("0x%04x", version)]++
+	case *types.SMB:
+		if p.SMB == nil {
+			p.SMB = &SMBSummary{Commands: map[string]int64{}}
+		}
+		if m.IsResponse {
+			p.SMB.Responses++
+			if m.Status != 0 {
+				p.SMB.FailedResponses++
+			}
+			if m.Status == 0xC000006D {
+				p.SMB.LogonFailures++
+			}
+		} else {
+			p.SMB.Requests++
+		}
+		if m.CommandName != "" {
+			p.SMB.Commands[m.CommandName]++
+		}
+		if m.IsEncrypted {
+			p.SMB.Encrypted++
+		}
+		if m.IsSigned {
+			p.SMB.Signed++
+		}
+		p.SMB.BytesTransferred += max(m.BytesTransferred, 0)
+	case *types.Modbus:
+		if p.Modbus == nil {
+			p.Modbus = &ModbusSummary{Roles: map[string]int64{}, FunctionCodes: map[string]int64{}}
+		}
+		role := m.MessageRole
+		if role == "" {
+			role = "unknown"
+		}
+		p.Modbus.Roles[role]++
+		p.Modbus.FunctionCodes[strconv.Itoa(int(m.FunctionCode))]++
+		if m.Exception {
+			p.Modbus.Exceptions++
+		}
+		switch m.FunctionCode {
+		case 5, 6, 15, 16, 22, 23:
+			if role == "request" {
+				p.Modbus.Writes++
+			}
+		}
+	case *types.MQTTSN:
+		if p.MQTTSN == nil {
+			p.MQTTSN = &MQTTSNSummary{Types: map[string]int64{}}
+		}
+		p.MQTTSN.Messages++
+		name := m.MessageTypeName
+		if name == "" {
+			name = strconv.Itoa(int(m.MessageType))
+		}
+		p.MQTTSN.Types[name]++
 	case *types.SSH:
 		if p.SSH == nil {
 			p.SSH = &SSHSummary{}
@@ -254,6 +343,15 @@ func finishSummary(p *ProtocolSummary) {
 	}
 	if p.SSH != nil {
 		p.Available = append(p.Available, "ssh")
+	}
+	if p.SMB != nil {
+		p.Available = append(p.Available, "smb")
+	}
+	if p.Modbus != nil {
+		p.Available = append(p.Available, "modbus")
+	}
+	if p.MQTTSN != nil {
+		p.Available = append(p.Available, "mqttsn")
 	}
 	if t := p.TLS; t != nil {
 		p.Available = append(p.Available, "tls")
