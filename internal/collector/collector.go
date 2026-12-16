@@ -225,6 +225,7 @@ type Collector struct {
 	captureCoverageError       error
 	reassemblyCoverageError    error
 	auditStages                []evidence.AuditStage
+	decoderLedger              []evidence.DecoderCapability
 	captureKind, captureSource string
 	heldBeacons                []*types.Alert // c2.beacon rows awaiting cross-detector tagging (offline only)
 	captureLinkType            layers.LinkType

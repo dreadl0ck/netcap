@@ -2,12 +2,15 @@ package collector
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/dreadl0ck/netcap/internal/decoder"
+	"github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
 	"github.com/dreadl0ck/netcap/internal/decoder/packet"
+	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/evidence"
 	"github.com/dreadl0ck/netcap/internal/netio"
 )
@@ -42,6 +45,10 @@ func (c *Collector) collectAuditStages(decoders []core.DecoderAPI, closed []audi
 				stage.Files = append(stage.Files, file)
 			}
 		}
+		if message, failed := c.config.DecoderConfig.InitFailures.Get(d.GetName()); failed {
+			stage.Coverage = "partial"
+			stage.Reason = "decoder initialization failed: " + message
+		}
 		if err := finalizers[d.GetName()]; err != nil {
 			stage.State = "failed"
 			stage.Reason = boundedStageReason(err)
@@ -51,6 +58,7 @@ func (c *Collector) collectAuditStages(decoders []core.DecoderAPI, closed []audi
 			stage.Reason = boundedStageReason(err)
 		}
 	}
+	c.decoderLedger = decoderLedger(decoders, c.config.DecoderConfig.InitFailures)
 	c.auditStages = nil
 	for _, stage := range byType {
 		if stage.Records > 0 && len(stage.Files) == 0 && stage.State == "sealed" {
@@ -64,6 +72,23 @@ func (c *Collector) collectAuditStages(decoders []core.DecoderAPI, closed []audi
 		}
 		c.auditStages = append(c.auditStages, *stage)
 	}
+}
+
+func decoderLedger(enabled []core.DecoderAPI, failures *config.DecoderInitFailures) []evidence.DecoderCapability {
+	active := map[string]bool{}
+	for _, d := range enabled {
+		active[d.GetName()] = true
+	}
+	names := slices.Sorted(maps.Keys(decoderutils.AllDecoderNames))
+	ledger := make([]evidence.DecoderCapability, 0, len(names))
+	for _, name := range names {
+		entry := evidence.DecoderCapability{Name: name, Enabled: active[name], Initialized: active[name]}
+		if message, failed := failures.Get(name); failed && entry.Enabled {
+			entry.Initialized, entry.InitError = false, message
+		}
+		ledger = append(ledger, entry)
+	}
+	return ledger
 }
 
 func boundedStageReason(err error) string {
@@ -123,7 +148,7 @@ func (c *Collector) sealAuditStages() error {
 			}
 		}
 	}
-	if err := c.captureEvidence.SealAuditStages(c.auditStages); err != nil {
+	if err := c.captureEvidence.SealAuditStages(c.auditStages, c.decoderLedger); err != nil {
 		return fmt.Errorf("seal audit stages: %w", err)
 	}
 	return nil

@@ -214,6 +214,7 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 			errInit := dec.PostInitFunc()
 			if errInit != nil {
 				if c.IgnoreDecoderInitErrors {
+					c.InitFailures.Record(dec.GetName(), errInit)
 					fmt.Println("error while initializing", dec.GetName(), "packet decoder:", ansi.Red, errInit, ansi.Reset)
 				} else {
 					log.Fatal(errors.Wrap(errInit, "postinit failed"))

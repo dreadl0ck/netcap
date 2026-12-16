@@ -30,7 +30,7 @@ func partialAuditFixture(t *testing.T, service bool) (http.Handler, string, stri
 	if err := capture.Close("partial", 2, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Reason: "partial input", Records: 2, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}, {Type: "TCP", Stage: "packet", State: "sealed", Coverage: "partial"}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}); err != nil {
+	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Reason: "partial input", Records: 2, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}, {Type: "TCP", Stage: "packet", State: "sealed", Coverage: "partial"}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, snapshot, err := evidence.ReadAuditStage(directory, capture.RunID(), "Connection", "")
@@ -110,7 +110,7 @@ func TestPartialAuditRejectsMislabeledSealedFile(t *testing.T) {
 	if err := capture.Close("partial", 1, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Records: 1, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}}); err != nil {
+	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Records: 1, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequest("GET", "/api/audit/Connection/stream?sessionId=owned&allowPartial=true", nil)

@@ -28,7 +28,7 @@ func TestAuditStageSealsBindRunGenerationAndFileContent(t *testing.T) {
 	if err := os.WriteFile(name, []byte("sealed fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "partial", Reason: "input gap", Records: 1, Files: []SealedAuditFile{{Name: "UDP.ncap"}}}}); err != nil {
+	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "partial", Reason: "input gap", Records: 1, Files: []SealedAuditFile{{Name: "UDP.ncap"}}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	stage, snapshot, err := ReadAuditStage(directory, capture.RunID(), "UDP", "")
@@ -61,7 +61,7 @@ func TestAuditStageSealsBindRunGenerationAndFileContent(t *testing.T) {
 
 func TestAuditStageRejectsLinkedInventory(t *testing.T) {
 	capture, directory := stageFixture(t)
-	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete"}}); err != nil {
+	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, AuditStagesFile)
@@ -78,7 +78,7 @@ func TestAuditStageRejectsLinkedInventory(t *testing.T) {
 
 func TestAuditStagesDoNotTurnUnavailableOrNewFilesIntoEmptySuccess(t *testing.T) {
 	capture, directory := stageFixture(t)
-	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "partial", Files: []SealedAuditFile{}}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}); err != nil {
+	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "partial", Files: []SealedAuditFile{}}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if stage, _, err := ReadAuditStage(directory, capture.RunID(), "UDP", ""); err != nil || stage.Records != 0 {
@@ -97,7 +97,7 @@ func TestAuditStagesDoNotTurnUnavailableOrNewFilesIntoEmptySuccess(t *testing.T)
 
 func TestAuditStagePublicationFailureBlocksReadiness(t *testing.T) {
 	capture, directory := stageFixture(t)
-	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete", Records: 1, Files: []SealedAuditFile{{Name: "UDP.ncap"}}}}); !errors.Is(err, os.ErrNotExist) {
+	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete", Records: 1, Files: []SealedAuditFile{{Name: "UDP.ncap"}}}}, nil); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("missing output was not rejected", err)
 	}
 	if err := capture.MarkAuditOutputReady(); err == nil {
@@ -105,5 +105,30 @@ func TestAuditStagePublicationFailureBlocksReadiness(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(directory, AuditStagesFile)); !os.IsNotExist(err) {
 		t.Fatal("failed seal published an inventory", err)
+	}
+}
+
+func TestDecoderLedgerIsValidatedAndVersioned(t *testing.T) {
+	capture, directory := stageFixture(t)
+	ledger := []DecoderCapability{{Name: "Connection", Enabled: true, InitError: "missing database"}, {Name: "UDP", Enabled: true, Initialized: true}, {Name: "ZZ"}}
+	for _, bad := range [][]DecoderCapability{
+		{{Name: "B"}, {Name: "A"}},
+		{{Name: "A", Initialized: true}},
+		{{Name: "A", Enabled: true, Initialized: true, InitError: "x"}},
+		{{Name: ""}},
+	} {
+		if validDecoderLedger(bad) {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	if err := capture.SealAuditStages([]AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete"}}, ledger); err != nil {
+		t.Fatal(err)
+	}
+	_, snapshot, err := ReadAuditStage(directory, capture.RunID(), "UDP", "")
+	if err != nil || snapshot.Version != auditStagesVersion || len(snapshot.Decoders) != 3 || snapshot.Decoders[0].InitError != "missing database" {
+		t.Fatal(snapshot, err)
+	}
+	if validAuditStagesVersion(AuditStages{Version: 1, Decoders: ledger}) || !validAuditStagesVersion(AuditStages{Version: 1}) {
+		t.Fatal("version 1 must not carry a decoder ledger")
 	}
 }

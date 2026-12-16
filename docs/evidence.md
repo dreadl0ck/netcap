@@ -9,10 +9,13 @@ Keep the input file, the netcap version, the configuration and the health files 
 | Artifact                   | What it covers                                             |
 | -------------------------- | ---------------------------------------------------------- |
 | `capture-manifest.json`    | Input identity, scope and capture/admission coverage       |
+| `audit-output-stages.json` | Sealed output per record type; version 2 adds `decoders`   |
 | `TCPReassemblyHealth.json` | TCP checksum policy and rejection counts                   |
 | `FTPDataHealth.json`       | Control/data associations and exclusions                   |
 | `BehaviorHealth.json`      | Detector, queue and storage state when behavior is enabled |
 | `FlowExportsHealth.json`   | Flow-export stream completeness and its record-file hash   |
+
+`decoders` lists every decoder compiled into the binary and whether it was enabled and initialized. Init errors are ignored by default, so a decoder whose setup failed (often a missing database) still runs. Its `initError` is recorded and its stage coverage is `partial`.
 
 Which artifacts exist depends on the features you enabled. The WebUI's Investigation Evidence view lists those produced.
 

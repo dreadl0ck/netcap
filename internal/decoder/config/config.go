@@ -303,6 +303,9 @@ type Config struct {
 	// fatal should be invoked in the init function to crash and indicate failure.
 	IgnoreDecoderInitErrors bool
 
+	// InitFailures receives the errors IgnoreDecoderInitErrors suppressed; set per run.
+	InitFailures *DecoderInitFailures
+
 	// Dont print any output to the console
 	Quiet bool
 

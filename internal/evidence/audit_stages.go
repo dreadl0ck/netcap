@@ -35,12 +35,41 @@ type AuditStage struct {
 	Files    []SealedAuditFile `json:"files"`
 }
 
+// DecoderCapability lists every decoder compiled into the producer.
+type DecoderCapability struct {
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	Initialized bool   `json:"initialized"`
+	InitError   string `json:"initError,omitempty"` // Ran anyway because init errors were ignored.
+}
+
 type AuditStages struct {
-	Version     int          `json:"version"`
-	RunID       string       `json:"runId"`
-	Generation  string       `json:"generation"`
-	InputSHA256 string       `json:"inputSHA256,omitempty"`
-	Stages      []AuditStage `json:"stages"`
+	Version     int                 `json:"version"`
+	RunID       string              `json:"runId"`
+	Generation  string              `json:"generation"`
+	InputSHA256 string              `json:"inputSHA256,omitempty"`
+	Stages      []AuditStage        `json:"stages"`
+	Decoders    []DecoderCapability `json:"decoders,omitempty"`
+}
+
+const auditStagesVersion = 2
+
+// Version 1 predates the decoder ledger.
+func validAuditStagesVersion(s AuditStages) bool {
+	return (s.Version == 1 && s.Decoders == nil || s.Version == auditStagesVersion) && validDecoderLedger(s.Decoders)
+}
+
+func validDecoderLedger(decoders []DecoderCapability) bool {
+	if len(decoders) > 4096 {
+		return false
+	}
+	for i, d := range decoders {
+		if d.Name == "" || len(d.InitError) > 1024 || i > 0 && decoders[i-1].Name >= d.Name ||
+			d.Initialized && !d.Enabled || d.InitError != "" && (d.Initialized || !d.Enabled) {
+			return false
+		}
+	}
+	return true
 }
 
 func validAuditType(name string) bool { _, ok := types.Type_value["NC_"+name]; return ok && name != "" }
@@ -132,7 +161,7 @@ func auditFileSeal(ctx context.Context, root *os.Root, name string, expected *Se
 }
 
 // SealAuditStages publishes immutable per-type writer results after every producer stops.
-func (c *Capture) SealAuditStages(stages []AuditStage) (resultErr error) {
+func (c *Capture) SealAuditStages(stages []AuditStage, decoders []DecoderCapability) (resultErr error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.closed {
@@ -151,9 +180,12 @@ func (c *Capture) SealAuditStages(stages []AuditStage) (resultErr error) {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	result := AuditStages{Version: 1, RunID: c.manifest.RunID, InputSHA256: c.manifest.InputSHA256, Stages: stages}
+	result := AuditStages{Version: auditStagesVersion, RunID: c.manifest.RunID, InputSHA256: c.manifest.InputSHA256, Stages: stages, Decoders: decoders}
 	if len(stages) > 512 {
 		return fmt.Errorf("audit stage inventory exceeds 512 entries")
+	}
+	if !validDecoderLedger(decoders) {
+		return fmt.Errorf("invalid decoder capability ledger")
 	}
 	slices.SortFunc(result.Stages, func(a, b AuditStage) int { return strings.Compare(a.Type, b.Type) })
 	last := ""
@@ -276,7 +308,7 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 	if err != nil {
 		return stage, snapshot, err
 	}
-	if snapshot.Version != 1 || snapshot.RunID != runID || snapshot.Generation != expected || generation != "" && generation != snapshot.Generation {
+	if !validAuditStagesVersion(snapshot) || snapshot.RunID != runID || snapshot.Generation != expected || generation != "" && generation != snapshot.Generation {
 		return stage, snapshot, fmt.Errorf("audit stage generation is stale or invalid")
 	}
 	if len(snapshot.Stages) > 512 {

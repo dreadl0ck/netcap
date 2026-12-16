@@ -27,7 +27,7 @@ func TestDerivedAlertStagePublishesNewGeneration(t *testing.T) {
 		if err = os.WriteFile(path, []byte("network alert"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err = capture.SealAuditStages([]AuditStage{{Type: "Alert", Stage: "aggregate", State: "sealed", Coverage: coverage, Records: 1, Files: []SealedAuditFile{{Name: "Alert.ncap"}}}}); err != nil {
+		if err = capture.SealAuditStages([]AuditStage{{Type: "Alert", Stage: "aggregate", State: "sealed", Coverage: coverage, Records: 1, Files: []SealedAuditFile{{Name: "Alert.ncap"}}}}, nil); err != nil {
 			t.Fatal(err)
 		}
 		_, before, err := ReadAuditStage(dir, capture.RunID(), "Alert", "")
@@ -107,7 +107,7 @@ func derivedFixture(t *testing.T, stages []AuditStage, files ...string) (*Captur
 			t.Fatal(err)
 		}
 	}
-	if err = capture.SealAuditStages(stages); err != nil {
+	if err = capture.SealAuditStages(stages, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = capture.MarkAuditOutputReady(); err != nil {

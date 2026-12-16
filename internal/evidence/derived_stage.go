@@ -60,7 +60,7 @@ func BeginDerivedStage(directory, typ string) (*DerivedStage, error) {
 		return nil, err
 	}
 	actual, err := auditStageGeneration(d.snapshot)
-	if err != nil || d.snapshot.Version != 1 || d.snapshot.RunID != d.manifest.RunID || actual != d.snapshot.Generation || actual != d.manifest.AuditStagesGeneration {
+	if err != nil || !validAuditStagesVersion(d.snapshot) || d.snapshot.RunID != d.manifest.RunID || actual != d.snapshot.Generation || actual != d.manifest.AuditStagesGeneration {
 		return nil, fmt.Errorf("derived stage lineage changed")
 	}
 	if info, err := root.Lstat(AuditReadyFile); err == nil {

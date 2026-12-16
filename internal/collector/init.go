@@ -239,6 +239,7 @@ func (c *Collector) Init() (err error) {
 		wg    sync.WaitGroup
 	)
 
+	c.config.DecoderConfig.InitFailures = &decoderconfig.DecoderInitFailures{}
 	wg.Add(4)
 	var initErrors [4]error
 	abstractReady := make(chan struct{})

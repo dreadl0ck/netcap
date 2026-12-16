@@ -80,7 +80,7 @@ func TestPostCaptureRulesRepublishAlertStage(t *testing.T) {
 	if err = capture.SealAuditStages([]evidence.AuditStage{
 		{Type: "Alert", Stage: "aggregate", State: "sealed", Coverage: "complete", Records: 1, Files: []evidence.SealedAuditFile{{Name: "Alert.ncap.gz"}}},
 		{Type: "HTTP", Stage: "application", State: "sealed", Coverage: "complete", Records: 2, Files: []evidence.SealedAuditFile{{Name: "HTTP.ncap.gz"}}},
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = capture.MarkAuditOutputReady(); err != nil {

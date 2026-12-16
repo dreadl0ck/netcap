@@ -318,6 +318,7 @@ func InitDecoders(c *config.Config) (decoders []core.StreamDecoderAPI, err error
 			errInit := dec.PostInitFunc()
 			if errInit != nil {
 				if c.IgnoreDecoderInitErrors {
+					c.InitFailures.Record(dec.GetName(), errInit)
 					fmt.Println("error while initializing", dec.GetName(), "stream decoder:", ansi.Red, errInit, ansi.Reset)
 				} else {
 					log.Fatal(errors.Wrap(errInit, "postinit failed"))
@@ -408,6 +409,7 @@ func InitDecoders(c *config.Config) (decoders []core.StreamDecoderAPI, err error
 			errInit := dec.PostInitFunc()
 			if errInit != nil {
 				if c.IgnoreDecoderInitErrors {
+					c.InitFailures.Record(dec.GetName(), errInit)
 					fmt.Println("error while initializing", dec.GetName(), "UDP stream decoder:", ansi.Red, errInit, ansi.Reset)
 				} else {
 					log.Fatal(errors.Wrap(errInit, "postinit failed"))
