@@ -1,3 +1,9 @@
+## v0.17.2 — Linux builds with stream evidence and numerical exports
+
+Includes the v0.17.0 and v0.17.1 changes and the S2 license notice. Use [the dataset capture configuration](https://github.com/dreadl0ck/netcap/blob/v0.17.2/docs/database-updates.md#dataset-capture) for enrichment, causal checkpoints and protocol links.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.25...v0.17.2
+
 ## v0.17.1 — stream evidence and numerical protocol exports
 
 `-protocol-evidence` adds Connection parents to RDP, FTP, SMTP, Kerberos, DNP3, S7Comm and BACnetIP. A TCP decoder that completes during packet admission records the triggering input ordinal. EOF and deferred records remain `capture-final`.
