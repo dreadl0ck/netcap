@@ -15,7 +15,7 @@ Keep the input file, the netcap version, the configuration and the health files 
 | `BehaviorHealth.json`      | Detector, queue and storage state when behavior is enabled |
 | `FlowExportsHealth.json`   | Flow-export stream completeness and its record-file hash   |
 
-`decoders` lists every decoder compiled into the binary and whether it was enabled and initialized. Init errors are ignored by default, so a decoder whose setup failed (often a missing database) still runs. Its `initError` is recorded and its stage coverage is `partial`.
+`decoders` lists every decoder compiled into the binary and whether it was enabled and initialized. Init errors are ignored by default, so a decoder whose setup failed (often a missing database) still runs. Its `initError` is recorded and its stage coverage is `partial`. Each stage's `writes` counts attempted, accepted, failed and dropped records; records that arrive after a writer closed, or a count that differs from the decoder's, also make coverage `partial`. Types written outside the shared writers have no `writes`.
 
 Which artifacts exist depends on the features you enabled. The WebUI's Investigation Evidence view lists those produced.
 

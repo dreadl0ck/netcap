@@ -43,6 +43,11 @@ func TestAuditStagesListDecoderCapabilities(t *testing.T) {
 	if d := byName["Software"]; d.Enabled || d.Initialized {
 		t.Fatalf("excluded Software %+v", d)
 	}
+	for _, stage := range stages.Stages {
+		if stage.Type == "Connection" && (stage.Writes == nil || stage.Writes.Accepted != stage.Records || stage.Coverage != "complete") {
+			t.Fatalf("Connection writes %+v records %d coverage %s", stage.Writes, stage.Records, stage.Coverage)
+		}
+	}
 	manifest := bookJSON[evidence.CaptureManifest](t, filepath.Join(out, "capture-manifest.json"))
 	if _, _, err := evidence.ReadAuditStage(out, manifest.RunID, "Connection", manifest.AuditStagesGeneration); err != nil {
 		t.Fatal(err)
@@ -76,4 +81,38 @@ func TestDecoderInitFailureMarksStagePartial(t *testing.T) {
 		}
 	}
 	t.Fatal("Connection missing from ledger")
+}
+
+type accountedDecoder struct {
+	initFailedDecoder
+	records int64
+	writer  netio.AuditRecordWriter
+}
+
+func (d accountedDecoder) NumRecords() int64                  { return d.records }
+func (d accountedDecoder) GetWriter() netio.AuditRecordWriter { return d.writer }
+
+type fixedAccounting struct {
+	netio.AuditRecordWriter
+	writes netio.WriteAccounting
+}
+
+func (w fixedAccounting) WriteAccounting() (netio.WriteAccounting, bool) { return w.writes, true }
+
+func TestWriteAccountingMarksLossPartial(t *testing.T) {
+	for name, tc := range map[string]struct {
+		records int64
+		writes  netio.WriteAccounting
+		reason  string
+	}{
+		"dropped":    {1, netio.WriteAccounting{Attempted: 2, Accepted: 1, Dropped: 1}, "dropped"},
+		"unbalanced": {3, netio.WriteAccounting{Attempted: 2, Accepted: 2}, "accepted 2"},
+	} {
+		c := &Collector{config: &Config{DecoderConfig: &config.Config{}}}
+		c.collectAuditStages([]core.DecoderAPI{accountedDecoder{records: tc.records, writer: fixedAccounting{writes: tc.writes}}}, []auditClosedWriter{{name: "Connection.ncap.gz", size: 1}}, nil)
+		stage := c.auditStages[0]
+		if stage.Coverage != "partial" || !strings.Contains(stage.Reason, tc.reason) || stage.Writes.Attempted != tc.writes.Attempted {
+			t.Fatalf("%s: %+v", name, stage)
+		}
+	}
 }

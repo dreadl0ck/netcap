@@ -132,3 +132,14 @@ func TestDecoderLedgerIsValidatedAndVersioned(t *testing.T) {
 		t.Fatal("version 1 must not carry a decoder ledger")
 	}
 }
+
+func TestStageWritesMustBalance(t *testing.T) {
+	capture, _ := stageFixture(t)
+	bad := []AuditStage{{Type: "UDP", Stage: "packet", State: "sealed", Coverage: "complete", Writes: &StageWrites{Attempted: 3, Accepted: 1}}}
+	if err := capture.SealAuditStages(bad, nil); err == nil {
+		t.Fatal("unbalanced write accounting was sealed")
+	}
+	if !(&StageWrites{Attempted: 3, Accepted: 1, Failed: 1, Dropped: 1}).valid() || !(*StageWrites)(nil).valid() {
+		t.Fatal("balanced accounting rejected")
+	}
+}

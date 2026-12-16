@@ -9,6 +9,10 @@ type observedWriter struct {
 
 func (w *observedWriter) Error() error { return WriterError(w.AuditRecordWriter) }
 
+func (w *observedWriter) WriteAccounting() (WriteAccounting, bool) {
+	return WriterAccounting(w.AuditRecordWriter)
+}
+
 func (w *observedWriter) Write(m proto.Message) error {
 	w.observe(m)
 	return w.AuditRecordWriter.Write(m)

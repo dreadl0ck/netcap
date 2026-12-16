@@ -33,6 +33,19 @@ type AuditStage struct {
 	Reason   string            `json:"reason,omitempty"`
 	Records  int64             `json:"records,string"`
 	Files    []SealedAuditFile `json:"files"`
+	Writes   *StageWrites      `json:"writes,omitempty"`
+}
+
+// StageWrites sums the record writes of every writer reference of a type.
+type StageWrites struct {
+	Attempted int64 `json:"attempted,string"`
+	Accepted  int64 `json:"accepted,string"`
+	Failed    int64 `json:"failed,string"`
+	Dropped   int64 `json:"dropped,string"` // Arrived after the writer closed.
+}
+
+func (w *StageWrites) valid() bool {
+	return w == nil || w.Accepted >= 0 && w.Failed >= 0 && w.Dropped >= 0 && w.Attempted == w.Accepted+w.Failed+w.Dropped
 }
 
 // DecoderCapability lists every decoder compiled into the producer.
@@ -191,7 +204,7 @@ func (c *Capture) SealAuditStages(stages []AuditStage, decoders []DecoderCapabil
 	last := ""
 	for index := range result.Stages {
 		stage := &result.Stages[index]
-		if !validAuditType(stage.Type) || stage.Type == last || stage.Records < 0 {
+		if !validAuditType(stage.Type) || stage.Type == last || stage.Records < 0 || !stage.Writes.valid() {
 			return fmt.Errorf("invalid or duplicate audit stage")
 		}
 		last = stage.Type
@@ -316,7 +329,7 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 	}
 	seenTypes := map[string]bool{}
 	for _, candidate := range snapshot.Stages {
-		if !validAuditType(candidate.Type) || seenTypes[candidate.Type] || candidate.Records < 0 {
+		if !validAuditType(candidate.Type) || seenTypes[candidate.Type] || candidate.Records < 0 || !candidate.Writes.valid() {
 			return stage, snapshot, fmt.Errorf("invalid or duplicate audit stage")
 		}
 		seenTypes[candidate.Type] = true

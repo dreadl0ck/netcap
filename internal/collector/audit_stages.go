@@ -39,6 +39,15 @@ func (c *Collector) collectAuditStages(decoders []core.DecoderAPI, closed []audi
 			byType[name] = stage
 		}
 		stage.Records += d.NumRecords()
+		if writes, ok := netio.WriterAccounting(d.GetWriter()); ok {
+			if stage.Writes == nil {
+				stage.Writes = &evidence.StageWrites{}
+			}
+			stage.Writes.Attempted += writes.Attempted
+			stage.Writes.Accepted += writes.Accepted
+			stage.Writes.Failed += writes.Failed
+			stage.Writes.Dropped += writes.Dropped
+		}
 		if closed[index].size > 0 {
 			file := evidence.SealedAuditFile{Name: closed[index].name}
 			if !slices.Contains(stage.Files, file) {
@@ -61,6 +70,18 @@ func (c *Collector) collectAuditStages(decoders []core.DecoderAPI, closed []audi
 	c.decoderLedger = decoderLedger(decoders, c.config.DecoderConfig.InitFailures)
 	c.auditStages = nil
 	for _, stage := range byType {
+		if w := stage.Writes; w != nil && w.Accepted != stage.Records && stage.State == "sealed" {
+			stage.Coverage = "partial"
+			if stage.Reason == "" {
+				stage.Reason = fmt.Sprintf("writers accepted %d records but decoders counted %d", w.Accepted, stage.Records)
+			}
+		}
+		if w := stage.Writes; w != nil && w.Dropped > 0 {
+			stage.Coverage = "partial"
+			if stage.Reason == "" {
+				stage.Reason = fmt.Sprintf("%d records arrived after the writer closed and were dropped", w.Dropped)
+			}
+		}
 		if stage.Records > 0 && len(stage.Files) == 0 && stage.State == "sealed" {
 			stage.State = "unavailable"
 			stage.Reason = "writer did not produce a local audit file"
