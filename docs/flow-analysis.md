@@ -54,6 +54,10 @@ The first timestamp anchors the intervals. A packet at or beyond a boundary ente
 
 `-connection-prefix 30` adds `Connection.Prefix`: the first N packets (at most 64) of each observation, in admission order. Each packet carries its direction, wire and payload bytes, gap, TCP flags and input ordinal. `Length` is below `Horizon` for short flows. A late packet has a negative gap and is counted in `LatePackets`. Directions flip with `DirectionChanges`, so read them from the same snapshot as `SrcIP`. On the 2017-09-19 exercise capture, all 335 prefixes matched TShark's frame order, lengths and directions.
 
+## Streaming statistics
+
+`-connection-statistics` adds `Connection.Statistics` with constant memory per observation. Per direction it records packets, payload packets, payloads under 64 bytes, and the minimum, maximum, mean and `M2` of wire sizes and within-direction gaps. Variance is `M2 / (n - 1)`. It also counts direction switches, bursts (same-direction runs), the longest burst and gaps of 1 s or more. Late packets are counted and kept out of gaps. On the 2017-09-19 exercise capture, all 335 observations matched a TShark recomputation of per-direction sizes and switches. Feature transformations belong in the consumer.
+
 ## Collect flow exports
 
 ```sh

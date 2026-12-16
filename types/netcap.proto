@@ -510,6 +510,39 @@ message Connection {
   ConnectionTiming Timing = 82;
   ConnectionActivity Activity = 83;
   ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
+  ConnectionStatistics Statistics = 85; // Opt-in with -connection-statistics.
+}
+
+// Streaming statistics in admission order. Variance is M2 / (n - 1).
+message ConnectionStatistics {
+  ConnectionDirectionStatistics Client = 1;
+  ConnectionDirectionStatistics Server = 2;
+  uint64 DirectionSwitches = 3;
+  uint64 Bursts = 4;             // Runs of consecutive packets in one direction.
+  uint64 MaxBurstPackets = 5;
+  uint64 CurrentBurstPackets = 6;
+  bool LastFromClient = 7;
+  int64 IdleThresholdNS = 8;     // 1 s
+  uint64 IdlePeriods = 9;        // Gaps between consecutive packets at or above the threshold.
+  int64 IdleNS = 10;
+  int64 LastNS = 11;
+  uint64 LatePackets = 12;       // Excluded from gaps and idle periods.
+}
+
+message ConnectionDirectionStatistics {
+  uint64 Packets = 1;
+  uint64 PayloadPackets = 2;
+  uint64 SmallPayloadPackets = 3; // 1 to 63 payload bytes
+  uint32 MinWireBytes = 4;
+  uint32 MaxWireBytes = 5;
+  double MeanWireBytes = 6;
+  double M2WireBytes = 7;
+  uint64 Gaps = 8;                // Interarrival gaps within this direction
+  int64 MinGapNS = 9;
+  int64 MaxGapNS = 10;
+  double MeanGapNS = 11;
+  double M2GapNS = 12;
+  int64 LastNS = 13;
 }
 
 // The first packets of an observation in admission order. Parallel arrays hold

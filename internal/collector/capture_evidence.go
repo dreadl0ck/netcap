@@ -47,6 +47,7 @@ func (c *Collector) initCaptureEvidence() error {
 		ConnectionSnapshotNS:       int64(c.config.ConnectionSnapshotInterval),
 		ConnectionSnapshotPackets:  c.config.ConnectionSnapshotPackets,
 		ConnectionPrefixPackets:    c.config.DecoderConfig.ConnectionPrefixPackets,
+		ConnectionStatistics:       c.config.DecoderConfig.ConnectionStatistics,
 		DefragIPv4:                 c.config.DecoderConfig.DefragIPv4,
 		MergePCAPNGSections:        c.config.MergePCAPNGSections,
 		Enrichment:                 c.enrichmentSnapshot,

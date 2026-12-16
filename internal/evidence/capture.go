@@ -51,6 +51,7 @@ type CaptureConfig struct {
 	ConnectionSnapshotNS       int64  `json:"connectionSnapshotNs,omitempty,string"`
 	ConnectionSnapshotPackets  uint64 `json:"connectionSnapshotPackets,omitempty,string"`
 	ConnectionPrefixPackets    int    `json:"connectionPrefixPackets,omitempty"`
+	ConnectionStatistics       bool   `json:"connectionStatistics,omitempty"`
 }
 
 type CaptureSegment struct {

@@ -361,6 +361,9 @@ type Config struct {
 	// ConnectionPrefixPackets adds the first N packets of each Connection observation; 0 disables.
 	ConnectionPrefixPackets int
 
+	// ConnectionStatistics adds bounded streaming statistics to Connection records.
+	ConnectionStatistics bool
+
 	// PerfTracker tracks performance metrics
 	PerfTracker *performance.Tracker
 

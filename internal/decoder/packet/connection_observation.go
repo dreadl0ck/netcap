@@ -62,6 +62,10 @@ func reorient(conn *connection, source string) {
 	a.HasClientPayload, a.HasServerPayload = a.HasServerPayload, a.HasClientPayload
 	a.FirstClientPayloadNS, a.FirstServerPayloadNS = a.FirstServerPayloadNS, a.FirstClientPayloadNS
 	a.LastClientPayloadNS, a.LastServerPayloadNS = a.LastServerPayloadNS, a.LastClientPayloadNS
+	if s := co.Statistics; s != nil {
+		s.Client, s.Server = s.Server, s.Client
+		s.LastFromClient = !s.LastFromClient
+	}
 	if co.Prefix != nil {
 		for i := range co.Prefix.FromClient {
 			co.Prefix.FromClient[i] = !co.Prefix.FromClient[i]
@@ -159,6 +163,9 @@ func trackObservation(conn *connection, p gopacket.Packet, prevLast int64, first
 	}
 	if conf != nil && conf.ConnectionPrefixPackets > 0 {
 		trackPrefix(conn, p, at, conf.ConnectionPrefixPackets)
+	}
+	if conf != nil && conf.ConnectionStatistics {
+		trackStatistics(conn, p, at, fromClient(conn, p))
 	}
 	if !closedBefore && at > a.LastProductiveNS {
 		a.LastProductiveNS = at
