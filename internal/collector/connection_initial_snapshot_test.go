@@ -94,8 +94,18 @@ func TestOfflineConnectionInitialSnapshot(t *testing.T) {
 			}
 		}
 	}
-	// The final-only run reports the same total and no checkpoint.
+	// Protocol counts are read at boundaries, so the superseded initial row has
+	// none while the interval rows do.
 	cfg := ultimateCaptureConfig(t.TempDir(), 1, 0)
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	cfg.DecoderConfig.ProtocolEvidence = true
+	cfg.ConnectionSnapshotInterval = 2 * time.Second
+	counted := collectConnections(t, cfg, input)
+	if len(counted) != 5 || counted[0].ProtocolCounts != nil || counted[1].ProtocolCounts == nil {
+		t.Fatalf("protocol counts on initial rows: %v", counted)
+	}
+	// The final-only run reports the same total and no checkpoint.
+	cfg = ultimateCaptureConfig(t.TempDir(), 1, 0)
 	cfg.DecoderConfig.IncludeDecoders = "Connection"
 	cfg.ReassembleConnections = false
 	final := collectConnections(t, cfg, input)

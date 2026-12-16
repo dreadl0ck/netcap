@@ -178,7 +178,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 		if err != nil {
 			return err
 		}
-		c.flushed = false
+		touchConnection(c)
 		prefix := connectionHistoryPrefix(base)
 		at := p.Metadata().Timestamp.UnixNano()
 		if at < c.startedAt {
@@ -199,7 +199,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 				if err != nil {
 					return err
 				}
-				c.flushed = false
+				touchConnection(c)
 			}
 		}
 		if !c.archived && connectionNewSYN(c, p) {
