@@ -593,9 +593,10 @@ func HandleAuditMeta(w http.ResponseWriter, r *http.Request, filePath, auditType
 var auditStreamSlots = make(chan struct{}, 4)
 
 const (
-	maxFullAuditFrameBytes = 16 << 20
-	maxFullAuditScanBytes  = 64 << 20
-	fullAuditStreamTimeout = 30 * time.Second
+	maxFullAuditFrameBytes       = 16 << 20
+	maxFullAuditScanBytes        = 64 << 20
+	maxSealedConnectionScanBytes = 128 << 20
+	fullAuditStreamTimeout       = 30 * time.Second
 )
 
 func writeAuditRecordEvent(w io.Writer, data []byte) error {
@@ -726,8 +727,21 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	}
 	var auditReader *AuditRecordReader
 	var err error
-	if sealed := partialAuditContext(r); sealed != nil {
-		auditReader, err = sealed.openReader(r.Context())
+	verified := partialAuditContext(r)
+	scanBudget := maxFullAuditScanBytes
+	if verified == nil && fullRecords && strings.TrimPrefix(auditType, "NC_") == "Connection" {
+		verified, err = prepareFinalizedConnectionScan(r.Context(), filePath)
+		if err != nil {
+			sendError(err.Error())
+			return
+		}
+		if verified != nil {
+			defer verified.close()
+			scanBudget = maxSealedConnectionScanBytes
+		}
+	}
+	if verified != nil {
+		auditReader, err = verified.openReader(r.Context())
 	} else {
 		var f *os.File
 		f, _, err = artifactio.Open(filepath.Dir(filePath), filepath.Base(filePath))
@@ -784,7 +798,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	var candidates *roaring.Bitmap
 	var indexedTotal int64
 	// The path-based index is not bound to the verified descriptor.
-	if len(communityIDs) > 0 && partialAuditContext(r) == nil && (auditReader.commit == nil || auditReader.commit.Closed) {
+	if len(communityIDs) > 0 && verified == nil && (auditReader.commit == nil || auditReader.commit.Closed) {
 		if opened, statErr := auditReader.file.Stat(); statErr == nil {
 			candidates, indexedTotal, err = communitySelectedBitmap(r.Context(), filePath, opened, communityIDs)
 			if err != nil {
@@ -815,7 +829,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	matchedCount := 0
 	pageBytes := 0
 	pageFull := false
-	remainingScanBytes := maxFullAuditScanBytes
+	remainingScanBytes := scanBudget
 	response := http.NewResponseController(w)
 	var window *auditWindow
 	if order != auditOrderStorage && !countOnly {
@@ -890,7 +904,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			raw, err = auditReader.delimitedReader.NextWithLimit(uint64(max(1, limit)))
 			charge := max(1, len(raw))
 			if (err == nil && charge > remainingScanBytes) || (limit < maxFullAuditFrameBytes && errors.Is(err, delimited.ErrRecordLimit)) {
-				sendError("decoded audit scan exceeds 64 MiB")
+				sendError(fmt.Sprintf("decoded audit scan exceeds %d MiB", scanBudget>>20))
 				return
 			}
 			if err == nil {
@@ -973,7 +987,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	}
 
 	// Send completion event with execution time
-	if sealed := partialAuditContext(r); sealed != nil {
+	if sealed := verified; sealed != nil {
 		if int64(totalScanned) != sealed.Stage.Records {
 			sendError("Sealed audit record count changed")
 			return

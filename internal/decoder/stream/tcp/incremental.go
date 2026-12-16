@@ -69,6 +69,10 @@ func (t *tcpConnection) ReassemblyAllocationFailed() {
 }
 
 func (t *tcpConnection) pushIncremental(d *core.StreamData) {
+	if observer, ok := t.incremental.(interface{ SetEvidencePacketOrdinal(uint64) }); ok {
+		observer.SetEvidencePacketOrdinal(t.incrementalBoundary)
+		defer observer.SetEvidencePacketOrdinal(0)
+	}
 	if err := t.incremental.Push(d); err != nil {
 		t.factory.failIncremental(err)
 		if errors.Is(err, core.ErrStreamStateBudget) || errors.Is(err, core.ErrIncrementalLimit) {
@@ -122,7 +126,7 @@ func (t *tcpConnection) tryIncremental() {
 	}
 	cIP, sIP := t.client.Network().Src().String(), t.client.Network().Dst().String()
 	cPort, sPort := utils.DecodePort(t.client.Transport().Src().Raw()), utils.DecodePort(t.client.Transport().Dst().Raw())
-	c := &core.ConversationInfo{Ident: t.ident, NetworkScope: t.networkScope, FirstClientPacket: t.client.FirstPacket(), FirstServerPacket: t.server.FirstPacket(), ClientIP: cIP, ServerIP: sIP, ClientPort: cPort, ServerPort: sPort, CommunityID: streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)), TCPHandshakeComplete: true, TCPRoleSource: t.roleSource}
+	c := &core.ConversationInfo{Transport: core.TCP, Ident: t.ident, NetworkScope: t.networkScope, FirstClientPacket: t.client.FirstPacket(), FirstServerPacket: t.server.FirstPacket(), ClientIP: cIP, ServerIP: sIP, ClientPort: cPort, ServerPort: sPort, CommunityID: streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)), TCPHandshakeComplete: true, TCPRoleSource: t.roleSource}
 	if t.roleSource == "syn" || t.roleSource == "syn-ack" {
 		c.TCPInitiatorIP, c.TCPInitiatorPort = cIP, cPort
 	}
@@ -154,8 +158,9 @@ func (t *tcpConnection) tryIncremental() {
 	}
 	defer func() { t.stateBudget.Release(credit) }()
 	c.ParentObservationID = t.parentID
+	c.DatasetEvidence = decoderconfig.Instance.ProtocolEvidence
 	t.incremental = factory.NewIncremental(c, t.stateBudget)
-	if t.incremental != nil && c.ParentObservationID != "" {
+	if t.incremental != nil && (c.ParentObservationID != "" || c.DatasetEvidence) {
 		t.incrementalConversation = c
 	}
 	if observer, ok := t.incremental.(core.IncrementalTailObserver); ok {

@@ -155,6 +155,8 @@ var (
 	flagMaxRetainedReassemblyBytes     int64
 	flagIncrementalHTTP                bool
 	flagHTTPExchangeIDs                bool
+	flagProtocolEvidence               bool
+	flagDeviceProfileSnapshots         bool
 	flagMaxRetainedTCPStateBytes       int64
 	flagMaxAggregateStateBytes         int64
 	flagLinkProfiles                   string
@@ -313,6 +315,8 @@ func setFlagsFromContext(c *cli.Command) {
 	flagMaxRetainedReassemblyBytes = c.Int64("max-retained-reassembly-bytes")
 	flagIncrementalHTTP = c.Bool("incremental-http")
 	flagHTTPExchangeIDs = c.Bool("http-exchange-ids")
+	flagProtocolEvidence = c.Bool("protocol-evidence")
+	flagDeviceProfileSnapshots = c.Bool("device-profile-snapshots")
 	flagMaxRetainedTCPStateBytes = c.Int64("max-retained-tcp-state-bytes")
 	flagMaxAggregateStateBytes = c.Int64("max-aggregate-state-bytes")
 	flagLinkProfiles = c.String("link-profiles")

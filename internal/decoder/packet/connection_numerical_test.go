@@ -9,10 +9,10 @@ import (
 )
 
 var (
-	numericalPseudonyms = map[string]bool{"SrcIP": true, "DstIP": true, "CommunityID": true, "ObservationID": true}
+	numericalPseudonyms = map[string]bool{"SrcIP": true, "DstIP": true, "CommunityID": true, "ObservationID": true, "NetworkScope": true}
 	numericalExcluded   = map[string]bool{
 		"SrcMAC": true, "DstMAC": true, "Sni": true, "SrcGeoLocation": true, "DstGeoLocation": true, "SrcASN": true, "DstASN": true,
-		"DNSResolvedName": true, "DNSResolvedAt": true, "DNSResolutionState": true, "NetworkScope": true, "Encapsulations": true,
+		"DNSResolvedName": true, "DNSResolvedAt": true, "DNSResolutionState": true, "Encapsulations": true,
 		"TorLikeCertificateSHA256": true, "Ja4": true, "TorEvidence": true, "Ja4LClient": true, "Ja4LServer": true, "SynTtl": true,
 		"SynTimestamp": true, "SynAckTimestamp": true, "TcpRttNanos": true, "ClientHelloTimestamp": true, "ServerHelloTimestamp": true, "TlsHandshakeNanos": true,
 	}

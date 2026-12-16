@@ -159,8 +159,18 @@ func (idx *Index) Summaries(dir string) (*SummaryReport, error) {
 			case *types.MQTTSN:
 				cid, at = m.CommunityID, m.Timestamp
 			}
-			s := idx.owner(cid, at)
-			if !Joinable(cid) || s == nil {
+			var s *Session
+			if record, ok := message.(interface {
+				GetEvidence() *types.ProtocolEvidence
+			}); ok && record.GetEvidence() != nil {
+				s = idx.byObs[record.GetEvidence().ParentObservationID]
+				if s != nil && (s.CommunityID != cid || s.networkScope != record.GetEvidence().NetworkScope) {
+					s = nil
+				}
+			} else if Joinable(cid) {
+				s = idx.owner(cid, at)
+			}
+			if s == nil {
 				report.Unattributed[typ]++
 				return
 			}

@@ -122,6 +122,7 @@ type Session struct {
 	DstPort       string              `json:"dstPort"`
 	Ordinal       int64               `json:"ordinal"`
 	snapshot      uint64
+	networkScope  string
 }
 
 // Result is the API and CLI response.
@@ -386,7 +387,7 @@ func (idx *Index) addConnection(c *types.Connection, entry Record) {
 	session := &Session{
 		Scope:         entry.Scope,
 		ObservationID: c.ObservationID, CommunityID: entry.CommunityID, First: c.TimestampFirst, Last: last,
-		SrcIP: c.SrcIP, SrcPort: c.SrcPort, DstIP: c.DstIP, DstPort: c.DstPort, Ordinal: entry.Ordinal, snapshot: c.SnapshotSequence,
+		SrcIP: c.SrcIP, SrcPort: c.SrcPort, DstIP: c.DstIP, DstPort: c.DstPort, Ordinal: entry.Ordinal, snapshot: c.SnapshotSequence, networkScope: c.NetworkScope,
 	}
 	if c.ObservationID != "" {
 		if prior := idx.byObs[c.ObservationID]; prior != nil {

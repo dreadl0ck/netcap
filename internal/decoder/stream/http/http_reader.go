@@ -340,6 +340,7 @@ func (h *httpReader) searchForLoginParams(req *httpRequest) {
 }
 
 func (h *httpReader) emitHTTP(record *types.HTTP) {
+	record.Evidence = h.conversation.ProtocolEvidence()
 	if h.artifactRecovery {
 		return
 	}

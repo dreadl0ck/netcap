@@ -102,6 +102,7 @@ type Collector struct {
 	recordScopes           map[string]recordScope
 	ipScopes               map[string]recordScope
 	osReleases             map[string]osrelease.Release
+	browserOSReleases      map[string]browserOSClaim
 	removeOSObserver       func()
 	applicationRecords     []networkdetect.ApplicationObservation
 	applicationDetector    *networkdetect.ApplicationEngine

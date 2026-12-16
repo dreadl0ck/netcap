@@ -61,6 +61,7 @@ func (m *mqttsnReader) decodeDatagram(fragments core.DataFragments) {
 			msg.SrcIP, msg.DstIP, msg.SrcPort, msg.DstPort = m.conversation.EndpointsAt(index, offset)
 			msg.Timestamp, _ = index.At(offset)
 			msg.CommunityID = m.conversation.CommunityID
+			msg.Evidence = m.conversation.ProtocolEvidence()
 
 			err := Decoder.Writer.Write(msg)
 			if err != nil {

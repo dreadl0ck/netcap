@@ -52,6 +52,7 @@ func (c *Collector) initRecordAnalysis() {
 	c.recordScopes = map[string]recordScope{}
 	c.ipScopes = map[string]recordScope{}
 	c.osReleases = map[string]osrelease.Release{}
+	c.browserOSReleases = map[string]browserOSClaim{}
 	if c.removeOSObserver != nil {
 		c.removeOSObserver()
 	}
@@ -91,6 +92,7 @@ func (c *Collector) detachRecordAnalysis() {
 	c.recordScopes = nil
 	c.ipScopes = nil
 	c.osReleases = nil
+	c.browserOSReleases = nil
 	c.applicationRecords = nil
 	c.applicationQueuedBytes = 0
 	c.applicationDetector = nil
@@ -172,6 +174,9 @@ func (c *Collector) observeDecodedRecord(m proto.Message) {
 	if !ok || bound.Ambiguous {
 		c.analysisUnscoped++
 		return
+	}
+	if h, ok := m.(*types.HTTP); ok {
+		c.observeBrowserOSRelease(h, bound)
 	}
 	c.hostIdentity.Observe(bound.Key, m)
 	if c.config.NetworkDetection {

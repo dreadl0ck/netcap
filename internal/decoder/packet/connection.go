@@ -801,6 +801,14 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 
 // writeConnectionRecord writes a connection's current state.
 func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error {
+	if decoder.ReadProtocolCounts != nil {
+		counts, err := decoder.ReadProtocolCounts(conn.ObservationID, final)
+		if err != nil {
+			return err
+		}
+		conn.ProtocolCounts = counts
+		defer func() { conn.ProtocolCounts = nil }()
+	}
 	if decoder.Checkpoint != nil {
 		checkpoint := *decoder.Checkpoint
 		checkpoint.ObservationGeneration = conn.generation

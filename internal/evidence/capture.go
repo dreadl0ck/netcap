@@ -52,6 +52,8 @@ type CaptureConfig struct {
 	ConnectionSnapshotPackets  uint64 `json:"connectionSnapshotPackets,omitempty,string"`
 	ConnectionPrefixPackets    int    `json:"connectionPrefixPackets,omitempty"`
 	ConnectionStatistics       bool   `json:"connectionStatistics,omitempty"`
+	ProtocolEvidence           bool   `json:"protocolEvidence,omitempty"`
+	DeviceProfileSnapshots     bool   `json:"deviceProfileSnapshots,omitempty"`
 	ObservationProfile         string `json:"observationProfile,omitempty"`
 }
 

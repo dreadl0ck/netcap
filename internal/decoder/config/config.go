@@ -126,6 +126,7 @@ type Config struct {
 	LinkProfilesPath       string
 	TLSSecrets             *tlsdecrypt.Secrets `json:"-" yaml:"-"`
 	RecordObserver         func(proto.Message) `json:"-" yaml:"-"`
+	ProtocolRecordAccepted func(proto.Message) `json:"-" yaml:"-"`
 	// Output path
 	Out string
 
@@ -355,6 +356,8 @@ type Config struct {
 	LocalRetainedPayloadLoss   bool
 	LocalCompletionStateLoss   bool
 	HTTPExchangeIDs            bool
+	ProtocolEvidence           bool
+	DeviceProfileSnapshots     bool
 	ExchangeRun                *exchange.Run `json:"-"`
 
 	// IncrementalHTTP opts HTTP/1 into transaction-time decoding and retirement.

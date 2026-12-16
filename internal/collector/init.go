@@ -11,6 +11,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/encoder"
 	"github.com/dreadl0ck/netcap/internal/label/manager"
 
+	"github.com/gogo/protobuf/proto"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -199,6 +200,7 @@ func (c *Collector) initialize(producer bool) (err error) {
 
 	// Reset in-memory aggregates before choosing the new capture's storage backend.
 	c.config.DecoderConfig.AggregateStore = nil
+	c.config.DecoderConfig.ProtocolRecordAccepted = nil
 	resetDecoderCaches()
 	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 {
 		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(c.config.DecoderConfig.Out, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
@@ -209,6 +211,20 @@ func (c *Collector) initialize(producer bool) (err error) {
 			if err != nil {
 				err = errors.Join(err, c.config.DecoderConfig.AggregateStore.Close())
 				c.config.DecoderConfig.AggregateStore = nil
+			}
+		}()
+	}
+	if c.config.DecoderConfig.ProtocolEvidence {
+		c.snapshots.protocolCounts, err = aggregate.Open(c.config.DecoderConfig.Out, 8<<20, c.runCancel)
+		if err != nil {
+			return err
+		}
+		state := c.snapshots.protocolCounts
+		c.config.DecoderConfig.ProtocolRecordAccepted = func(m proto.Message) { countProtocolRecord(state, m) }
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, state.Close())
+				c.snapshots.protocolCounts = nil
 			}
 		}()
 	}

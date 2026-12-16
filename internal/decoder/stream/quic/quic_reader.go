@@ -228,6 +228,7 @@ func (q *quicReader) parseIETFQUIC(payload []byte, timestamp int64) {
 			CommunityID:                   q.conversation.CommunityID,
 		}
 
+		record.Evidence = q.conversation.ProtocolEvidence()
 		err = Decoder.Writer.Write(record)
 		if err != nil {
 			quicLog.Error("failed to write IETF QUIC ClientHello record", zap.Error(err))
@@ -287,6 +288,7 @@ func (q *quicReader) parseGQUIC(payload []byte, timestamp int64) {
 		CommunityID: q.conversation.CommunityID,
 	}
 
+	record.Evidence = q.conversation.ProtocolEvidence()
 	err = Decoder.Writer.Write(record)
 	if err != nil {
 		quicLog.Error("failed to write gQUIC ClientHello record", zap.Error(err))

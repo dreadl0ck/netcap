@@ -152,3 +152,77 @@ func TestCryptoAPIRequestsReportTheClientRelease(t *testing.T) {
 		t.Fatalf("best evidence %+v of %v", r, c.osReleases)
 	}
 }
+
+func TestBrowserWindowsClaimsRequireRepeatedConsistentScopedRequests(t *testing.T) {
+	c := &Collector{browserOSReleases: map[string]browserOSClaim{}}
+	scope := recordScope{Key: "scope", NetworkScope: "if:1"}
+	const ip = "192.168.1.20"
+	h := &types.HTTP{SrcIP: ip, Timestamp: 1, UserAgent: "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 Chrome/109.0 Safari/537.36"}
+	c.observeBrowserOSRelease(h, scope) // response-only
+	if len(c.browserOSReleases) != 0 {
+		t.Fatal("credited a response")
+	}
+	h.Method = "GET"
+	c.observeBrowserOSRelease(h, scope)
+	c.observeBrowserOSRelease(h, scope)
+	if c.browserOSReleases[ip].repeated {
+		t.Fatal("credited a duplicate request timestamp")
+	}
+	h.Timestamp++
+	c.observeBrowserOSRelease(h, scope)
+	claim := c.browserOSReleases[ip]
+	if !claim.repeated || claim.conflicting || claim.release.Major != 6 || claim.release.Minor != 1 || claim.release.Better(osrelease.Release{Major: 10, Rank: osrelease.RankClaimed}) {
+		t.Fatalf("unexpected claim: %+v", claim)
+	}
+	h.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/109.0 Safari/537.36"
+	c.observeBrowserOSRelease(h, scope)
+	if !c.browserOSReleases[ip].conflicting {
+		t.Fatal("conflicting claim did not disqualify browser evidence")
+	}
+	h.SrcIP = "192.168.1.21"
+	c.observeBrowserOSRelease(h, scope)
+	scope.NetworkScope = "if:2"
+	h.Timestamp++
+	c.observeBrowserOSRelease(h, scope)
+	if !c.browserOSReleases[h.SrcIP].conflicting {
+		t.Fatal("claims were pooled across scopes")
+	}
+}
+
+func TestBrowserWindowsProfileFromOfflineCapture(t *testing.T) {
+	const legacy = "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 Chrome/109.0 Safari/537.36"
+	const modern = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/109.0 Safari/537.36"
+	for _, tc := range []struct {
+		name   string
+		agents []string
+		want   bool
+	}{
+		{"repeated", []string{legacy, legacy}, true},
+		{"single", []string{legacy}, false},
+		{"conflicting", []string{legacy, legacy, modern}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, input := newBookCapture(t)
+			for i, ua := range tc.agents {
+				b.conversation("192.168.1.20", "198.51.100.5", uint16(40000+i), 80, false,
+					bookMessage{false, "GET / HTTP/1.1\r\nHost: fixture.invalid\r\nUser-Agent: " + ua + "\r\n\r\n"},
+					bookMessage{true, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"})
+			}
+			dc := config.DefaultConfig.Clone()
+			dc.Out, dc.Source, dc.Quiet = t.TempDir(), input, true
+			dc.IncludeDecoders = "DeviceProfile,HTTP,Connection"
+			c := New(Config{Workers: 1, PacketBufferSize: 100, ReassembleConnections: true, BaseLayer: layers.LayerTypeEthernet, DecodeOptions: gopacket.Default, DecoderConfig: dc, ResolverConfig: resolvers.Config{}, NoPrompt: true, NoSignalHandling: true, OutDirPermission: 0o700})
+			if err := c.CollectPcap(input); err != nil {
+				t.Fatal(err)
+			}
+			profiles := bookRecords(t, dc.Out, "DeviceProfile", func() *types.DeviceProfile { return new(types.DeviceProfile) })
+			found := false
+			for _, profile := range profiles {
+				found = found || profile.OS == "Windows 7 / Server 2008 R2 (NT 6.1; browser user agent claim)"
+			}
+			if found != tc.want {
+				t.Fatalf("browser evidence present=%t, want %t; profiles %v", found, tc.want, profiles)
+			}
+		})
+	}
+}

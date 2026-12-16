@@ -4,22 +4,34 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/dreadl0ck/netcap/internal/aggregate"
 	"github.com/dreadl0ck/netcap/internal/decoder/packet"
 	"github.com/dreadl0ck/netcap/types"
 )
 
 type connectionSchedule struct {
-	decoder   *packet.Decoder
-	ordinal   uint64
-	watermark time.Time
-	next      time.Time
+	decoder        *packet.Decoder
+	devices        *packet.Decoder
+	ordinal        uint64
+	watermark      time.Time
+	next           time.Time
+	protocolCounts *aggregate.Store
 }
 
 func (c *Collector) validateConnectionSchedule() error {
+	if c.config.DecoderConfig.ProtocolEvidence && c.captureKind != "file" {
+		return fmt.Errorf("protocol evidence requires file capture")
+	}
+	if c.config.DecoderConfig.ProtocolEvidence && c.config.DecoderConfig.CSV {
+		return fmt.Errorf("protocol evidence requires protobuf or JSON output")
+	}
 	if n := c.config.DecoderConfig.ConnectionPrefixPackets; n < 0 || n > packet.MaxConnectionPrefix {
 		return fmt.Errorf("connection prefix must be between 0 and %d packets", packet.MaxConnectionPrefix)
 	}
 	d, n := c.config.ConnectionSnapshotInterval, c.config.ConnectionSnapshotPackets
+	if c.config.DecoderConfig.DeviceProfileSnapshots && (d == 0 && n == 0 || c.config.DecoderConfig.CSV || c.config.DecoderConfig.Null) {
+		return fmt.Errorf("device profile snapshots require an offline Connection schedule and protobuf or JSON output")
+	}
 	if d == 0 && n == 0 {
 		return nil
 	}
@@ -30,16 +42,41 @@ func (c *Collector) validateConnectionSchedule() error {
 }
 
 func (c *Collector) bindConnectionSchedule() error {
-	if c.config.ConnectionSnapshotInterval == 0 && c.config.ConnectionSnapshotPackets == 0 {
+	if c.config.ConnectionSnapshotInterval == 0 && c.config.ConnectionSnapshotPackets == 0 && !c.config.DecoderConfig.ProtocolEvidence {
 		return nil
 	}
 	for _, dec := range c.packetDecoders {
-		if d, ok := dec.(*packet.Decoder); ok && d.Type == types.Type_NC_Connection {
+		d, ok := dec.(*packet.Decoder)
+		if !ok {
+			continue
+		}
+		switch d.Type {
+		case types.Type_NC_Connection:
 			c.snapshots.decoder = d
-			return nil
+			if c.snapshots.protocolCounts != nil {
+				d.ReadProtocolCounts = c.readProtocolCounts
+			}
+		case types.Type_NC_DeviceProfile:
+			if c.config.DecoderConfig.DeviceProfileSnapshots {
+				c.snapshots.devices = d
+			}
 		}
 	}
-	return fmt.Errorf("connection snapshots require the Connection decoder")
+	if c.snapshots.decoder == nil {
+		return fmt.Errorf("connection snapshots and protocol evidence require the Connection decoder")
+	}
+	if c.config.DecoderConfig.DeviceProfileSnapshots {
+		if c.snapshots.devices == nil {
+			return fmt.Errorf("device profile snapshots require the DeviceProfile decoder")
+		}
+		config := c.config.DecoderConfig
+		var key []byte
+		if config.ObservationProfile == packet.ProfileNumerical {
+			key = config.PseudonymKey
+		}
+		c.snapshots.devices.EnableDeviceSnapshots(config.AggregateStore, key)
+	}
+	return nil
 }
 
 // dispatchMu keeps future packets out until every worker has drained this prefix.
@@ -61,11 +98,15 @@ func (c *Collector) snapshotConnections(reason string, at time.Time) bool {
 		}
 	}
 	c.setConnectionCheckpoint(reason, at, false)
-	d := c.snapshots.decoder
-	d.FlushCurrentState()
-	if d.FlushError() != nil {
-		c.runCancel()
-		return false
+	for _, d := range []*packet.Decoder{c.snapshots.decoder, c.snapshots.devices} {
+		if d == nil {
+			continue
+		}
+		d.FlushCurrentState()
+		if d.FlushError() != nil {
+			c.runCancel()
+			return false
+		}
 	}
 	return true
 }
@@ -79,6 +120,9 @@ func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final b
 		mark.SnapshotAtNS = at.UnixNano()
 	}
 	s.decoder.Checkpoint = mark
+	if s.devices != nil {
+		s.devices.Checkpoint = mark
+	}
 }
 
 func (c *Collector) beforeSnapshotPacket(at time.Time, known bool) bool {

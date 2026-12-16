@@ -411,7 +411,7 @@ func (a *Assembler) AssembleWithContext(netFlow gopacket.Flow, t *layers.TCP, ac
 	l := len(a.ret)
 	a.Unlock()
 	if l > 0 {
-		action.nextSeq = a.sendToConnection(conn, half)
+		action.nextSeq = a.sendToConnection(conn, half, ac)
 	}
 
 	if action.nextSeq != invalidSequence {
@@ -935,7 +935,7 @@ func (a *Assembler) cleanSG(half *halfconnection, ac AssemblerContext) {
 
 // sendToConnection sends the current values in a.ret to the connection, closing
 // the connection if the last thing sent had End set.
-func (a *Assembler) sendToConnection(conn *connection, half *halfconnection) Sequence {
+func (a *Assembler) sendToConnection(conn *connection, half *halfconnection, ingress AssemblerContext) Sequence {
 	if Debug {
 		fmt.Printf("sendToConnection\n")
 	}
@@ -959,7 +959,13 @@ func (a *Assembler) sendToConnection(conn *connection, half *halfconnection) Seq
 	}
 	a.Unlock()
 
-	half.stream.ReassembledSG(&a.cacheSG, ac)
+	if s, ok := half.stream.(interface {
+		ReassembledAtIngress(ScatterGather, AssemblerContext, AssemblerContext)
+	}); ok && ingress != nil {
+		s.ReassembledAtIngress(&a.cacheSG, ac, ingress)
+	} else {
+		half.stream.ReassembledSG(&a.cacheSG, ac)
+	}
 	a.cleanSG(half, ac)
 	a.Lock()
 	clear(a.ret)
@@ -1080,7 +1086,7 @@ func (a *Assembler) skipFlush(conn *connection, half *halfconnection) {
 
 	a.addNextFromConn(half)
 
-	nextSeq := a.sendToConnection(conn, half)
+	nextSeq := a.sendToConnection(conn, half, nil)
 	if nextSeq != invalidSequence {
 		half.nextSeq = nextSeq
 	}
@@ -1235,12 +1241,22 @@ func (a *Assembler) FlushAll() (closed int) {
 	conns := a.connPool.connections(nil)
 	sortConnections(conns)
 
-	return a.closeOrderedWithCold(conns, nil)
+	return a.closeOrderedWithCold(conns, nil, false)
 }
 
 // FlushIndependent drains worker-owned pools concurrently. Assemblers sharing
 // a pool remain serial because their page caches are assembler-local.
 func FlushIndependent(assemblers []*Assembler) []int {
+	return flushIndependent(assemblers, false)
+}
+
+// DrainIndependent is for shutdown only. The caller must release the pools
+// and discard their private scratch store after draining.
+func DrainIndependent(assemblers []*Assembler) []int {
+	return flushIndependent(assemblers, true)
+}
+
+func flushIndependent(assemblers []*Assembler, terminal bool) []int {
 	groups := make(map[*StreamPool][]int)
 	for i, a := range assemblers {
 		groups[a.connPool] = append(groups[a.connPool], i)
@@ -1252,7 +1268,10 @@ func FlushIndependent(assemblers []*Assembler) []int {
 		go func() {
 			defer wg.Done()
 			for _, i := range indexes {
-				closed[i] = assemblers[i].FlushAll()
+				a := assemblers[i]
+				conns := a.connPool.connections(nil)
+				sortConnections(conns)
+				closed[i] = a.closeOrderedWithCold(conns, nil, terminal && len(indexes) == 1)
 			}
 		}()
 	}
@@ -1274,7 +1293,7 @@ func (a *Assembler) FlushAllProgress() (closed int) {
 	// Sequential like FlushAll: an Assembler is not safe for concurrent use,
 	// closing connections from several goroutines corrupts the shared page
 	// cache and scatter-gather state, which silently dropped payload.
-	closed = a.closeOrderedWithCold(conns, func() { bar.Increment() })
+	closed = a.closeOrderedWithCold(conns, func() { bar.Increment() }, false)
 	bar.Finish()
 
 	return

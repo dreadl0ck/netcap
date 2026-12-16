@@ -23,9 +23,10 @@ import (
 )
 
 type storedUDPFlow struct {
-	count   uint64
-	scope   string
-	refused bool
+	count    uint64
+	scope    string
+	refused  bool
+	parentID string
 }
 
 func udpFlowKey(key uint64) string    { return fmt.Sprintf("udp/flows/%016x", key) }
@@ -37,13 +38,19 @@ func encodeUDPFlow(f storedUDPFlow) []byte {
 		flag = 1
 	}
 	out = append(out, flag)
-	return append(out, []byte(f.scope)...)
+	out = udpAppendBytes(out, []byte(f.scope))
+	return append(out, []byte(f.parentID)...)
 }
 func decodeUDPFlow(wire []byte) (storedUDPFlow, error) {
 	if len(wire) < 9 || wire[8] > 1 {
 		return storedUDPFlow{}, fmt.Errorf("invalid stored UDP flow")
 	}
-	return storedUDPFlow{count: binary.LittleEndian.Uint64(wire), scope: string(wire[9:]), refused: wire[8] == 1}, nil
+	c := udpCursor{data: wire[9:]}
+	scope := c.bytes()
+	if c.err != nil {
+		return storedUDPFlow{}, c.err
+	}
+	return storedUDPFlow{count: binary.LittleEndian.Uint64(wire), scope: string(scope), refused: wire[8] == 1, parentID: string(c.data)}, nil
 }
 
 func udpAppendBytes(out, data []byte) []byte {
@@ -141,6 +148,10 @@ func decodeUDPData(wire []byte) (*core.StreamData, error) {
 }
 
 func (u *udpStreamPool) storePacket(packet gopacket.Packet, payload []byte) {
+	u.storeObservedPacket(packet, payload, "")
+}
+
+func (u *udpStreamPool) storeObservedPacket(packet gopacket.Packet, payload []byte, parentID string) {
 	key := udpConversationKey(packet)
 	flowKey := udpFlowKey(key)
 	_ = decoderconfig.Instance.AggregateStore.Do(func(tx *aggregate.Tx) error {
@@ -154,12 +165,15 @@ func (u *udpStreamPool) storePacket(packet gopacket.Packet, payload []byte) {
 			if err != nil {
 				return err
 			}
+			if flow.parentID != parentID {
+				flow.parentID = ""
+			}
 		} else {
 			_, refused, err := tx.Get(fmt.Sprintf("udp/refused/%016x", key))
 			if err != nil {
 				return err
 			}
-			flow = storedUDPFlow{scope: packetview.Scope(packet), refused: refused}
+			flow = storedUDPFlow{scope: packetview.Scope(packet), refused: refused, parentID: parentID}
 		}
 		if flow.count == ^uint64(0) {
 			return fmt.Errorf("UDP datagram counter exhausted")
@@ -313,6 +327,8 @@ func processStoredUDPExport(key uint64, flow storedUDPFlow, export func(func() e
 	ident := utils.CreateFlowIdentFromLayerFlows(clientNetwork, clientTransport)
 	cid := streamutils.CalcCommunityIDUDP(clientNetwork.Src().String(), clientNetwork.Dst().String(), uint16(utils.DecodePort(clientTransport.Src().Raw())), uint16(utils.DecodePort(clientTransport.Dst().Raw())))
 	conversation := &core.ConversationInfo{Transport: core.UDP, Source: source, NetworkScope: flow.scope, Ident: ident, FirstClientPacket: firstClient, FirstServerPacket: firstServer, ClientIP: clientNetwork.Src().String(), ServerIP: clientNetwork.Dst().String(), ClientPort: utils.DecodePort(clientTransport.Src().Raw()), ServerPort: utils.DecodePort(clientTransport.Dst().Raw()), CommunityID: cid}
+	conversation.ParentObservationID = flow.parentID
+	conversation.DatasetEvidence = decoderconfig.Instance.ProtocolEvidence
 	if selection, ok := stream.SelectDecoder(&stream.SelectionInput{Transport: core.UDP, ServerPort: conversation.ServerPort, PortClient: client, PortServer: server, ScanClient: client, ScanServer: server, Conversation: conversation}); ok {
 		selection.Decoder.Decode()
 	}

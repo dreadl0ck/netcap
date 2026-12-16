@@ -15,6 +15,42 @@ import (
 // maxOSReleaseAddresses bounds the addresses with release evidence.
 const maxOSReleaseAddresses = 65536
 
+type browserOSClaim struct {
+	release               osrelease.Release
+	scope                 recordScope
+	firstTimestamp        int64
+	repeated, conflicting bool
+}
+
+// Called with analysisMu held, after the record's endpoints resolved to one scope.
+func (c *Collector) observeBrowserOSRelease(h *types.HTTP, scope recordScope) {
+	if h.Method == "" || h.Timestamp == 0 || scope.Key == "" || scope.Ambiguous || c.browserOSReleases == nil {
+		return
+	}
+	addr, err := netip.ParseAddr(h.SrcIP)
+	if err != nil || !addr.Unmap().IsPrivate() {
+		return
+	}
+	r, ok := osrelease.BrowserWindows(h.UserAgent)
+	if !ok {
+		return
+	}
+	ip := addr.Unmap().String()
+	claim, seen := c.browserOSReleases[ip]
+	if !seen {
+		if len(c.browserOSReleases) >= maxOSReleaseAddresses {
+			c.analysisOverflow++
+			return
+		}
+		claim = browserOSClaim{release: r, scope: scope, firstTimestamp: h.Timestamp}
+	} else if claim.scope.Key != scope.Key || claim.scope.NetworkScope != scope.NetworkScope || claim.release != r {
+		claim.conflicting = true
+	} else if h.Timestamp != claim.firstTimestamp {
+		claim.repeated = true
+	}
+	c.browserOSReleases[ip] = claim
+}
+
 // observeOSRelease keeps the strongest release evidence per address.
 func (c *Collector) observeOSRelease(ip string, r osrelease.Release) {
 	addr, err := netip.ParseAddr(ip)
@@ -57,6 +93,14 @@ func (c *Collector) applyOSReleases(hosts []identity.Host) {
 	for ip, r := range c.osReleases {
 		releases[ip] = r
 	}
+	browser := map[string]string{}
+	for ip, claim := range c.browserOSReleases {
+		scope, ok := c.ipScopes[ip]
+		if _, stronger := releases[ip]; !stronger && claim.repeated && !claim.conflicting && ok && !scope.Ambiguous && scope.Key == claim.scope.Key && scope.NetworkScope == claim.scope.NetworkScope {
+			releases[ip] = claim.release
+			browser[ip] = scope.Key
+		}
+	}
 	c.analysisMu.Unlock()
 	if len(releases) == 0 {
 		return
@@ -65,6 +109,9 @@ func (c *Collector) applyOSReleases(hosts []identity.Host) {
 	carried := map[string]map[string]bool{}
 	for _, h := range hosts {
 		if h.MAC == "" || h.MACState != "binding-observed" && h.MACState != "dominant-link-source" {
+			continue
+		}
+		if scope, weak := browser[h.IP]; weak && scope != h.Scope {
 			continue
 		}
 		addr, err := netip.ParseAddr(h.IP)
@@ -96,7 +143,11 @@ func (c *Collector) applyOSReleases(hosts []identity.Host) {
 	best := map[string]osrelease.Release{}
 	for _, ip := range ips {
 		mac := ""
-		if dp := packet.DeviceProfiles.FindByIP(ip); dp != nil {
+		if _, weak := browser[ip]; weak {
+			if m := bound[ip]; m != "" && len(carried[m+"/4"])+len(carried[m+"/6"]) == 1 {
+				mac = m
+			}
+		} else if dp := packet.DeviceProfiles.FindByIP(ip); dp != nil {
 			mac = dp.MacAddr
 		} else if m := bound[ip]; m != "" {
 			family := m + "/4"

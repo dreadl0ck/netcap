@@ -46,6 +46,13 @@ type observationContext struct {
 
 func (c *observationContext) TCPObservation() string { return c.reason }
 
+func (c *observationContext) ObservationParent() (string, string) {
+	if original, ok := c.AssemblerContext.(interface{ ObservationParent() (string, string) }); ok {
+		return original.ObservationParent()
+	}
+	return "", ""
+}
+
 func (c *observationContext) GetLinkFlow() gopacket.Flow {
 	if original, ok := c.AssemblerContext.(interface{ GetLinkFlow() gopacket.Flow }); ok {
 		return original.GetLinkFlow()

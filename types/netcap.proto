@@ -367,6 +367,7 @@ message AgentHello {
 //
 
 message PacketContext {
+  ProtocolEvidence Evidence = 195;
   string SrcIP = 1;
   string DstIP = 2;
   int32 SrcPort = 3;
@@ -379,6 +380,14 @@ message PacketContext {
   string Normalization = 10; // complete | fragment-pending | fragment-rejected | malformed | depth-limit
   bool TimestampUnavailable = 11;
   repeated LinkTransformation LinkTransformations = 12;
+}
+
+message ProtocolEvidence {
+  string ParentObservationID = 1; // Empty if the producer could not prove an owner.
+  string NetworkScope = 2;
+  uint64 InputPacketOrdinal = 3; // Source record by which the audit was available (zero when unknown).
+  string Availability = 4; // packet, stream-packet, capture-final, or unknown.
+  uint32 TransportProtocol = 5; // IANA IP protocol number, zero if unknown.
 }
 
 message LinkTransformation {
@@ -514,6 +523,27 @@ message Connection {
   ConnectionActivity Activity = 83;
   ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
   ConnectionStatistics Statistics = 85; // Opt-in with -connection-statistics.
+  ConnectionProtocolCounts ProtocolCounts = 86; // Accepted protocol records at this checkpoint.
+}
+
+message ConnectionProtocolCounts {
+  repeated ProtocolRecordCount Packet = 1;
+  repeated ProtocolRecordCount CaptureFinal = 2;
+  bool CaptureFinalAvailable = 3;
+}
+
+message ProtocolRecordCount {
+  Type RecordType = 1;
+  uint64 Count = 2;
+  repeated ProtocolMetric Metrics = 3;
+}
+
+message ProtocolMetric {
+  string Name = 1;
+  int32 Bucket = 2; // Numeric category; -1 is outside the recognized range.
+  uint64 Samples = 3;
+  uint64 Sum = 4;
+  uint64 Max = 5;
 }
 
 // Streaming statistics in admission order. Variance is M2 / (n - 1).
@@ -1070,6 +1100,7 @@ message ICMPv6Option {
 // case referred to as datagrams, to other hosts on an Internet Protocol (IP) network.
 // Prior communications are not required in order to set up communication channels or data paths.
 message UDP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 SrcPort = 2;
   int32 DstPort = 3;
@@ -1091,6 +1122,7 @@ message UDP {
 // administration, and file transfer rely on TCP, which is part of the Transport Layer
 // of the TCP/IP suite. SSL/TLS often runs on top of TCP.
 message TCP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 SrcPort = 2;
   int32 DstPort = 3;
@@ -1249,6 +1281,7 @@ message SCTP {
 // worldwide, distributed directory service, the Domain Name System has been an essential
 // component of the functionality of the Internet since 1985.
 message DNS {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   // Header fields
   int32 ID = 2;
@@ -1467,6 +1500,8 @@ message LLC {
 // data networks. In operation since before 1985, NTP is one of the oldest Internet
 // protocols in current use. NTP was designed by David L. Mills of the University of Delaware.
 message NTP {
+  ProtocolEvidence Evidence = 195;
+  string CommunityID = 196;
   int64 Timestamp = 1;
   int32 LeapIndicator = 2; // [0,3]. Indicates whether leap second(s) is to be added.
   int32 Version = 3; // [0,7]. Version of the NTP protocol.
@@ -1647,6 +1682,7 @@ message ICMPv6RouterSolicitation {
 // collaborative, hypermedia information systems. HTTP is the foundation of data
 // communication for the World Wide Web.
 message HTTP {
+  ProtocolEvidence Evidence = 195;
 	string ReassemblyStatus = 51;
   bytes RawRequestLine = 52;
   bytes RawResponseLine = 53;
@@ -1766,6 +1802,7 @@ message HTTPCookie {
 // TLS Client Hello
 
 message TLSClientHello {
+  ProtocolEvidence Evidence = 195;
   string Ja3 = 39; // Legacy JA3 identifier, MD5 of ordered Hello attributes.
   string HelloFormat = 100; // SSLv2 for legacy framing; empty on older TLS records
   repeated uint32 SSLv2CipherSpecs = 101; // Full 24-bit cipher identifiers, not TLS cipher suites
@@ -1818,6 +1855,7 @@ message TLSClientHello {
 // TLS Server Hello
 
 message TLSServerHello {
+  ProtocolEvidence Evidence = 195;
   string Ja3S = 33; // Legacy JA3S identifier, MD5 of ordered Hello attributes.
   string HelloFormat = 100;
   repeated uint32 SSLv2CipherSpecs = 101; // Offered cipher list, not a selected TLS cipher
@@ -2076,6 +2114,7 @@ message MPLS {
 // size on the format of the data to be transmitted. The Modbus uses the RS485 as its physical layer.
 // It is possible to use the DC-BUS as power line communication physical layer to save wires.
 message Modbus {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 TransactionID = 2; // Identification of a MODBUS Request/Response transaction
   int32 ProtocolID = 3; // It is used for intra-system multiplexing
@@ -2641,6 +2680,7 @@ message NortelDiscovery {
 // automation applications – control, safety, synchronization, motion, configuration and information.
 // It allows users to integrate these manufacturing applications with enterprise-level Ethernet networks and the Internet.
 message CIP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   bool Response = 2; // false if request, true if response
   int32 ServiceID = 3; // The service specified for the request
@@ -2663,6 +2703,8 @@ message CIP {
 // over both TCP and UDP.
 // See the EtherNet/IP Developer's Guide for more information: https://www.odva.org/Portals/0/Library/Publications_Numbered/PUB00213R0_EtherNetIP_Developers_Guide.pdf
 message ENIP {
+  ProtocolEvidence Evidence = 195;
+  string CommunityID = 196;
   int64 Timestamp = 1;
   uint32 Command = 2;
   uint32 Length = 3;
@@ -2686,6 +2728,17 @@ message ENIPCommandSpecificData {
 
 // Device Profiling
 message DeviceProfile {
+  string DeviceID = 18;
+  string IdentityKind = 19; // ip-endpoint or link-endpoint; no inferred IP-to-MAC binding.
+  string NetworkScope = 20;
+  int64 TimestampLast = 21;
+  bool HasTimestamps = 22;
+  uint64 PacketsSent = 23;
+  uint64 PacketsReceived = 24;
+  uint64 BytesSent = 25;
+  uint64 BytesReceived = 26;
+  uint64 SnapshotSequence = 27;
+  ConnectionCheckpoint Checkpoint = 28;
   repeated string AdvertisedServices = 17;
 	uint64 ContactObservations = 14;
 	uint64 ContactCountLowerBound = 15;
@@ -2912,6 +2965,7 @@ message IRC {
 
 // Server Message Block Protocol
 message SMB {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -3288,6 +3342,11 @@ message Secret {
 }
 
 message SSH {
+  ProtocolEvidence Evidence = 195;
+  string SrcIP = 196;
+  string DstIP = 197;
+  int32 SrcPort = 198;
+  int32 DstPort = 199;
   int64 Timestamp = 1;
   string Ja4ssh = 2;                    // JA4SSH fingerprint (FoxIO License 1.1)
   string Flow = 3;
@@ -4367,6 +4426,7 @@ message BACnetIP {
 // It uses UDP transport and supports features like topic ID registration,
 // sleeping clients, and gateway discovery.
 message MQTTSN {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
   string DstIP = 3;               // Destination IP address
@@ -4604,6 +4664,7 @@ message PROFINET {
 // multiplexed connections. This audit record captures QUIC packet
 // header information for both IETF QUIC (RFC 9000) and Google QUIC (gQUIC).
 message QUIC {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -4636,6 +4697,7 @@ message QUIC {
 // For gQUIC, this is the CHLO (Client Hello) message with proprietary tags.
 // This enables JA4 fingerprinting with the 'q' protocol prefix.
 message QUICClientHello {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;

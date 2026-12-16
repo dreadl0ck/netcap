@@ -128,6 +128,14 @@ func (*httpReader) NewIncremental(c *core.ConversationInfo, b *core.StateBudget)
 	return &incrementalHTTP{conversation: &copy, budget: b}
 }
 
+func (e *incrementalHTTP) SetEvidencePacketOrdinal(ordinal uint64) {
+	e.conversation.EvidencePacketOrdinal = ordinal
+}
+
+func (e *incrementalHTTP) ClearObservationParent() {
+	e.conversation.ParentObservationID = ""
+}
+
 func (e *incrementalHTTP) reserve(n int64) error {
 	if n > incrementalHTTPBytes-e.used {
 		return fmt.Errorf("%w: %d bytes", errIncrementalHTTPLimit, incrementalHTTPBytes)
@@ -498,6 +506,7 @@ func (e *incrementalHTTP) flushTail(gap bool) error {
 	// Outstanding requests/interims/partial directions are decoded only here.
 	// A real gap is preserved at the boundary; a parser never joins its sides.
 	c := *e.conversation
+	c.EvidencePacketOrdinal = 0
 	for _, req := range e.requests {
 		c.ClientData = append(c.ClientData, req.parts...)
 	}

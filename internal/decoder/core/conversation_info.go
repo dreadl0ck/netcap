@@ -19,7 +19,11 @@
 
 package core
 
-import "time"
+import (
+	"time"
+
+	"github.com/dreadl0ck/netcap/types"
+)
 
 // ConversationInfo is wrapper structure for traffic sent over a Transport protocol
 // to allow Transport agnostic decoding of data streams.
@@ -40,10 +44,12 @@ type ConversationInfo struct {
 	ServerData DataFragments
 	Ident      string
 	// Immutable packetview scope shared by every packet in this conversation.
-	NetworkScope        string
-	ParentObservationID string
-	FirstClientPacket   time.Time
-	FirstServerPacket   time.Time
+	NetworkScope          string
+	ParentObservationID   string
+	DatasetEvidence       bool
+	EvidencePacketOrdinal uint64
+	FirstClientPacket     time.Time
+	FirstServerPacket     time.Time
 
 	ClientIP   string
 	ServerIP   string
@@ -64,4 +70,22 @@ type ConversationInfo struct {
 	// Zeek, Suricata, and other network monitoring tools.
 	// See: https://github.com/corelight/community-id-spec
 	CommunityID string
+}
+
+func (c *ConversationInfo) ProtocolEvidence() *types.ProtocolEvidence {
+	if c == nil || !c.DatasetEvidence {
+		return nil
+	}
+	var transport uint32
+	switch c.Transport {
+	case TCP:
+		transport = 6
+	case UDP:
+		transport = 17
+	}
+	availability := "capture-final"
+	if c.EvidencePacketOrdinal != 0 {
+		availability = "stream-packet"
+	}
+	return &types.ProtocolEvidence{ParentObservationID: c.ParentObservationID, NetworkScope: c.NetworkScope, TransportProtocol: transport, Availability: availability, InputPacketOrdinal: c.EvidencePacketOrdinal}
 }

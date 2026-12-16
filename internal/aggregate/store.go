@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -35,7 +36,7 @@ type Health struct {
 }
 
 // Store owns an ephemeral SQLite file. ResidentBytes charges encoded values,
-// keys and 256 bytes per LRU entry; SQLite has a separate 1 MiB page cache.
+// keys and 256 bytes per LRU entry; SQLite has a separate bounded page cache.
 // A caller's decoded record and serialization scratch are outside this cache.
 //
 // Until the byte budget first forces a row to disk the file is empty, so every
@@ -61,6 +62,8 @@ type Store struct {
 	cancel     func()
 	closed     bool
 	statements map[string]*sql.Stmt
+	diskKeys   []uint64
+	seed       maphash.Seed
 }
 
 // Tx is valid only inside Do's callback. Callbacks must not call Store methods.
@@ -94,7 +97,9 @@ func Open(directory string, limit int64, cancel func()) (*Store, error) {
 	s.db, err = sql.Open("sqlite", uri)
 	if err == nil {
 		s.db.SetMaxOpenConns(1)
-		_, err = s.db.Exec(`PRAGMA page_size=16384; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-1024; PRAGMA mmap_size=0; PRAGMA temp_store=FILE; CREATE TABLE state (key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID`)
+		// Keep the upper B-tree levels hot across interleaved flow lookups.
+		cacheKiB := min(int64(65536), max(int64(1024), limit>>11))
+		_, err = s.db.Exec(fmt.Sprintf(`PRAGMA page_size=16384; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-%d; PRAGMA mmap_size=0; PRAGMA temp_store=FILE; CREATE TABLE state (key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID`, cacheKiB))
 	}
 	if err == nil {
 		s.conn, err = s.db.Conn(context.Background())
@@ -155,7 +160,23 @@ func (s *Store) write(e *entry) error {
 	e.dirty = false
 	delete(s.dirty, e.key)
 	s.health.DiskWrites++
+	s.diskKey(e.key, true)
 	return nil
+}
+
+// Append-only Bloom filter: deletions can cause extra reads, never a missed row.
+// Probe four bits in one word to keep random access bounded to one cache line.
+func (s *Store) diskKey(key string, insert bool) bool {
+	if len(s.diskKeys) == 0 {
+		return true
+	}
+	h := maphash.String(s.seed, key)
+	w := &s.diskKeys[(h>>24)%uint64(len(s.diskKeys))]
+	mask := uint64(1)<<(h&63) | uint64(1)<<((h>>6)&63) | uint64(1)<<((h>>12)&63) | uint64(1)<<((h>>18)&63)
+	if insert {
+		*w |= mask
+	}
+	return *w&mask == mask
 }
 
 // All callers hold mu. Query text comes only from the fixed internal SQL shapes.
@@ -252,6 +273,10 @@ func (s *Store) spill() error {
 		return nil
 	}
 	s.spilled = true
+	if s.health.LimitBytes >= 8<<20 {
+		s.seed = maphash.MakeSeed()
+		s.diskKeys = make([]uint64, min(s.health.LimitBytes/32, 4<<20))
+	}
 	for n := s.index.atLeast(""); n != nil; n = n.next[0] {
 		if e := s.dirty[n.key]; e != nil {
 			if err := s.write(e); err != nil {
@@ -279,7 +304,7 @@ func (t *Tx) Get(key string) ([]byte, bool, error) {
 		s.lru.MoveToFront(element)
 		return append([]byte(nil), element.Value.(*entry).value...), true, nil
 	}
-	if !s.spilled {
+	if !s.spilled || !s.diskKey(key, false) {
 		return nil, false, nil
 	}
 	var value []byte
@@ -560,10 +585,6 @@ func (t *Tx) PutRows(rows []Row) error {
 	for len(rows) > 0 {
 		n := min(len(rows), BatchRows)
 		query := `INSERT INTO state(key,value) VALUES(?,coalesce(?,x''))` + strings.Repeat(`,(?,coalesce(?,x''))`, n-1) + ` ON CONFLICT(key) DO UPDATE SET value=excluded.value`
-		if n != BatchRows && n != 1 {
-			n = 1
-			query = `INSERT INTO state(key,value) VALUES(?,coalesce(?,x'')) ON CONFLICT(key) DO UPDATE SET value=excluded.value`
-		}
 		statement, err := s.statement(query)
 		if err != nil {
 			return err
@@ -579,6 +600,9 @@ func (t *Tx) PutRows(rows []Row) error {
 			return err
 		}
 		s.health.DiskWrites += uint64(n)
+		for _, row := range rows[:n] {
+			s.diskKey(row.Key, true)
+		}
 		rows = rows[n:]
 	}
 	return nil

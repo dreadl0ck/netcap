@@ -247,6 +247,10 @@ func (c *Collector) doCleanup(force bool) {
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
 	}
 	c.teardown()
+	if state := c.snapshots.protocolCounts; state != nil {
+		c.captureEvidenceError = errors.Join(c.captureEvidenceError, state.Close())
+		c.snapshots.protocolCounts = nil
+	}
 	if state := c.config.DecoderConfig.AggregateStore; state != nil {
 		health := state.Health()
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, state.Close())

@@ -245,6 +245,7 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 		}
 
 		if ctx != nil {
+			types.AttachProtocolEvidence(record, ctx.Evidence)
 			// assert to audit record
 			if auditRecord, ok := record.(types.AuditRecord); ok {
 				auditRecord.SetPacketContext(ctx)
@@ -266,6 +267,13 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 			}
 		}
 
+		recordForCounts := record
+		if conf.ObservationProfile == ProfileNumerical {
+			record = numericalPacketRecord(record, conf.PseudonymKey)
+			if record == nil {
+				return fmt.Errorf("numerical profile does not support %s", dec.Type)
+			}
+		}
 		atomic.AddInt64(&dec.numRecords, 1)
 		var err error
 		if scoped, ok := dec.writer.(interface {
@@ -277,6 +285,9 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 		}
 		if err != nil {
 			return err
+		}
+		if conf.ProtocolRecordAccepted != nil {
+			conf.ProtocolRecordAccepted(recordForCounts)
 		}
 
 		// export metrics if configured

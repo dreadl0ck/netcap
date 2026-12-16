@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,6 +27,54 @@ type sealedAuditQuery struct {
 type sealedAuditQueryKey struct{}
 
 var sealedAuditVerificationSlots = make(chan struct{}, 2)
+
+func prepareFinalizedConnectionScan(ctx context.Context, path string) (*sealedAuditQuery, error) {
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	marker, err := artifactio.Read(ctx, dir, evidence.AuditReadyFile, 4096)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	var ready struct {
+		Version int    `json:"version"`
+		RunID   string `json:"runId"`
+	}
+	if err != nil || json.Unmarshal(marker, &ready) != nil || ready.Version != 1 || ready.RunID == "" {
+		return nil, nil
+	}
+	data, err := artifactio.Read(ctx, dir, evidence.AuditStagesFile, 1<<20)
+	var inventory evidence.AuditStages
+	if err != nil || json.Unmarshal(data, &inventory) != nil || inventory.RunID != ready.RunID || inventory.Generation == "" {
+		return nil, nil
+	}
+	eligible := false
+	for _, stage := range inventory.Stages {
+		if stage.Type == "Connection" && stage.State == "sealed" && stage.Coverage == "complete" && len(stage.Files) == 1 {
+			f := stage.Files[0]
+			eligible = f.Name == name && f.Size > 0 && f.Size <= maxSealedConnectionScanBytes
+			break
+		}
+	}
+	if !eligible {
+		return nil, nil
+	}
+	select {
+	case sealedAuditVerificationSlots <- struct{}{}:
+		defer func() { <-sealedAuditVerificationSlots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	stage, snapshot, file, err := evidence.OpenAuditStageContext(ctx, dir, ready.RunID, "Connection", inventory.Generation)
+	if err != nil {
+		return nil, fmt.Errorf("verify finalized Connection audit: %w", err)
+	}
+	if file == nil || filepath.Base(file.Name()) != name {
+		if file != nil {
+			file.Close()
+		}
+		return nil, fmt.Errorf("finalized Connection audit changed")
+	}
+	return &sealedAuditQuery{Stage: stage, RunID: snapshot.RunID, Generation: snapshot.Generation, Directory: dir, File: name, verifiedFile: file}, nil
+}
 
 func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAuditQuery, error) {
 	q := r.URL.Query()

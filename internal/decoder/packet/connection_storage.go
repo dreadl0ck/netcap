@@ -16,13 +16,13 @@ import (
 )
 
 type connectionDiskState struct {
+	Flags, SYNTTL                                                             uint8
 	PacketsClient, PacketsServer                                              int64
 	WindowSum, WindowSamples                                                  uint64
 	StartedAt, EndedAt                                                        int64
 	Generation                                                                uint64
 	SYNTimestamp, SYNACKTimestamp, ClientHelloTimestamp, ServerHelloTimestamp int64
 	SYNSequence                                                               uint32
-	Flags, SYNTTL                                                             uint8
 	HandshakeACKTimestamp, ResetTimestamp, PrefixLast                         int64
 	SYNACKSequence                                                            uint32
 	SequenceEnd                                                               [2]uint32
@@ -46,8 +46,9 @@ func marshalConnection(c *connection) ([]byte, error) {
 			flags |= 1 << i
 		}
 	}
-	state := connectionDiskState{c.packetsClientToServer, c.packetsServerToClient, c.windowSum, c.windowSamples, c.startedAt, c.endedAt, c.generation, c.synTimestamp, c.synAckTimestamp, c.clientHelloTimestamp, c.serverHelloTimestamp, c.tcpSynSequence, flags, c.synTTL, c.handshakeACKTimestamp, c.resetTimestamp, c.prefixLastNS, c.synAckSequence, c.seqEnd, c.seqSeen}
+	state := connectionDiskState{flags, c.synTTL, c.packetsClientToServer, c.packetsServerToClient, c.windowSum, c.windowSamples, c.startedAt, c.endedAt, c.generation, c.synTimestamp, c.synAckTimestamp, c.clientHelloTimestamp, c.serverHelloTimestamp, c.tcpSynSequence, c.handshakeACKTimestamp, c.resetTimestamp, c.prefixLastNS, c.synAckSequence, c.seqEnd, c.seqSeen}
 	var buffer bytes.Buffer
+	buffer.Grow(len(wire) + 160 + len(c.clientIP) + len(c.clientPort) + len(c.sni))
 	if err = binary.Write(&buffer, binary.LittleEndian, uint32(len(wire))); err != nil {
 		return nil, err
 	}
@@ -231,20 +232,32 @@ func flushStoredConnections(d *Decoder, changedOnly bool) (int64, error) {
 			}
 		}
 		return tx.EachStable("connection/", func(key string, wire []byte) error {
+			// Check the fixed state flags before decoding unchanged protobufs.
+			if changedOnly && storedConnectionFlushed(wire) {
+				return nil
+			}
 			c, err := unmarshalConnection(wire)
 			if err != nil {
 				return err
-			}
-			if changedOnly && c.flushed {
-				return nil
 			}
 			if err := writeConnectionRecord(d, c, !changedOnly); err != nil {
 				return err
 			}
 			count++
+			if !changedOnly && d.Checkpoint != nil && d.Checkpoint.Final {
+				return nil // No subsequent update can consume the terminal state.
+			}
 			c.flushed = changedOnly
 			return putStoredConnection(tx, key, c)
 		})
 	})
 	return count, err
+}
+
+func storedConnectionFlushed(wire []byte) bool {
+	if len(wire) < 4 {
+		return false
+	}
+	at := 4 + uint64(binary.LittleEndian.Uint32(wire))
+	return at < uint64(len(wire)) && wire[at]&32 != 0
 }

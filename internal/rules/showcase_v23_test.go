@@ -14,6 +14,39 @@ import (
 	"github.com/dreadl0ck/netcap/types"
 )
 
+func TestRepeatedHTTPFindingsKeepHostsAndTimeSpans(t *testing.T) {
+	pack := exampleRules(t, "web_attacks.yml")
+	for name, ua := range map[string]string{"Old HTTP Version": "fixture-browser", "Empty User Agent Detected": "", "Suspiciously Short User Agent": "short"} {
+		t.Run(name, func(t *testing.T) {
+			var alerts []*types.Alert
+			r, err := NewAuditReplay(&Config{Rules: []*Rule{pack[name]}}, alertWriterFunc(func(a *types.Alert) error {
+				alerts = append(alerts, a)
+				return nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, minute := range []int{0, 10, 11, 61} {
+				host := "one.example"
+				if i == 2 {
+					host = "two.example"
+				}
+				if _, err := r.Evaluate(&types.HTTP{Timestamp: at(time.Duration(minute) * time.Minute), SrcIP: "192.0.2.1", DstIP: "192.0.2.2", DstPort: 80, Host: host, Proto: "HTTP/1.0", Method: "GET", UserAgent: ua}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := r.Finalize(); err != nil {
+				t.Fatal(err)
+			}
+			if len(alerts) != 3 || !slices.ContainsFunc(alerts, func(a *types.Alert) bool {
+				return a.Count == 2 && a.FirstSeen == at(0) && a.LastSeen == at(10*time.Minute)
+			}) {
+				t.Fatalf("expected one repeated pair, a separate host and a new window: %v", alerts)
+			}
+		})
+	}
+}
+
 func TestShowcaseCredentialGroupingAndPrivacy(t *testing.T) {
 	pack := exampleRules(t, "secret_security.yml")
 	var alerts []*types.Alert

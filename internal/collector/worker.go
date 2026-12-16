@@ -131,9 +131,10 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 				pkt.Metadata().Length = pkt.Metadata().CaptureInfo.Length
 				pkt.Metadata().CaptureLength = pkt.Metadata().CaptureInfo.CaptureLength
 
-				linkHTTP := pkt == logical && c.config.ReassembleConnections && c.config.DecoderConfig.HTTPExchangeIDs
+				protocolEvidence := pkt == logical && c.config.DecoderConfig.ProtocolEvidence
+				linkStream := pkt == logical && c.config.ReassembleConnections && (c.config.DecoderConfig.HTTPExchangeIDs || protocolEvidence)
 				var parent string
-				if pkt == logical && c.config.ReassembleConnections && !linkHTTP {
+				if pkt == logical && c.config.ReassembleConnections && !linkStream {
 					t := time.Now()
 					tcp.ReassemblePacket(pkt, assembler)
 					duration := time.Since(t)
@@ -149,7 +150,7 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 				// Always calculate Community ID v1 for cross-tool correlation
 				ctx.CommunityID = packet.CalcCommunityID(pkt)
 
-				if c.config.DecoderConfig.AddContext {
+				if protocolEvidence || c.config.DecoderConfig.AddContext {
 					netLayer = pkt.NetworkLayer()
 					transportLayer = pkt.TransportLayer()
 
@@ -166,6 +167,9 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 						ctx.SrcPort = utils.DecodePort(transportLayer.TransportFlow().Src().Raw())
 						ctx.DstPort = utils.DecodePort(transportLayer.TransportFlow().Dst().Raw())
 					}
+				}
+				if protocolEvidence {
+					parent = c.observeProtocolPacket(pkt, ctx)
 				}
 
 				// iterate over all layers
@@ -274,8 +278,11 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 					}
 				}
 				for _, customDec = range custom {
+					if protocolEvidence && customDec == c.snapshots.decoder {
+						continue
+					}
 					t := time.Now()
-					if linkHTTP && customDec.GetName() == "Connection" {
+					if linkStream && customDec.GetName() == "Connection" {
 						view := &packet.ObservedPacket{Packet: pkt}
 						err = customDec.Decode(view, ctx)
 						if err == nil {
@@ -299,7 +306,7 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 					}
 				}
 
-				if linkHTTP {
+				if linkStream {
 					t := time.Now()
 					tcp.ReassembleObservedPacket(pkt, assembler, parent)
 					duration := time.Since(t)

@@ -46,6 +46,7 @@ func (*reader) New(c *core.ConversationInfo) core.StreamDecoderInterface {
 
 func (r *reader) Decode() {
 	r.decode(func(message *types.DNS) {
+		message.Evidence = r.conversation.ProtocolEvidence()
 		if Decoder.Writer != nil && Decoder.Writer.Write(message) == nil {
 			atomic.AddInt64(&Decoder.NumRecordsWritten, 1)
 		}

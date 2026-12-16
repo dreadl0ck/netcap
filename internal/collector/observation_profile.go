@@ -21,13 +21,25 @@ func (c *Collector) validateObservationProfile() error {
 		return fmt.Errorf("unknown observation profile %q", d.ObservationProfile)
 	}
 	var conflicts []string
+	hasConnection, onlyAllowed := false, true
+	for name := range strings.SplitSeq(d.IncludeDecoders, ",") {
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "connection":
+			hasConnection = true
+		case "dns", "ntp", "enip":
+		case "deviceprofile":
+			onlyAllowed = onlyAllowed && d.DeviceProfileSnapshots
+		default:
+			onlyAllowed = false
+		}
+	}
 	for name, set := range map[string]bool{
-		"-include Connection":  !strings.EqualFold(strings.TrimSpace(d.IncludeDecoders), "Connection"),
+		"-include (Connection required; supports DNS, NTP, ENIP and DeviceProfile snapshots)": !hasConnection || !onlyAllowed,
 		"-payload":             d.IncludePayloads,
 		"-retain-packets":      c.config.RetainPackets,
 		"-metrics":             d.ExportMetrics,
 		"-elastic":             d.Elastic,
-		"-unknown/error pcaps": c.config.WriteUnknownPackets,
+		"-unknown/error pcaps": c.config.WriteUnknownPackets || c.config.LogErrors,
 	} {
 		if set {
 			conflicts = append(conflicts, name)

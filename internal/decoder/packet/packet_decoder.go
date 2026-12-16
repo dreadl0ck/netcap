@@ -22,6 +22,7 @@ package packet
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,9 +70,11 @@ type (
 	Decoder struct {
 
 		// used to keep track of the number of generated audit records
-		NumRecordsWritten int64
-		flushFailure      atomic.Pointer[error]
-		Checkpoint        *types.ConnectionCheckpoint
+		NumRecordsWritten  int64
+		flushFailure       atomic.Pointer[error]
+		Checkpoint         *types.ConnectionCheckpoint
+		ReadProtocolCounts func(string, bool) (*types.ConnectionProtocolCounts, error)
+		deviceSnapshots    *deviceSnapshotState
 
 		// Name of the decoder
 		Name string
@@ -158,6 +161,10 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 	active, err := decoderutils.SelectDecoders(defaultPacketDecoders, c.IncludeDecoders, c.ExcludeDecoders, DecoderAPI.GetName, ErrInvalidDecoder)
 	if err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(c.IncludeDecoders) == "" {
+		// ENIP discovery is explicitly selected; CIP remains the default producer.
+		active = slices.DeleteFunc(active, func(d DecoderAPI) bool { return d == enipDatagramDecoder })
 	}
 
 	var (
@@ -254,6 +261,13 @@ func (pd *Decoder) PostInitFunc() error {
 
 // DeInitFunc is called prior to teardown.
 func (pd *Decoder) DeInitFunc() error {
+	if pd.deviceSnapshots != nil {
+		if err := pd.FlushError(); err != nil {
+			return err
+		}
+		_, err := pd.writeDeviceSnapshots(true)
+		return err
+	}
 	if err := pd.FlushError(); err != nil && pd.Type == types.Type_NC_Connection {
 		return err
 	}
@@ -299,18 +313,30 @@ func (pd *Decoder) GetDescription() string {
 // this calls the handler function of the decoder
 // and writes the serialized protobuf into the data pipe.
 func (pd *Decoder) Decode(p gopacket.Packet, ctx *types.PacketContext) error {
+	if pd.deviceSnapshots != nil {
+		err := pd.deviceSnapshots.observe(p)
+		pd.recordFlushError(err)
+		return err
+	}
 	// call the Handler function of the decoder
 	record := pd.Handler(p)
 	if record != nil {
 
 		// apply packet context (community ID, IPs, ports) if available
 		if ctx != nil {
+			types.AttachProtocolEvidence(record, ctx.Evidence)
 			if auditRecord, ok := record.(types.AuditRecord); ok {
 				auditRecord.SetPacketContext(ctx)
 			}
 		}
 
-		// increase counter
+		recordForCounts := record
+		if conf.ObservationProfile == ProfileNumerical {
+			record = numericalPacketRecord(record, conf.PseudonymKey)
+			if record == nil {
+				return fmt.Errorf("numerical profile does not support %s", pd.Type)
+			}
+		}
 		atomic.AddInt64(&pd.NumRecordsWritten, 1)
 
 		var err error
@@ -323,6 +349,9 @@ func (pd *Decoder) Decode(p gopacket.Packet, ctx *types.PacketContext) error {
 		}
 		if err != nil {
 			return err
+		}
+		if conf.ProtocolRecordAccepted != nil {
+			conf.ProtocolRecordAccepted(recordForCounts)
 		}
 
 		// export metrics if configured
@@ -384,7 +413,13 @@ func (pd *Decoder) FlushCurrentState() int64 {
 		return 0
 	}
 	var numFlushed int64
-	if pd.FlushState != nil {
+	if pd.deviceSnapshots != nil {
+		var err error
+		if pd.Checkpoint != nil {
+			numFlushed, err = pd.writeDeviceSnapshots(false)
+			pd.recordFlushError(err)
+		}
+	} else if pd.FlushState != nil {
 		numFlushed = pd.FlushState(pd)
 	}
 	if pd.Writer != nil && pd.FlushError() == nil {

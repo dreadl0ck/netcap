@@ -32,6 +32,7 @@ func Report(ip string, r Release) {
 
 // Ranks order sources by how directly the host states its own release.
 const (
+	RankBrowser = 0
 	// RankClaimed is a client's statement about itself (NTLM NEGOTIATE and
 	// AUTHENTICATE, system-component user agents, UPnP server strings). A
 	// relayed NTLM message carries another host's version.
@@ -95,6 +96,24 @@ func (r Release) Label() string {
 
 func plausible(major, minor int) bool {
 	return major == 5 && minor <= 2 || major == 6 && minor <= 3 || major == 10 && minor == 0
+}
+
+var browserWindowsNT = regexp.MustCompile(`^Mozilla/5\.0 \(Windows NT ([0-9]{1,2})\.([0-9])(?:;[^()]*)?\) `)
+
+func BrowserWindows(userAgent string) (Release, bool) {
+	if len(userAgent) > 1024 || strings.Count(userAgent, "Windows NT ") != 1 {
+		return Release{}, false
+	}
+	m := browserWindowsNT.FindStringSubmatch(userAgent)
+	if m == nil || !(strings.Contains(userAgent, " Chrome/") || strings.Contains(userAgent, " Firefox/") || strings.Contains(userAgent, " Trident/") || strings.Contains(userAgent, " Edg/")) {
+		return Release{}, false
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	if !plausible(major, minor) {
+		return Release{}, false
+	}
+	return Release{Major: major, Minor: minor, Source: "browser user agent claim", Rank: RankBrowser}, true
 }
 
 var ntlmSignature = []byte("NTLMSSP\x00")

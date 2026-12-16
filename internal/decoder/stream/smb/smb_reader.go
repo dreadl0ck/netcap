@@ -1592,6 +1592,7 @@ func (s *smbReader) writeSMBRecord(
 	}
 
 	atomic.AddInt64(&Decoder.NumRecordsWritten, 1)
+	smb.Evidence = s.conversation.ProtocolEvidence()
 	err := Decoder.Writer.Write(smb)
 	if err != nil {
 		decoderutils.ErrorMap.Inc(err.Error())
