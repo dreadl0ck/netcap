@@ -84,6 +84,20 @@ for 1,500 generated UDP flows with the in-memory path and a 2 KiB cache, using
 1 and 4 workers. `TestSpilledConnectionsMatchMemoryAcrossEvictionAndTupleReuse`
 also checks repeated snapshots, reused tuples and late packets.
 
+On a 162 MB capture (329,168 packets, 17,931 observations, Connection only, with
+`-connection-prefix 30 -connection-statistics`, Apple M-series, nodpi), the
+limit trades memory for time. All three runs wrote byte-identical Connection
+records.
+
+| Limit | Wall time | Peak RSS | Evictions | Spill file |
+| --- | --- | --- | --- | --- |
+| 0 (memory) | 1.80 s | 863 MB | 0 | none |
+| 4 MiB | 5.21 s | 360 MB | 64,876 | 188 MB |
+| 96 MiB default | 9.17 s | 524 MB | 119,714 | 185 MB |
+
+The default ran slower than 4 MiB and recorded 1.8 times as many evictions.
+These are single runs, so treat the times as rough.
+
 `TestStoredHostsPreserveNativeDPI` and `TestStoredDevicesPreserveNativeDPI`
 compare native-DPI snapshots with the in-memory path. Deferred samples preserve
 capture timestamps, logical interfaces, tunnel scope and FCS metadata.
