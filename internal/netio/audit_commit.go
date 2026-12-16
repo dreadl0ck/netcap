@@ -57,7 +57,17 @@ func (c *AuditCommit) publish(file *os.File, records int64, closed bool) error {
 // ReadAuditCommit returns nil for a file that has never published a live prefix.
 // Readers must retain their opened file descriptor and stop at Bytes.
 func ReadAuditCommit(file *os.File) (*AuditCommit, error) {
-	data, err := artifactio.Read(context.Background(), filepath.Dir(file.Name()), filepath.Base(file.Name())+auditCommitSuffix, 4096)
+	root, err := artifactio.PinRoot(filepath.Dir(file.Name()))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return ReadAuditCommitInRoot(file, root)
+}
+
+// ReadAuditCommitInRoot reads a fresh checkpoint inside the audit's pinned directory.
+func ReadAuditCommitInRoot(file *os.File, root *os.Root) (*AuditCommit, error) {
+	data, err := artifactio.ReadInRoot(context.Background(), root, filepath.Base(file.Name())+auditCommitSuffix, 4096)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

@@ -26,6 +26,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/aggregate"
+	"github.com/dreadl0ck/netcap/internal/exchange"
 	"github.com/dreadl0ck/netcap/internal/performance"
 	"github.com/dreadl0ck/netcap/internal/tlsdecrypt"
 	"github.com/dreadl0ck/netcap/internal/torobserve"
@@ -352,6 +353,9 @@ type Config struct {
 	LocalReassemblyPageLoss    bool
 	LocalRetainedPayloadLoss   bool
 	LocalCompletionStateLoss   bool
+	HTTPExchangeIDs            bool
+	ExchangeRun                *exchange.Run `json:"-"`
+
 	// IncrementalHTTP opts HTTP/1 into transaction-time decoding and retirement.
 	IncrementalHTTP          bool
 	MaxRetainedTCPStateBytes int64

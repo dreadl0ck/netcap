@@ -32,6 +32,8 @@ To serve TLS on a listener, set `tls: true` on it and add `certFile` and `keyFil
 
 ## Options
 
+`-http-exchange-ids` records an inbound exchange and each explicit upstream attempt. See [verified proxy links](feature-request-transaction-identity.md#opt-in-producer-contract) for identity, visibility and export semantics.
+
 Run `net proxy -h` for timeout and trace options. The defaults are a 30-second dial timeout, a 90-second idle timeout and a 15-second TLS handshake timeout. `-dump` prints the audit records as JSON, and `-trace` is on by default.
 
 The proxy does not fully decode HTTP/2 or HTTP/3 transactions. See [protocol coverage](protocol-support.md).

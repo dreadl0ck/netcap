@@ -38,6 +38,13 @@ import (
 
 var httpLog = zap.NewNop()
 
+func nextExchange() string {
+	if decoderconfig.Instance != nil && decoderconfig.Instance.ExchangeRun != nil {
+		return decoderconfig.Instance.ExchangeRun.Next()
+	}
+	return ""
+}
+
 func init() {
 	secret.ParsedHTTPActive = func() bool { return Decoder.Writer != nil }
 }

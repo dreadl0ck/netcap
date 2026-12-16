@@ -162,6 +162,7 @@ type RuntimeConfig struct {
 	MaxRetainedTCPBytes        int64
 	MaxRetainedReassemblyBytes int64
 	IncrementalHTTP            bool
+	LiveHTTPContext            bool
 	MaxRetainedTCPStateBytes   int64
 	MaxAggregateStateBytes     int64
 	LinkProfilesPath           string

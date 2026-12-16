@@ -30,10 +30,11 @@ type h2Message struct {
 }
 
 type h2Transaction struct {
-	id      uint32
-	message [2]h2Message
-	issues  []string
-	upgrade *httpRequest
+	exchangeID string
+	id         uint32
+	message    [2]h2Message
+	issues     []string
+	upgrade    *httpRequest
 }
 
 type h2Direction struct {
@@ -85,6 +86,7 @@ func (h *httpReader) decodeH2(fragments [2]core.DataFragments, upgrade *httpRequ
 	if upgrade != nil {
 		s := c.stream(1)
 		s.upgrade = upgrade
+		s.exchangeID = upgrade.exchangeID
 		s.message[0] = h2Message{started: true, ended: true, timestamp: upgrade.timestamp}
 		c.lastRequest = 1
 		settings, _ := upgradeSettings(upgrade.request)
@@ -166,7 +168,7 @@ func (c *h2Connection) stream(id uint32) *h2Transaction {
 		c.fail("h2-stream-limit")
 		return nil
 	}
-	s := &h2Transaction{id: id}
+	s := &h2Transaction{id: id, exchangeID: nextExchange()}
 	c.streams[id] = s
 	c.transactions++
 	return s
@@ -568,6 +570,7 @@ func (c *h2Connection) write(s *h2Transaction, final bool) {
 	for _, issue := range issues {
 		addStatus(r, issue)
 	}
+	r.ExchangeID = s.exchangeID
 	c.reader.qualifyPairing(r, request.started && response.started)
 	c.reader.emitHTTP(r)
 	if c.reader.transportObservation == "" && final && len(issues) == 0 && decoderconfig.Instance.FileStorage != "" {

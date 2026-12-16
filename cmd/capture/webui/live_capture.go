@@ -348,6 +348,9 @@ func (s *Server) startLivePart(request liveCaptureRequest, out, id string, sessi
 		return nil, status, err
 	}
 	snapshot.Runtime.CaptureEvidence = true
+	if snapshot.Runtime.LiveHTTPContext {
+		snapshot.Runtime.IncrementalHTTP = true
+	}
 	snapshot.Runtime.RetainPackets = true
 	snapshot.Runtime.PacketSegmentBytes = 1 << 20
 	snapshot.Runtime.PacketRetentionBytes = request.RetentionMB << 20
@@ -362,6 +365,9 @@ func (s *Server) startLivePart(request liveCaptureRequest, out, id string, sessi
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
 	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
 	args = append(args, "-live-flush-interval=2s")
+	if snapshot.Runtime.LiveHTTPContext {
+		args = append(args, "-http-exchange-ids=true")
+	}
 	args = append(args, "-bpf="+request.BPF, "-include="+s.loadDecoderConfig().IncludeDecoders, "-exclude="+s.loadDecoderConfig().ExcludeDecoders)
 	detection, exclusive, err := s.liveDetectionArgs(snapshot, out, request.Interface)
 	if err != nil {

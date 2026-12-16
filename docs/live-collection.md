@@ -39,6 +39,7 @@ prefix; readers ignore bytes beyond that offset until the next flush.
 | `Last-Event-ID` | Resume after the last delivered record, including midway through a compressed member. Takes precedence over `cursor`. |
 | `record`, `heartbeat`, `complete` | Record data, a 15-second keepalive, and finalized capture output. |
 | `gap` | The file or checkpoint generation changed; select the new capture before resuming. |
+| `X-Netcap-Follow` | Request header for compact follow: `connection-proto-v1` (Connection) or `http-proto-v1` (HTTP) sends each record as base64 protobuf in an event of that name. `http-context-v1` sends only the HTTP exchange identity, parent observation, scope and status code. Records are batched up to 64 KiB per checkpoint; a changed file drops the unsent batch and sends `gap`. |
 
 Connections and Hosts show the latest observed snapshot instead of counting
 periodic snapshots as separate hosts or flows. An explicit connection

@@ -148,7 +148,15 @@ func (f *continuousFixture) parts(id string) []ownedLiveCapture {
 }
 
 func TestContinuousLiveRotatesCapsAndStops(t *testing.T) {
+	t.Run("default", func(t *testing.T) { checkLiveRotation(t, false) })
+	t.Run("transaction", func(t *testing.T) { checkLiveRotation(t, true) })
+}
+
+func checkLiveRotation(t *testing.T, enabled bool) {
 	f := newContinuousFixture(t)
+	if enabled {
+		f.s.runtimeConfig = &RuntimeConfig{LiveHTTPContext: true}
+	}
 	if w := httptest.NewRecorder(); true {
 		f.s.handleOwnedLiveCapture(w, httptest.NewRequest(http.MethodPost, "/api/live-capture", strings.NewReader(fmt.Sprintf(`{"interface":%q,"continuous":true,"partMB":64,"totalMB":32}`, f.nic))))
 		if w.Code != http.StatusBadRequest {
@@ -163,6 +171,18 @@ func TestContinuousLiveRotatesCapsAndStops(t *testing.T) {
 	f.await(t, func() bool { parts := f.parts(id); return parts[len(parts)-1].Part == 5 })
 	f.mu.Lock()
 	args := f.args[0]
+	for i, command := range f.args {
+		if !enabled {
+			if slices.Contains(command, "-http-exchange-ids=true") {
+				t.Error("unexpected exchange IDs on default capture")
+			}
+			continue
+		}
+		if !slices.Contains(command, "-incremental-http=true") || !slices.Contains(command, "-http-exchange-ids=true") ||
+			slices.Contains(command, "-local-reassembly-page-loss=true") || slices.Contains(command, "-local-retained-payload-loss=true") {
+			t.Errorf("invalid transaction capture flags on part %d", i+1)
+		}
+	}
 	f.mu.Unlock()
 	if !slices.Contains(args, "-live-flush-interval=2s") || !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-rules=") }) {
 		t.Fatalf("live helper lacks flush interval or rules: %v", args)

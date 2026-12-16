@@ -153,7 +153,11 @@ func (t *tcpConnection) tryIncremental() {
 		return
 	}
 	defer func() { t.stateBudget.Release(credit) }()
+	c.ParentObservationID = t.parentID
 	t.incremental = factory.NewIncremental(c, t.stateBudget)
+	if t.incremental != nil && c.ParentObservationID != "" {
+		t.incrementalConversation = c
+	}
 	if observer, ok := t.incremental.(core.IncrementalTailObserver); ok {
 		observer.SetTailObserver(func(c *core.ConversationInfo) { stream.ObserveTLSUpgrade(c, "HTTP") })
 	}

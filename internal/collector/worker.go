@@ -131,8 +131,9 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 				pkt.Metadata().Length = pkt.Metadata().CaptureInfo.Length
 				pkt.Metadata().CaptureLength = pkt.Metadata().CaptureInfo.CaptureLength
 
-				// pass packet to reassembly
-				if pkt == logical && c.config.ReassembleConnections {
+				linkHTTP := pkt == logical && c.config.ReassembleConnections && c.config.DecoderConfig.HTTPExchangeIDs
+				var parent string
+				if pkt == logical && c.config.ReassembleConnections && !linkHTTP {
 					t := time.Now()
 					tcp.ReassemblePacket(pkt, assembler)
 					duration := time.Since(t)
@@ -274,7 +275,15 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 				}
 				for _, customDec = range custom {
 					t := time.Now()
-					err = customDec.Decode(pkt, ctx)
+					if linkHTTP && customDec.GetName() == "Connection" {
+						view := &packet.ObservedPacket{Packet: pkt}
+						err = customDec.Decode(view, ctx)
+						if err == nil {
+							parent = view.ObservationID
+						}
+					} else {
+						err = customDec.Decode(pkt, ctx)
+					}
 					duration := time.Since(t)
 					customDecoderTime.WithLabelValues(customDec.GetName()).Set(float64(duration.Nanoseconds()))
 					c.perfTracker.RecordCustomDecoder(customDec.GetName(), duration)
@@ -288,6 +297,14 @@ func (c *Collector) worker(assembler *reassembly.Assembler) chan gopacket.Packet
 
 						continue
 					}
+				}
+
+				if linkHTTP {
+					t := time.Now()
+					tcp.ReassembleObservedPacket(pkt, assembler, parent)
+					duration := time.Since(t)
+					reassemblyTime.WithLabelValues().Set(float64(duration.Nanoseconds()))
+					c.perfTracker.RecordReassembly(duration)
 				}
 
 				// Check for errors after decoding all layers

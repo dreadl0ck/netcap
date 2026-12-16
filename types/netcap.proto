@@ -505,6 +505,9 @@ message Connection {
   string TorLikeCertificateSHA256 = 74; // Candidate certificate from this scoped TCP observation.
   string Ja4 = 75; // BSD-licensed TLS client JA4, scoped to this observation.
   string TorEvidence = 76; // dpi, certificate, or client-ja4-sni correlation.
+  string RunID = 77;
+  uint64 CaptureSequence = 78; // Shared HTTP/Connection admission order for this collector run.
+  int64 AvailableAtNS = 79;
   ConnectionCheckpoint Checkpoint = 80; // Present only for scheduled offline observations.
   ConnectionLifecycle Lifecycle = 81;
   ConnectionTiming Timing = 82;
@@ -1654,6 +1657,24 @@ message HTTP {
   repeated HTTPHeaderEvidence RequestTrailers = 58;
   repeated HTTPHeaderEvidence ResponseTrailers = 59;
   string TCPRole = 60; // Role of SrcIP:SrcPort: initiator/responder; empty without an observed handshake role.
+  // HTTP producer namespace. Sequence numbers are local to one writer run.
+  string ProducerID = 61;
+  string RunID = 62;
+  string ExchangeID = 63; // One observed logical exchange, including informational responses.
+  string ParentObservationID = 64;
+  string NetworkScope = 65;
+  uint64 CommitSequence = 66; // (ProducerID, RunID, CommitSequence) identifies the record.
+  int64 AvailableAtNS = 67; // Wall time at writer admission, distinct from packet time.
+  string ForwardedFrom = 68; // Inbound ExchangeID in the same producer run.
+  uint32 AttemptIndex = 69; // One-based explicit outbound RoundTrip, not a TCP retry.
+  string LinkStatus = 70; // verified | unknown | ambiguous; empty on legacy records.
+  string LinkSource = 71;
+  string ExchangeRole = 72; // observed | inbound | upstream
+  string AttemptOutcome = 73; // response | redirect | transport-error | read-error
+  uint64 CaptureSequence = 74; // Zero on independent proxy runs.
+  uint32 TransportWrites = 75; // Successful WroteRequest callbacks observed by attempt emission, not receipts.
+  repeated sint64 TransportWriteNS = 76; // Elapsed ns per callback, negative on failure; first 64.
+  uint32 TransportWriteOverflow = 77;
   int64 Timestamp = 1;
   string Proto = 2;
   string Method = 3;

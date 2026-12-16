@@ -29,6 +29,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/deviceprofile"
 	"github.com/dreadl0ck/netcap/internal/dnscontext"
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/exchange"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/tlsdecrypt"
@@ -117,6 +118,10 @@ func (c *Collector) Init() (err error) {
 		c.config.DecoderConfig.TLSSecrets = tlsdecrypt.NewSecrets()
 	}
 	c.config.DecoderConfig.PerfTracker = c.perfTracker
+	c.config.DecoderConfig.ExchangeRun = nil
+	if c.config.DecoderConfig.HTTPExchangeIDs {
+		c.config.DecoderConfig.ExchangeRun = exchange.New("capture-http")
+	}
 	c.config.DecoderConfig.TorCertificates = new(torobserve.Index)
 	packet.SetConfig(c.config.DecoderConfig)
 

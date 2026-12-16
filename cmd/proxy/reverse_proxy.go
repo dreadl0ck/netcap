@@ -20,6 +20,7 @@
 package proxy
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -31,6 +32,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/dreadl0ck/netcap"
+	"github.com/dreadl0ck/netcap/internal/exchange"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/types"
 )
@@ -38,13 +40,28 @@ import (
 // reverseProxy represents a named reverse proxy
 // that uses a custom http.Transport to export netcap audit records.
 type reverseProxy struct {
+	run    *exchange.Run
 	Name   string
 	rp     *httputil.ReverseProxy
 	writer netio.AuditRecordWriter
 }
 
+type inboundKey struct{}
+
 // ServeHTTP implements the http.Handler interface.
 func (p *reverseProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if p.run != nil {
+		in := &types.HTTP{
+			Timestamp: time.Now().UnixNano(), Method: r.Method, Proto: r.Proto, URL: r.URL.EscapedPath(),
+			ExchangeID: p.run.Next(), ExchangeRole: "inbound", LinkSource: "net-proxy", LinkStatus: "unknown",
+		}
+		if err := p.writeHTTP(in); err != nil {
+			proxyLog.Error("inbound audit failed", zap.Error(err))
+			http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), inboundKey{}, in.ExchangeID))
+	}
 	p.rp.ServeHTTP(w, r)
 }
 
@@ -70,6 +87,9 @@ func newReverseProxy(proxyName string, targetURL *url.URL) *reverseProxy {
 	proxy := &reverseProxy{
 		Name: proxyName,
 		rp:   httputil.NewSingleHostReverseProxy(targetURL),
+	}
+	if flagExchangeIDs {
+		proxy.run = exchange.New("net-proxy")
 	}
 
 	// overwrite error handler to collect the error messages
@@ -101,8 +121,9 @@ func newReverseProxy(proxyName string, targetURL *url.URL) *reverseProxy {
 				KeepAlive: 30 * time.Second,
 			}).DialContext,
 
-			Proxy:        http.ProxyFromEnvironment,
-			MaxIdleConns: flagMaxIdleConns,
+			Proxy:               http.ProxyFromEnvironment,
+			MaxIdleConns:        flagMaxIdleConns,
+			MaxIdleConnsPerHost: flagMaxIdleConns,
 
 			// set timeouts
 			IdleConnTimeout:       time.Duration(flagIdleConnTimeout) * time.Second,

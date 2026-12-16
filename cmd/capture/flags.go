@@ -690,6 +690,7 @@ func GetFlags() []cli.Flag {
 				return nil
 			},
 		},
+		&cli.BoolFlag{Name: "http-exchange-ids", Usage: "attach producer-scoped exchange IDs to HTTP audits", Sources: cli.EnvVars("NC_HTTP_EXCHANGE_IDS")},
 		&cli.BoolFlag{Name: "incremental-http", Usage: "opt HTTP/1 with observed TCP handshake into bounded transaction-time decoding; other protocols remain completion-only", Sources: cli.EnvVars("NC_INCREMENTAL_HTTP")},
 		&cli.BoolFlag{Name: "local-reassembly-page-loss", Usage: "continue offline or live capture when the TCP page budget refuses an allocation; omit application decoding on affected flows and exit 2"},
 		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline or live capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},

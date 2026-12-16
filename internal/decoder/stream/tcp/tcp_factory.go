@@ -211,6 +211,7 @@ func (t *tcpConnection) ensureReaders() {
 // context is the assembler context.
 type context struct {
 	CaptureInfo gopacket.CaptureInfo
+	parentID    string
 	link        gopacket.Flow
 	scope       string
 }

@@ -72,6 +72,10 @@ func NumSavedTCPConns() int64 {
 // and manage the stream lifecycle
 // this structure has an optimized field order to avoid excessive padding.
 type tcpConnection struct {
+	incrementalConversation *core.ConversationInfo
+	parentID                string
+	parentLost              bool
+
 	incremental            core.IncrementalDecoder
 	incrementalDeclined    bool
 	incrementalProbeIndex  int
@@ -308,6 +312,17 @@ func (t *tcpConnection) updateStats(sg reassembly.ScatterGather, skip int, lengt
 }
 
 func (t *tcpConnection) feedData(dir reassembly.TCPFlowDirection, data []byte, ac reassembly.AssemblerContext) {
+	if decoderconfig.Instance != nil && decoderconfig.Instance.HTTPExchangeIDs && len(data) > 0 && !t.parentLost {
+		c, ok := ac.(*context)
+		if !ok || c.parentID == "" || c.scope != t.networkScope || (t.parentID != "" && t.parentID != c.parentID) {
+			t.parentLost, t.parentID = true, ""
+			if t.incrementalConversation != nil {
+				t.incrementalConversation.ParentObservationID = ""
+			}
+		} else {
+			t.parentID = c.parentID
+		}
+	}
 	t.ensureReaders()
 	observation := ""
 	if c, ok := ac.(interface{ TCPObservation() string }); ok {
@@ -689,6 +704,7 @@ func (t *tcpConnection) decode() {
 		StateBudget:          workingBudget,
 		Ident:                t.ident,
 		NetworkScope:         t.networkScope,
+		ParentObservationID:  t.parentID,
 		FirstClientPacket:    t.client.FirstPacket(),
 		FirstServerPacket:    t.server.FirstPacket(),
 		ClientIP:             cIP,
@@ -866,6 +882,10 @@ func (t *tcpConnection) decode() {
 // ReassemblePacket takes care of submitting a TCP / UDP packet to the reassembly.
 // The caller owns the assembler and serializes assembly and maintenance.
 func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
+	ReassembleObservedPacket(packet, assembler, "")
+}
+
+func ReassembleObservedPacket(packet gopacket.Packet, assembler *reassembly.Assembler, parentID string) {
 	if decoderconfig.Instance.Checksum {
 		if ip, ok := packet.NetworkLayer().(*layers.IPv4); ok && !validIPv4Checksum(ip.Contents) {
 			streamutils.Stats.Lock()
@@ -929,7 +949,7 @@ func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
 	streamutils.Stats.Totalsz += int64(len(tcp.Payload))
 	streamutils.Stats.Unlock()
 
-	ac := &context{CaptureInfo: packet.Metadata().CaptureInfo, scope: packetview.Scope(packet)}
+	ac := &context{CaptureInfo: packet.Metadata().CaptureInfo, scope: packetview.Scope(packet), parentID: parentID}
 	if ll := packet.LinkLayer(); ll != nil {
 		ac.link = ll.LinkFlow()
 	}

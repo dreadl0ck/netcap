@@ -279,6 +279,13 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 	},
 )
 
+// ObservedPacket carries the assigned generation from the packet decoder to
+// reassembly during one worker iteration, without changing shared packet metadata.
+type ObservedPacket struct {
+	gopacket.Packet
+	ObservationID string
+}
+
 func handlePacket(p gopacket.Packet) proto.Message {
 	// Reset and final flushing must wait for admitted updates to finish.
 	conns.operations.RLock()
@@ -382,6 +389,9 @@ retry:
 }
 
 func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
+	if view, ok := p.(*ObservedPacket); ok {
+		view.ObservationID = conn.ObservationID
+	}
 	conn.flushed = false
 	if conn.Lifecycle == nil {
 		newObservationEvidence(conn.Connection, conn.TimestampFirst)
@@ -471,6 +481,9 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	}
 	observationID := sha256.Sum256([]byte(connID.String() + "/" + strconv.FormatInt(p.Metadata().Timestamp.UnixNano(), 10) + "/" + strconv.FormatUint(generation, 10)))
 	co.ObservationID = hex.EncodeToString(observationID[:])
+	if view, ok := p.(*ObservedPacket); ok {
+		view.ObservationID = co.ObservationID
+	}
 	co.CounterSemantics = "tuple-cumulative"
 	co.ObservationBoundary = "first-observed"
 	if tcp, ok := tl.(*layers.TCP); ok && tcp.SYN && !tcp.ACK {
@@ -772,7 +785,13 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 		conn.SnapshotSequence = sequence
 	}
 
-	if err := d.Writer.Write(conn); err != nil {
+	var err error
+	if conf.ExchangeRun != nil {
+		err = conf.ExchangeRun.WriteConnection(conn, d.Writer.Write)
+	} else {
+		err = d.Writer.Write(conn)
+	}
+	if err != nil {
 		return fmt.Errorf("write Connection snapshot %d: %w", conn.SnapshotSequence, err)
 	}
 	state.SnapshotSequence = conn.SnapshotSequence

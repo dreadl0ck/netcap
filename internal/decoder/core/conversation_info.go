@@ -40,9 +40,10 @@ type ConversationInfo struct {
 	ServerData DataFragments
 	Ident      string
 	// Immutable packetview scope shared by every packet in this conversation.
-	NetworkScope      string
-	FirstClientPacket time.Time
-	FirstServerPacket time.Time
+	NetworkScope        string
+	ParentObservationID string
+	FirstClientPacket   time.Time
+	FirstServerPacket   time.Time
 
 	ClientIP   string
 	ServerIP   string

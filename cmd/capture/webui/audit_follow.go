@@ -3,6 +3,7 @@ package webui
 import (
 	"bufio"
 	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gogo/protobuf/proto"
+	"google.golang.org/protobuf/encoding/protowire"
 )
 
 var (
@@ -30,6 +32,7 @@ var (
 
 // auditTail resumes within a committed gzip member without rescanning old members.
 type auditTail struct {
+	root         *os.Root
 	file         *os.File
 	identity     os.FileInfo
 	typ          types.Type
@@ -40,22 +43,29 @@ type auditTail struct {
 	compressed   *bufio.Reader
 	gz           *gzip.Reader
 	reader       *delimited.Reader
+	httpScratch  *types.HTTP
+	contextWire  []byte
 	closed       bool
 }
 
 func openAuditTail(path, cursor, auditType string, fromNow bool) (*auditTail, error) {
-	f, info, err := artifactio.Open(filepath.Dir(path), filepath.Base(path))
+	root, err := artifactio.PinRoot(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
-	t := &auditTail{file: f, identity: info}
+	f, info, err := artifactio.OpenInRoot(root, filepath.Base(path))
+	if err != nil {
+		root.Close()
+		return nil, err
+	}
+	t := &auditTail{root: root, file: f, identity: info}
 	ok := false
 	defer func() {
 		if !ok {
 			t.Close()
 		}
 	}()
-	commit, err := netio.ReadAuditCommit(f)
+	commit, err := netio.ReadAuditCommitInRoot(f, root)
 	if err != nil {
 		return nil, err
 	}
@@ -106,30 +116,48 @@ func (t *auditTail) Close() error {
 	if t.gz != nil {
 		_ = t.gz.Close()
 	}
-	return t.file.Close()
+	return errors.Join(t.file.Close(), t.root.Close())
+}
+
+func (t *auditTail) checkpoint() (*netio.AuditCommit, error) {
+	info, err := os.Lstat(t.file.Name())
+	if err != nil || !os.SameFile(info, t.identity) {
+		return nil, errAuditCursor
+	}
+	commit, err := netio.ReadAuditCommitInRoot(t.file, t.root)
+	if err != nil {
+		return nil, err
+	}
+	if commit == nil || commit.Generation != t.generation || commit.Bytes < t.memberOffset {
+		return nil, errAuditCursor
+	}
+	return commit, nil
 }
 
 func (t *auditTail) Next() (proto.Message, string, error) {
+	commit, err := t.checkpoint()
+	if err != nil {
+		return nil, "", err
+	}
+	return t.nextCommitted(commit)
+}
+
+func (t *auditTail) nextCommitted(commit *netio.AuditCommit) (proto.Message, string, error) {
 	for {
-		info, err := os.Lstat(t.file.Name())
-		if err != nil || !os.SameFile(info, t.identity) {
-			return nil, "", errAuditCursor
-		}
-		commit, err := netio.ReadAuditCommit(t.file)
-		if err != nil {
-			return nil, "", err
-		}
-		if commit == nil || commit.Generation != t.generation || commit.Bytes < t.memberOffset {
-			return nil, "", errAuditCursor
-		}
+		var err error
 		t.closed = commit.Closed
 		if t.reader == nil {
 			if commit.Bytes == t.memberOffset {
 				return nil, t.cursor(), errAuditNotReady
 			}
 			t.section = io.NewSectionReader(t.file, t.memberOffset, commit.Bytes-t.memberOffset)
-			t.compressed = bufio.NewReader(t.section)
-			t.gz, err = gzip.NewReader(t.compressed)
+			if t.gz == nil {
+				t.compressed = bufio.NewReader(t.section)
+				t.gz, err = gzip.NewReader(t.compressed)
+			} else {
+				t.compressed.Reset(t.section)
+				err = t.gz.Reset(t.compressed)
+			}
 			if err != nil {
 				return nil, "", err
 			}
@@ -167,15 +195,27 @@ func (t *auditTail) Next() (proto.Message, string, error) {
 			t.memberOffset += consumed
 			t.memberIndex = 0
 			_ = t.gz.Close()
-			t.gz, t.reader = nil, nil
+			t.reader = nil
 			continue
 		}
 		if err != nil {
 			return nil, "", err
 		}
-		record := netio.InitRecord(t.typ)
+		var record proto.Message
+		if t.httpScratch != nil && t.typ == types.Type_NC_HTTP {
+			record = t.httpScratch
+		} else {
+			record = netio.InitRecord(t.typ)
+		}
 		if record == nil {
 			return nil, "", errors.New("unsupported audit type")
+		}
+		if t.contextWire != nil {
+			t.contextWire, err = projectHTTPWire(t.contextWire[:0], raw)
+			if err != nil {
+				return nil, "", err
+			}
+			raw = t.contextWire
 		}
 		if err := proto.Unmarshal(raw, record); err != nil {
 			return nil, "", err
@@ -183,6 +223,30 @@ func (t *auditTail) Next() (proto.Message, string, error) {
 		t.memberIndex++
 		return record, t.cursor(), nil
 	}
+}
+
+// Select only http-context-v1 fields before materializing headers and cookies.
+func projectHTTPWire(dst, raw []byte) ([]byte, error) {
+	for len(raw) != 0 {
+		num, typ, n := protowire.ConsumeField(raw)
+		if n < 0 {
+			return nil, protowire.ParseError(n)
+		}
+		switch num {
+		case 12, 66, 74:
+			if typ != protowire.VarintType {
+				return nil, errors.New("invalid HTTP context number")
+			}
+			dst = append(dst, raw[:n]...)
+		case 61, 62, 63, 64, 65, 72:
+			if typ != protowire.BytesType {
+				return nil, errors.New("invalid HTTP context string")
+			}
+			dst = append(dst, raw[:n]...)
+		}
+		raw = raw[n:]
+	}
+	return dst, nil
 }
 
 func HandleAuditFollow(w http.ResponseWriter, r *http.Request, path, auditType string) {
@@ -236,8 +300,41 @@ func HandleAuditFollow(w http.ResponseWriter, r *http.Request, path, auditType s
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
+	encoding := r.Header.Get("X-Netcap-Follow")
+	contextOnly := auditType == "HTTP" && encoding == "http-context-v1"
+	compact := contextOnly || auditType == "Connection" && encoding == "connection-proto-v1" || auditType == "HTTP" && encoding == "http-proto-v1"
+	if compact {
+		w.Header().Set("X-Netcap-Follow", encoding)
+	}
 	controller := http.NewResponseController(w)
+	var tail *auditTail
+	var pinned *netio.AuditCommit
+	var batch []byte
+	var projected types.HTTP
+	var scratch []byte
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		// A replaced file or truncated prefix invalidates the entire unsent batch.
+		current, err := tail.checkpoint()
+		if err != nil || current.Bytes < pinned.Bytes || current.Records < pinned.Records {
+			batch = batch[:0]
+			_, _ = io.WriteString(w, "event: gap\ndata: {}\n\n")
+			_ = controller.Flush()
+			return errAuditCursor
+		}
+		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := w.Write(batch); err != nil {
+			return err
+		}
+		batch = batch[:0]
+		return controller.Flush()
+	}
 	send := func(event, id string, value any) error {
+		if err := flush(); err != nil {
+			return err
+		}
 		data, err := json.Marshal(value)
 		if err != nil {
 			return err
@@ -261,7 +358,6 @@ func HandleAuditFollow(w http.ResponseWriter, r *http.Request, path, auditType s
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 	readyDeadline := time.Now().Add(30 * time.Second)
-	var tail *auditTail
 	defer func() {
 		if tail != nil {
 			_ = tail.Close()
@@ -288,9 +384,26 @@ func HandleAuditFollow(w http.ResponseWriter, r *http.Request, path, auditType s
 			}
 		}
 		if tail != nil {
+			pinned = nil
+			if contextOnly && tail.httpScratch == nil {
+				tail.httpScratch = new(types.HTTP)
+				if match == nil && len(communityIDs) == 0 {
+					tail.contextWire = make([]byte, 0, 256)
+				}
+			}
+			full := true
 			for range 128 {
-				record, next, err := tail.Next()
+				var err error
+				if !compact || pinned == nil {
+					pinned, err = tail.checkpoint()
+				}
+				var record proto.Message
+				var next string
+				if err == nil {
+					record, next, err = tail.nextCommitted(pinned)
+				}
 				if errors.Is(err, errAuditNotReady) {
+					full = false
 					if tail.closed {
 						_ = send("complete", next, map[string]bool{"closed": true})
 						return
@@ -319,9 +432,52 @@ func HandleAuditFollow(w http.ResponseWriter, r *http.Request, path, auditType s
 						continue
 					}
 				}
-				if err := send("record", next, record); err != nil {
+				if compact {
+					var wire []byte
+					if contextOnly {
+						h, ok := record.(*types.HTTP)
+						if !ok {
+							_ = send("error", "", map[string]string{"error": "expected HTTP record"})
+							return
+						}
+						projected = types.HTTP{
+							ProducerID: h.ProducerID, RunID: h.RunID, ExchangeID: h.ExchangeID,
+							CommitSequence: h.CommitSequence, CaptureSequence: h.CaptureSequence,
+							ExchangeRole: h.ExchangeRole, ParentObservationID: h.ParentObservationID,
+							NetworkScope: h.NetworkScope, StatusCode: h.StatusCode,
+						}
+						n := projected.Size()
+						if cap(scratch) < n {
+							scratch = make([]byte, n)
+						}
+						wire = scratch[:n]
+						_, err = projected.MarshalToSizedBuffer(wire)
+					} else {
+						wire, err = proto.Marshal(record)
+					}
+					if err != nil || len(wire) > 16<<20 {
+						_ = send("error", "", map[string]string{"error": "invalid compact record"})
+						return
+					}
+					batch = append(batch, "id: "...)
+					batch = append(batch, next...)
+					batch = append(batch, "\nevent: "...)
+					batch = append(batch, encoding...)
+					batch = append(batch, "\ndata: "...)
+					batch = base64.StdEncoding.AppendEncode(batch, wire)
+					batch = append(batch, '\n', '\n')
+					if len(batch) >= 64<<10 && flush() != nil {
+						return
+					}
+				} else if err := send("record", next, record); err != nil {
 					return
 				}
+			}
+			if flush() != nil {
+				return
+			}
+			if compact && full {
+				continue
 			}
 		}
 		select {

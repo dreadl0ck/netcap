@@ -1,4 +1,4 @@
-## v0.17.0 — connection lifecycle, timing and shareable numerical records
+## v0.17.0 — connection lifecycle, timing, HTTP exchange identity and shareable numerical records
 
 | Area | Change |
 | --- | --- |
@@ -12,9 +12,11 @@
 | Errors | A failed Connection write or flush now fails the capture and prevents `audit-output-ready.json`; it used to exit the process or be dropped. |
 | Attribution | `net investigate related -coverage` counts per record type how many records lie in exactly one, several or no Connection observation. `-summaries` aggregates DNS, HTTP, TLS, SSH, SMB, Modbus and MQTT-SN records per owning observation and counts the rest as unattributed. |
 | Rules | PROFINET CM/RTM require an ephemeral source port, so DNS answers to ports 34963/34964 no longer raise critical alerts. New threshold rules detect SMB logon-failure brute force, RDP brute force without SYNs, short-label DNS TXT tunnelling and zero-payload UDP floods. Ubuntu and GNOME connectivity checks no longer raise Empty User Agent or DNS Large Response. `make alert-budgets` passes. |
+| HTTP exchanges | Opt-in `-http-exchange-ids` on `net capture` and `net proxy`. Capture assigns each HTTP exchange a producer-scoped `ExchangeID` and the owning `ParentObservationID`; HTTP/1 interim responses and HTTP/2 stream updates keep the ID. `CaptureSequence` orders HTTP and Connection admissions within one `RunID`. The proxy records the inbound exchange and each explicit upstream attempt, including redirects and failures, with `AttemptIndex`, `AttemptOutcome` and transport write callbacks. On the 2017-09-19 capture all 23 HTTP parents match the Connection observation that contains them, with 1 and 4 workers. Default output leaves these fields empty. |
+| Live follow | `X-Netcap-Follow: connection-proto-v1`, `http-proto-v1` or `http-context-v1` streams compact base64 protobuf records in batches per checkpoint instead of JSON. |
 | WebUI | netcap-ui 0.14.8 replaces stat cards with one bordered summary strip on the dashboard and data pages and drops the header caption. |
 
-The new protobuf fields (`Connection` 80–85) are ignored by v0.16.25 readers. With default flags, stage record counts, Connection counters and alerts equal v0.16.25 on five local captures, apart from the direction change above. Not included: a shared order across decoders, compact live follow, and an exchange that reuses both the tuple and the client ISN is still reassembled only once.
+The new protobuf fields (`Connection` 80–85) are ignored by v0.16.25 readers. With default flags, stage record counts, Connection counters and alerts equal v0.16.25 on five local captures, apart from the direction change above. `CaptureSequence` covers HTTP and Connection only. An exchange that reuses both the tuple and the client ISN is still reassembled only once.
 
 Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.25...v0.17.0
 

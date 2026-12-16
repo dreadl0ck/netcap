@@ -62,6 +62,7 @@ const (
  */
 
 type httpRequest struct {
+	exchangeID     string
 	backedBodyType string
 	body           []byte
 	bodyLoaded     bool
@@ -221,6 +222,7 @@ func (h *httpReader) decodeTransportRun() {
 			atomic.AddInt64(&streamutils.Stats.NumRequests, 1)
 			// Use the matched request which preserves JA4H header order info
 			setRequest(ht, matchedReq)
+			ht.ExchangeID = matchedReq.exchangeID
 		} else {
 			// The request may precede the capture; retain the visible response.
 			// Request fields stay empty; rules on them must not read that as a value.
@@ -257,6 +259,7 @@ func (h *httpReader) decodeTransportRun() {
 		if req != nil {
 			ht := &types.HTTP{}
 			setRequest(ht, req)
+			ht.ExchangeID = req.exchangeID
 
 			if secret.Decoder.Writer != nil && h.transportObservation == "" {
 				h.searchForLoginParams(req)
@@ -340,6 +343,14 @@ func (h *httpReader) emitHTTP(record *types.HTTP) {
 	if h.artifactRecovery {
 		return
 	}
+	if exchanges := decoderconfig.Instance.ExchangeRun; exchanges != nil {
+		if record.ExchangeID == "" && (record.Method != "" || record.StatusCode != 0) {
+			record.ExchangeID = exchanges.Next()
+		}
+		record.ExchangeRole, record.LinkStatus = "observed", "unknown"
+		record.NetworkScope = h.conversation.NetworkScope
+		record.ParentObservationID = h.conversation.ParentObservationID
+	}
 	if h.conversation.TCPInitiatorIP != "" {
 		record.TCPRole = "responder"
 		if record.SrcIP == h.conversation.TCPInitiatorIP && record.SrcPort == h.conversation.TCPInitiatorPort {
@@ -370,7 +381,12 @@ func writeHTTP(h *types.HTTP, ident string) error {
 	}
 
 	// write record to disk
-	err := Decoder.Writer.Write(h)
+	var err error
+	if exchanges := decoderconfig.Instance.ExchangeRun; exchanges != nil {
+		err = exchanges.Write(h, Decoder.Writer.Write)
+	} else {
+		err = Decoder.Writer.Write(h)
+	}
 	if err != nil {
 		decoderutils.ErrorMap.Inc(err.Error())
 		return err
@@ -713,6 +729,7 @@ func (h *httpReader) readRequest(b *bufio.Reader, pos *streamutils.ReadPosition)
 	t := requestTimestamp
 
 	request := &httpRequest{
+		exchangeID:   nextExchange(),
 		body:         body,
 		bodyLoaded:   true,
 		pairable:     !h.directionBroken[0] && !evidence.unsafe && bodyErr == nil,

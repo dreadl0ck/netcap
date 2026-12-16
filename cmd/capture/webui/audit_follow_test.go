@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -150,5 +151,87 @@ func TestAuditFollowValidatesAndAppliesFilters(t *testing.T) {
 	HandleAuditFollow(bad, r, path, "DNS")
 	if bad.Code != 400 || strings.Contains(bad.Body.String(), "event: record") {
 		t.Fatal(bad.Code, bad.Body)
+	}
+}
+
+func TestCompactConnectionResume(t *testing.T) {
+	dir := t.TempDir()
+	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Connection", Type: types.Type_NC_Connection, Out: dir, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
+	if err := w.WriteHeader(types.Type_NC_Connection); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := w.Write(&types.Connection{SnapshotSequence: uint64(i + 1), CommunityID: []string{"a", "b", "a"}[i]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	w.Close(3)
+	path := filepath.Join(dir, "Connection.ncap.gz")
+	request := func(cursor string) string {
+		r := httptest.NewRequest("GET", "/api/audit/Connection/follow?communityId=a", nil)
+		r.Header.Set("X-Netcap-Follow", "connection-proto-v1")
+		r.Header.Set("Last-Event-ID", cursor)
+		out := httptest.NewRecorder()
+		HandleAuditFollow(out, r, path, "Connection")
+		if out.Header().Get("X-Netcap-Follow") != "connection-proto-v1" || !strings.Contains(out.Body.String(), "event: complete") {
+			t.Fatal(out.Body)
+		}
+		return out.Body.String()
+	}
+	body := request("")
+	if strings.Count(body, "event: connection-proto-v1") != 2 {
+		t.Fatal(body)
+	}
+	_, rest, _ := strings.Cut(body, "\nid: ")
+	cursor, _, _ := strings.Cut(rest, "\n")
+	resumed := request(cursor)
+	_, data, _ := strings.Cut(resumed, "event: connection-proto-v1\ndata: ")
+	line, _, _ := strings.Cut(data, "\n")
+	raw, err := base64.StdEncoding.DecodeString(line)
+	var c types.Connection
+	if err != nil || c.Unmarshal(raw) != nil || c.SnapshotSequence != 3 || strings.Count(resumed, "event: connection-proto-v1") != 1 {
+		t.Fatal(resumed)
+	}
+}
+
+func TestCompactConnectionBacklog(t *testing.T) {
+	dir := t.TempDir()
+	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Connection", Type: types.Type_NC_Connection, Out: dir, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
+	if err := w.WriteHeader(types.Type_NC_Connection); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 300 {
+		if err := w.Write(&types.Connection{SnapshotSequence: uint64(i + 1), NetworkScope: strings.Repeat("x", 512)}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 149 || i == 299 {
+			if err := w.Flush(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	w.Close(300)
+	r := httptest.NewRequest("GET", "/api/audit/Connection/follow", nil)
+	r.Header.Set("X-Netcap-Follow", "connection-proto-v1")
+	out := httptest.NewRecorder()
+	HandleAuditFollow(out, r, filepath.Join(dir, "Connection.ncap.gz"), "Connection")
+	count := 0
+	for _, frame := range strings.Split(out.Body.String(), "\n\n") {
+		_, line, found := strings.Cut(frame, "event: connection-proto-v1\ndata: ")
+		if !found {
+			continue
+		}
+		count++
+		raw, err := base64.StdEncoding.DecodeString(line)
+		var c types.Connection
+		if err != nil || c.Unmarshal(raw) != nil || c.SnapshotSequence != uint64(count) {
+			t.Fatalf("out of order at %d", count)
+		}
+	}
+	if count != 300 || !strings.Contains(out.Body.String(), "event: complete") {
+		t.Fatalf("incomplete backlog: %d", count)
 	}
 }

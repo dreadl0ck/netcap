@@ -71,6 +71,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) error {
 	// Set global variables for helper functions
 	flagDebug = c.Bool("debug")
 	flagTrace = c.Bool("trace")
+	flagExchangeIDs = c.Bool("http-exchange-ids")
 	flagDump = c.Bool("dump")
 	flagDumpFormatted = c.Bool("format")
 	flagDialTimeout = c.Int("dialTimeout")
