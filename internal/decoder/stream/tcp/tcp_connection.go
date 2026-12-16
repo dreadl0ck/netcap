@@ -959,6 +959,10 @@ func ReassembleObservedPacket(packet gopacket.Packet, assembler *reassembly.Asse
 // CleanupReassembly finalizes all pools after packet workers have joined.
 // The wait argument is retained for callers; even forced shutdown must drain data.
 func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
+	StreamFactory.CleanupReassembly(assemblers)
+}
+
+func (factory *connectionFactory) CleanupReassembly(assemblers []*reassembly.Assembler) {
 	decoderconfig.LockInstance()
 	if decoderconfig.Instance.Debug {
 		for i, a := range assemblers {
@@ -966,7 +970,7 @@ func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
 		}
 	}
 	decoderconfig.UnlockInstance()
-	numTotal := len(StreamFactory.readerSnapshot())
+	numTotal := len(factory.readerSnapshot())
 	if !decoderconfig.Instance.Quiet && numTotal > 1 {
 		fmt.Println("\nprocessing last TCP streams")
 	}
@@ -982,15 +986,15 @@ func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
 		reassemblyLog.Info("assembler flush", zap.Int("closed", closed[i]))
 	}
 
-	CloseStreamReaderChannelsAndWait()
+	factory.drainReaders(true)
 	startFlush := time.Now()
 	reassemblyLog.Info("flushTCPStreams", zap.Int("numTotal", numTotal))
-	flushTCPStreams(numTotal)
+	factory.flushTCPStreams(numTotal)
 	reassemblyLog.Info("flushTCPStreams DONE", zap.String("delta", time.Since(startFlush).String()))
 
 	udp.FlushUDPStreams()
 	network.FlushNetworkStreams()
-	if err := WriteReassemblyHealth(); err != nil {
+	if err := factory.writeReassemblyHealth(); err != nil {
 		reassemblyLog.Error("reassembly health write failed", zap.Error(err))
 	}
 

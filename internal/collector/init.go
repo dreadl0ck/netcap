@@ -20,6 +20,8 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder/stream"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/file"
+	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
+	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
@@ -45,13 +47,32 @@ var (
 // Init sets up the collector and starts the configured number of workers
 // must be called prior to usage of the collector instance.
 func (c *Collector) Init() (err error) {
+	return c.initialize(false)
+}
+
+func (c *Collector) initialize(producer bool) (err error) {
 	c.lifecycleMu.Lock()
-	defer c.lifecycleMu.Unlock()
-	if c.lifecycleStopped {
-		return ErrStopped
+	if err := c.acquireLocked(); err != nil {
+		c.lifecycleMu.Unlock()
+		return err
 	}
+	defer func() {
+		rollback := err != nil && !c.producing
+		if rollback {
+			c.lifecycleStopped = true
+		}
+		c.lifecycleMu.Unlock()
+		// Producers must unregister before cleanup can join them.
+		if rollback {
+			c.cleanup(true)
+			err = errors.Join(err, c.captureEvidenceError, c.artifactAnalysisError)
+		}
+	}()
 	if c.initialized {
 		return nil
+	}
+	if c.producing && !producer {
+		return ErrCaptureActive
 	}
 	if err := c.validateConnectionSchedule(); err != nil {
 		return err
@@ -96,7 +117,6 @@ func (c *Collector) Init() (err error) {
 	if !c.config.DecoderConfig.IncrementalHTTP && c.config.DecoderConfig.MaxRetainedTCPStateBytes == 0 {
 		c.streamStateBudget = nil
 	}
-	tcp.ConfigureIncrementalState(c.streamStateBudget, c.runCancel)
 	if c.config.DecoderConfig.LocalReassemblyPageLoss {
 		c.reassemblyPageBudget, err = reassembly.NewLocalPageBudget(c.config.DecoderConfig.MaxRetainedReassemblyBytes)
 	} else {
@@ -105,11 +125,9 @@ func (c *Collector) Init() (err error) {
 	if err != nil {
 		return err
 	}
-	if c.config.DecoderConfig.LocalRetainedPayloadLoss {
-		err = tcp.ConfigureLocalRetainedPayloadBudget(c.config.DecoderConfig.MaxRetainedTCPBytes)
-	} else {
-		err = tcp.ConfigureRetainedPayloadBudget(c.config.DecoderConfig.MaxRetainedTCPBytes, c.runCancel)
-	}
+	dc := c.config.DecoderConfig
+	options := reassembly.TCPSimpleFSMOptions{SupportMissingEstablishment: dc.AllowMissingInit}
+	c.tcpFactory, err = tcp.NewFactory(options, c.streamStateBudget, c.runCancel, dc.MaxRetainedTCPBytes, dc.LocalRetainedPayloadLoss)
 	if err != nil {
 		return err
 	}
@@ -123,7 +141,19 @@ func (c *Collector) Init() (err error) {
 		c.config.DecoderConfig.ExchangeRun = exchange.New("capture-http")
 	}
 	c.config.DecoderConfig.TorCertificates = new(torobserve.Index)
-	packet.SetConfig(c.config.DecoderConfig)
+	previousPacket := packet.SetConfig(dc)
+	previousEnricher, previousDNS, previousDebug := streamutils.DeviceEnricher, packet.LocalDNS, stream.Debug
+	decoderconfig.LockInstance()
+	previous := decoderconfig.Instance
+	decoderconfig.Instance = dc
+	decoderconfig.UnlockInstance()
+	c.restoreDecoders = func() {
+		decoderconfig.LockInstance()
+		decoderconfig.Instance = previous
+		decoderconfig.UnlockInstance()
+		packet.SetConfig(previousPacket)
+		streamutils.DeviceEnricher, packet.LocalDNS, stream.Debug = previousEnricher, previousDNS, previousDebug
+	}
 
 	// Wire up device enrichment callback for network discovery protocols
 	streamutils.DeviceEnricher = func(ip string, hostnames, deviceTypes, roles []string, os string) {
@@ -137,7 +167,6 @@ func (c *Collector) Init() (err error) {
 		}
 	}
 
-	decoderconfig.Instance = c.config.DecoderConfig
 	stream.Debug = c.config.DecoderConfig.Debug
 	if c.config.Labels != "" {
 		lm := manager.NewLabelManager(false, false, false, c.config.Scatter, c.config.ScatterDuration)
@@ -145,11 +174,6 @@ func (c *Collector) Init() (err error) {
 		lm.Debug = c.config.DecoderConfig.Debug
 		lm.Init(c.config.Labels)
 		c.config.DecoderConfig.LabelManager = lm
-	}
-
-	// create state machine options
-	tcp.StreamFactory.FSMOptions = reassembly.TCPSimpleFSMOptions{
-		SupportMissingEstablishment: c.config.DecoderConfig.AllowMissingInit,
 	}
 
 	// init logfile if necessary
@@ -175,13 +199,7 @@ func (c *Collector) Init() (err error) {
 
 	// Reset in-memory aggregates before choosing the new capture's storage backend.
 	c.config.DecoderConfig.AggregateStore = nil
-	packet.ResetConnections()
-	packet.ResetHosts()
-	packet.ResetDeviceProfiles()
-	service.ResetStore()
-	software.ResetCaches()
-	vulnerability.ResetVulnStore()
-	exploit.ResetExploitStore()
+	resetDecoderCaches()
 	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 {
 		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(c.config.DecoderConfig.Out, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
 		if err != nil {
@@ -212,9 +230,7 @@ func (c *Collector) Init() (err error) {
 		c.printlnStdOut("loaded netcap databases from", resolvers.DataBaseFolderPath)
 	}
 
-	if c.config.ResolverConfig.LocalDNS {
-		packet.LocalDNS = true
-	}
+	packet.LocalDNS = c.config.ResolverConfig.LocalDNS
 
 	c.printStdOut("initializing decoders... ")
 	if err = c.initNetworkDetection(); err != nil {
@@ -233,6 +249,7 @@ func (c *Collector) Init() (err error) {
 			if err != nil {
 				return fmt.Errorf("register decoder metrics %d: %w", i, err)
 			}
+			c.registeredMetrics = append(c.registeredMetrics, m)
 		}
 	}
 
@@ -339,4 +356,35 @@ func (c *Collector) Init() (err error) {
 	}
 
 	return nil
+}
+
+func resetDecoderCaches() {
+	packet.ResetConnections()
+	packet.ResetHosts()
+	packet.ResetDeviceProfiles()
+	service.ResetStore()
+	service.ResetProbeEnums()
+	httpstream.ResetHTTPStore()
+	streamutils.ResetStats()
+	software.ResetCaches()
+	secret.ResetSecretStore()
+	vulnerability.ResetVulnStore()
+	exploit.ResetExploitStore()
+}
+
+func (c *Collector) releaseDecoders() {
+	for _, metric := range c.registeredMetrics {
+		prometheus.Unregister(metric)
+	}
+	c.registeredMetrics = nil
+	if c.restoreDecoders != nil {
+		defer c.restoreDecoders()
+		c.restoreDecoders = nil
+	}
+	if c.config.ReleaseCaches && c.initialized {
+		resetDecoderCaches()
+		if c.config.DPI && dpi.HasDPISupport() {
+			dpi.Reset(c.config.DPIModules)
+		}
+	}
 }

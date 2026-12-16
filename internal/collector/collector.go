@@ -47,6 +47,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"github.com/mgutz/ansi"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
 	"github.com/dreadl0ck/netcap/internal/table"
@@ -109,18 +110,15 @@ type Collector struct {
 	applicationQueueDrops  uint64
 	reassemblyPageBudget   *reassembly.PageBudget
 	streamStateBudget      *core.StateBudget
+	tcpFactory             *tcp.Factory
 	offlineWatermark       time.Time
 	offlineMaintenance     time.Time
 	offlineLatePackets     uint64
 	analysisOverflow       uint64
 	analysisUnscoped       uint64
-	lifecycleMu            sync.Mutex // full initialization and task registration
-	lifecycleStopped       bool
-	initialized            bool
-	runCtx                 context.Context
-	runCancel              context.CancelFunc
-	producersWG            sync.WaitGroup
-	backgroundWG           sync.WaitGroup
+	captureLifecycle
+	registeredMetrics      []prometheus.Collector
+	restoreDecoders        func()
 	mu                     sync.Mutex
 	statMutex              sync.Mutex
 	acceptingPackets       bool
@@ -171,7 +169,6 @@ type Collector struct {
 	wg                       sync.WaitGroup
 	shutdown                 bool
 	isLive                   bool
-	cleanupOnce              sync.Once      // ensure cleanup only runs once
 	logFilesClosed           atomic.Bool    // track if log files have been closed
 	signalChan               chan os.Signal // signal channel for cleanup
 	signalStop               func()         // function to stop signal handling and cleanup goroutines
@@ -229,7 +226,6 @@ type Collector struct {
 	captureKind, captureSource string
 	heldBeacons                []*types.Alert // c2.beacon rows awaiting cross-detector tagging (offline only)
 	captureLinkType            layers.LinkType
-	bpfFilter                  string
 	captureComplete            bool
 	captureInputStatus         string
 	networkDetector            *networkdetect.Engine
@@ -1446,12 +1442,26 @@ func ResetHeaderPrinted() {
 	headerPrintedLock.Unlock()
 }
 
-// PrintConfiguration dumps the current collector config to stdout.
-func (c *Collector) PrintConfiguration() {
+// PrintConfiguration reserves the runtime for logging until collection or Stop.
+func (c *Collector) PrintConfiguration() (err error) {
+	c.lifecycleMu.Lock()
+	defer func() {
+		c.lifecycleMu.Unlock()
+		if err != nil && !errors.Is(err, ErrCaptureActive) && !errors.Is(err, ErrStopped) {
+			c.Stop()
+		}
+	}()
+	if c.producing || c.initialized {
+		return ErrCaptureActive
+	}
+	if err := c.acquireLocked(); err != nil {
+		return err
+	}
 	// ensure the logfile handle gets opened
-	err := c.initLogging()
-	if err != nil {
-		log.Fatal("failed to open logfile:", err)
+	if c.netcapLogFile == nil {
+		if err := c.initLogging(); err != nil {
+			return err
+		}
 	}
 
 	var target io.Writer
@@ -1463,7 +1473,7 @@ func (c *Collector) PrintConfiguration() {
 
 	cdata, err := json.MarshalIndent(c.config, " ", "  ")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	// always write the entire configuration into the logfile
 	_, _ = c.netcapLogFile.Write(cdata)
@@ -1511,6 +1521,7 @@ func (c *Collector) PrintConfiguration() {
 	})
 
 	_, _ = fmt.Fprintln(target) // add a newline
+	return nil
 }
 
 // Stop will halt packet collection and wait for all processing to finish.

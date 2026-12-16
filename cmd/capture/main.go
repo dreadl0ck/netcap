@@ -67,17 +67,6 @@ import (
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/packet"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
-	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/network"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/udp"
-	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
-	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/dreadl0ck/netcap/internal/metrics"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
@@ -1113,7 +1102,12 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	}
 	defer func() { runErr = errors.Join(runErr, stopBehavior()) }()
 
-	coll.PrintConfiguration()
+	defer func() { coll.Stop() }()
+	if live || len(inputFiles) <= 1 {
+		if err := coll.PrintConfiguration(); err != nil {
+			return err
+		}
+	}
 
 	// Connect collector to webui server for runtime debug logging
 	if webUIServer != nil {
@@ -1225,58 +1219,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 				fmt.Printf("Memory before cleanup: Heap Alloc=%s, Heap Sys=%s, Goroutines=%d\n",
 					humanize.Bytes(m.HeapAlloc), humanize.Bytes(m.HeapSys), numGoroutines)
 
-				// Step 1: Reset packet-level state (lightweight, no heavy allocations)
-				packet.ResetDeviceProfiles()
-				packet.ResetHosts()
-				packet.ResetConnections()
-
-				// Step 2: Reset stream-level state (lightweight)
-				service.ResetStore()
-				service.ResetProbeEnums()
-				udp.ResetStreams()
-				network.ResetStreams()
-				httpstream.ResetHTTPStore()
-				streamutils.ResetStats()
-
-				// Step 2a: CRITICAL - Reset global caches that accumulate unbounded
-				// UserAgentCache and Software Store accumulate across all files
-				software.ResetCaches()
-
-				// Step 2b: CRITICAL - Reset deduplication stores
-				// These accumulate ALL unique credentials/exploits/vulns across files
-				secret.ResetSecretStore()
-				exploit.ResetExploitStore()
-				vulnerability.ResetVulnStore()
-
-				// Step 3: CRITICAL - Flush all assemblers to release pageCaches
-				// THE ROOT CAUSE: Assembler.pageCache grows unbounded and NEVER SHRINKS
-				// Each page holds AssemblerContext which references packet data
-				// pageCaches can grow to GB of memory and are NOT released on collector cleanup
-				// NOTE: cleanup() is already called at the end of CollectPcap(), which stops all goroutines
-				// including workers, TCP stream readers, and freeOSMemory goroutine
-				if c != nil {
-					fmt.Println("Flushing assemblers to release pageCaches...")
-					coll.FlushAssemblers()
-				}
-
-				// Step 4: CRITICAL - Nil out collector to release all references
-				// This breaks the reference chain: collector -> assemblers -> pageCaches -> packets
-				c = nil
-
-				// Step 5: Force GC to clear assemblers, pageCaches, and packet data
-				// This is CRITICAL - we must GC everything before resetting the TCP factory
-				runtime.GC()
-
-				// Step 6: Reset TCP factory so the old StreamPool can be GC'd.
-				// Because assemblers, pageCaches, and stream readers are gone, old pool has no references
-				tcp.ResetStreamFactory()
-
-				// Step 7: Reset DPI flow tracker if DPI is enabled
-				if flagDPI {
-					dpi.Reset(flagDPIModules)
-				}
-
-				// Step 8: Final GC and OS memory release
+				coll.Stop() // Also release logging when input validation skipped a file.
 				runtime.GC()
 				debug.FreeOSMemory()
 
@@ -1305,6 +1248,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 
 			// Create a fresh collector instance with updated configuration for this file
 			coll = collector.New(collector.Config{
+				ReleaseCaches:              fileIdx+1 < len(inputFiles),
 				MergePCAPNGSections:        flagMergePCAPNGSections,
 				NetworkDetection:           flagNetworkDetection,
 				DNSResolutionContext:       flagDNSResolutionContext,
@@ -1451,7 +1395,9 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			}
 			stopBehavior = nextStopBehavior
 
-			coll.PrintConfiguration()
+			if err := coll.PrintConfiguration(); err != nil {
+				return err
+			}
 
 			// Connect collector to webui server for runtime debug logging
 			if webUIServer != nil {

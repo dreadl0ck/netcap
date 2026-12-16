@@ -250,13 +250,13 @@ func countCaptureInputWithSections(ctx context.Context, path string, ng, merge b
 	return report.ProcessedPackets, errors.Join(report.result(), ctx.Err())
 }
 
-func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) {
-	c.captureKind, c.captureSource = "file", path
+func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resultErr error) {
 	defer c.recoverFromPanic()
 	ctx, finish, err := c.beginCapture()
 	if err != nil {
 		return err
 	}
+	c.captureKind, c.captureSource = "file", path
 	var written *CaptureInputReport
 	defer func() {
 		if c.captureCoverageError == nil {
@@ -292,8 +292,8 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	defer interruptCapture(ctx, ctx, func() { _ = f.Close() })()
 	c.captureLinkType = r.LinkType()
 	var filter *captureBPF
-	if c.bpfFilter != "" {
-		if filter, err = newCaptureBPF(c.bpfFilter, r.LinkType()); err != nil {
+	if bpf != "" {
+		if filter, err = newCaptureBPF(bpf, r.LinkType()); err != nil {
 			return err
 		}
 	}
@@ -302,7 +302,7 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 		c.config.BaseLayer = gopacket.LayerTypePayload // Per-packet dispatch reports unsupported links.
 	}
 	packet.SetBaseLayerType(c.config.BaseLayer)
-	if err := c.Init(); err != nil {
+	if err := c.initialize(true); err != nil {
 		return err
 	}
 	if reader, ok := r.(*scopedNgReader); ok {
@@ -312,7 +312,7 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	if countErr != nil {
 		c.printlnStdOut("counting found incomplete input; processing readable records:", countErr)
 	}
-	report := CaptureInputReport{Format: "pcap", CountedPackets: count, BPFFilter: c.bpfFilter}
+	report := CaptureInputReport{Format: "pcap", CountedPackets: count, BPFFilter: bpf}
 	if ng {
 		report.Format = "pcapng"
 	}

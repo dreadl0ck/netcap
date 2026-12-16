@@ -22,6 +22,7 @@ package config
 import (
 	"github.com/gogo/protobuf/proto"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/dreadl0ck/netcap/defaults"
@@ -413,6 +414,9 @@ func (c *Config) Clone() *Config {
 	}
 
 	dup := *c
+	dup.PseudonymKey = slices.Clone(c.PseudonymKey)
+	dup.ProtoSearchPaths = slices.Clone(c.ProtoSearchPaths)
+	dup.ProtoMessageTypes = slices.Clone(c.ProtoMessageTypes)
 	dup.AggregateStore = nil
 	dup.TorCertificates = nil
 

@@ -46,8 +46,10 @@ import (
 var conf *config.Config
 
 // SetConfig can be used to set a configuration for the package.
-func SetConfig(cfg *config.Config) {
+func SetConfig(cfg *config.Config) *config.Config {
+	previous := conf
 	conf = cfg
+	return previous
 }
 
 var (
@@ -164,12 +166,12 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 
 	// initialize decoders
 	decoders = make([]DecoderAPI, len(active))
-	for i, d := range active {
-
-		// reset decoder stat in case it is reinitialized at runtime.
-		d.(*Decoder).NumRecordsWritten = 0
-		d.(*Decoder).flushFailure.Store(nil)
-		d.(*Decoder).Checkpoint = nil
+	for i, definition := range active {
+		spec := definition.(*Decoder)
+		d := &Decoder{
+			Name: spec.Name, Type: spec.Type, Description: spec.Description, Icon: spec.Icon,
+			Handler: spec.Handler, PostInit: spec.PostInit, DeInit: spec.DeInit, FlushState: spec.FlushState,
+		}
 
 		wg.Add(1)
 

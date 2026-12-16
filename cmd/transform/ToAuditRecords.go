@@ -137,7 +137,11 @@ func toAuditRecords() {
 
 	// init collector
 	c := collector.New(maltegoBaseConfig)
-	c.PrintConfiguration()
+	defer c.Stop()
+	if err := c.PrintConfiguration(); err != nil {
+		maltego.Die(err.Error(), "failed to prepare capture")
+		return
+	}
 
 	// if not, use native pcapgo version
 	isPcap, err := collector.IsPcap(inputFile)

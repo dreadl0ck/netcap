@@ -50,10 +50,10 @@ func (f *connectionFactory) failIncremental(err error) {
 	}
 }
 
-func IncrementalError() error {
-	StreamFactory.Lock()
-	defer StreamFactory.Unlock()
-	return StreamFactory.stateError
+func (f *connectionFactory) IncrementalError() error {
+	f.Lock()
+	defer f.Unlock()
+	return f.stateError
 }
 
 // Pool retirement, rather than decoder completion, releases the fixed credit:
@@ -328,8 +328,7 @@ type IncrementalHealth struct {
 	CompletionOnly        map[string]uint64 `json:"completionOnlyBySelectedDecoder"`
 }
 
-func IncrementalHealthSnapshot() IncrementalHealth {
-	f := StreamFactory
+func (f *connectionFactory) IncrementalHealthSnapshot() IncrementalHealth {
 	f.Lock()
 	defer f.Unlock()
 	counts := make(map[string]uint64, len(f.completionOnly))

@@ -237,12 +237,12 @@ type cmsInfo struct {
 	Headers map[string]*regexp.Regexp `json:"headers"`
 }
 
-// Size returns the number of elements in the Items map.
+// Size includes the finalized aggregate count until ResetCaches starts the next run.
 func (a *atomicSoftwareMap) Size() int {
 	a.operations.RLock()
 	defer a.operations.RUnlock()
-	if softwareState() != nil {
-		return int(storedSoftwareCount.Load())
+	if count := storedSoftwareCount.Load(); count != 0 {
+		return int(count)
 	}
 	a.Lock()
 	defer a.Unlock()

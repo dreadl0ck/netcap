@@ -45,19 +45,7 @@ import (
 	behaviorcommand "github.com/dreadl0ck/netcap/internal/behavior/command"
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
-	"github.com/dreadl0ck/netcap/internal/decoder/packet"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
-	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/network"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/udp"
-	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
-	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/dreadl0ck/netcap/internal/evidence"
 	"github.com/dreadl0ck/netcap/internal/evidencelink"
 	"github.com/dreadl0ck/netcap/internal/filter"
@@ -1800,17 +1788,12 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		captureEvidence = true
 	}
 	// Build collector configuration
-	restoreArtifactConfig, artifactErr := applyArtifactJobConfig(job)
-	if artifactErr != nil {
-		s.recordAnalysisFailure(job, artifactErr.Error(), "")
-		return
-	}
-	defer restoreArtifactConfig()
 	protoSettings := settings.Protobuf
 	effectiveJob := *job
 	effectiveJob.IncludeDecoders = settings.IncludeDecoders
 	effectiveJob.ExcludeDecoders = settings.ExcludeDecoders
 	c := collector.New(collector.Config{
+		ReleaseCaches:           true,
 		NetworkDetection:        settings.NetworkDetection,
 		DNSResolutionContext:    settings.DNSContext,
 		NetworkDetectionConfig:  os.Getenv("NC_NETWORK_DETECTION_CONFIG"),
@@ -1919,6 +1902,11 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		ResolverConfig: inProcessResolverConfig(),
 	})
 
+	defer c.Stop()
+	if err := c.PrepareCapture(func() (func(), error) { return applyArtifactJobConfig(job) }); err != nil {
+		s.recordAnalysisFailure(job, err.Error(), "")
+		return
+	}
 	c.Bpf = settings.BPF
 	c.InputFile = job.InputFile
 	behaviorOptions, err := s.behaviorOptionsForJob(job)
@@ -1944,23 +1932,9 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		errorLogPath = ""
 	}
 
-	// Redirect log output to the error log file during analysis
-	var originalLogOutput stdio.Writer
-	if errorLogFile != nil {
-		originalLogOutput = log.Writer()
-		// Create a multi-writer to write to both the original output and the error log
-		multiWriter := stdio.MultiWriter(originalLogOutput, errorLogFile)
-		log.SetOutput(multiWriter)
-	}
-
 	// Execute collection
 	var analysisErr error
 	defer func() {
-		// Restore original log output
-		if originalLogOutput != nil {
-			log.SetOutput(originalLogOutput)
-		}
-
 		if errorLogFile != nil {
 			errorLogFile.Sync() // Flush before closing
 			errorLogFile.Close()
@@ -2055,59 +2029,6 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	// ==================================================================================
 	log.Printf("[WebUI] Starting memory cleanup for session %s...", job.SessionID)
 
-	// Step 1: Reset packet-level state (lightweight, no heavy allocations)
-	packet.ResetDeviceProfiles()
-	packet.ResetHosts()
-	packet.ResetConnections()
-
-	// Step 2: Reset stream-level state (lightweight)
-	service.ResetStore()
-	service.ResetProbeEnums()
-	udp.ResetStreams()
-	network.ResetStreams()
-	httpstream.ResetHTTPStore()
-	streamutils.ResetStats()
-
-	// Step 2a: Reset global caches that accumulate unbounded
-	// UserAgentCache and Software Store accumulate across all files
-	software.ResetCaches()
-
-	// Step 2b: Reset deduplication stores
-	// These accumulate ALL unique credentials/exploits/vulns across files
-	secret.ResetSecretStore()
-	exploit.ResetExploitStore()
-	vulnerability.ResetVulnStore()
-
-	// Step 3: Flush all assemblers to release pageCaches
-	// THE ROOT CAUSE: Assembler.pageCache grows unbounded and NEVER SHRINKS
-	// Each page holds AssemblerContext which references packet data
-	// pageCaches can grow to GB of memory and are NOT released on collector cleanup
-	// NOTE: cleanup() is already called at the end of CollectPcap(), which stops all goroutines
-	// including workers, TCP stream readers, and freeOSMemory goroutine
-	if c != nil {
-		log.Printf("[WebUI] Flushing assemblers to release pageCaches for session %s...", job.SessionID)
-		c.FlushAssemblers()
-	}
-
-	// Step 4: Nil out collector to release all references
-	// This breaks the reference chain: collector -> assemblers -> pageCaches -> packets
-	c = nil
-
-	// Step 5: Force GC to clear assemblers, pageCaches, and packet data
-	// we must GC everything before resetting the TCP factory
-	runtime.GC()
-
-	// Step 6: Reset TCP factory so the old StreamPool can be GC'd.
-	// Because assemblers, pageCaches, and stream readers are gone, old pool has no references
-	tcp.ResetStreamFactory()
-
-	// Step 7: Reset DPI flow tracker if DPI is enabled
-	if job.EnableDPI && dpi.HasDPISupport() {
-		log.Printf("[WebUI] Resetting DPI for session %s...", job.SessionID)
-		dpi.Reset("") // Service mode uses all modules
-	}
-
-	// Step 8: Final GC and OS memory release
 	runtime.GC()
 	debug.FreeOSMemory()
 

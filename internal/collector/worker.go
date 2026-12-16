@@ -350,6 +350,9 @@ func (c *Collector) initWorkers() []chan gopacket.Packet {
 		return c.workers
 	}
 	c.acceptingPackets = true
+	if c.tcpFactory == nil {
+		c.tcpFactory = new(tcp.Factory)
+	}
 
 	// init worker slice
 	workers := make([]chan gopacket.Packet, c.config.Workers)
@@ -359,11 +362,11 @@ func (c *Collector) initWorkers() []chan gopacket.Packet {
 		var pool *reassembly.StreamPool
 		idleExpiry := c.captureKind == "live" && c.config.LiveMaintenanceInterval >= 0 || c.captureKind == "file" && c.config.DecoderConfig.CaptureTimeIdleExpiry
 		if c.streamStateBudget != nil {
-			pool = reassembly.NewStreamPoolWithAllocationBudget(tcp.StreamFactory, c.streamStateBudget, idleExpiry)
+			pool = reassembly.NewStreamPoolWithAllocationBudget(c.tcpFactory, c.streamStateBudget, idleExpiry)
 		} else if idleExpiry {
-			pool = reassembly.NewStreamPoolWithIdleExpiry(tcp.StreamFactory)
+			pool = reassembly.NewStreamPoolWithIdleExpiry(c.tcpFactory)
 		} else {
-			pool = reassembly.NewStreamPool(tcp.StreamFactory)
+			pool = reassembly.NewStreamPool(c.tcpFactory)
 		}
 		if state := c.config.DecoderConfig.AggregateStore; state != nil {
 			hot := 4096

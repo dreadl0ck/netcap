@@ -121,10 +121,8 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 	)
 
 	// initialize decoders
-	for _, e := range active { // fmt.Println("init", e.Layer)
-
-		// reset decoder stat in case it is reinitialized at runtime.
-		e.numRecords = 0
+	for _, definition := range active {
+		e := &GoPacketDecoder{Layer: definition.Layer, Type: definition.Type, Handler: definition.Handler, Description: definition.Description}
 
 		wg.Add(1)
 

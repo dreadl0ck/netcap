@@ -37,14 +37,14 @@ import (
 // optionally a BPF can be supplied.
 // this is the linux version that uses the pure go version from pcapgo to fetch packets live.
 func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resultErr error) {
-	c.captureKind, c.captureSource, c.Bpf = "live", i, bpf
-	c.captureLinkType = layers.LinkTypeEthernet
 	// Recover from any panics during processing
 	defer c.recoverFromPanic()
 	runCtx, finish, err := c.beginCapture()
 	if err != nil {
 		return err
 	}
+	c.captureKind, c.captureSource, c.Bpf = "live", i, bpf
+	c.captureLinkType = layers.LinkTypeEthernet
 	defer func() {
 		c.captureRunError = resultErr
 		finish()
@@ -72,7 +72,7 @@ func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resu
 	defer interruptCapture(runCtx, ctx, func() { _ = handle.Close() })()
 
 	// initialize collector
-	if err := c.Init(); err != nil {
+	if err := c.initialize(true); err != nil {
 		return err
 	}
 

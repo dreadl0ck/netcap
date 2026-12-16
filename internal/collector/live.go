@@ -72,13 +72,13 @@ func activatePcapLive(inactive *pcap.InactiveHandle, snaplen int, promisc bool, 
 // this is the darwin version that uses the pcap lib with c bindings to fetch packets
 // currently there is no other option to do that.
 func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultErr error) {
-	c.captureKind, c.captureSource, c.Bpf = "live", iface, bpf
 	// Recover from any panics during processing
 	defer c.recoverFromPanic()
 	runCtx, finish, err := c.beginCapture()
 	if err != nil {
 		return err
 	}
+	c.captureKind, c.captureSource, c.Bpf = "live", iface, bpf
 	defer func() {
 		c.captureRunError = resultErr
 		finish()
@@ -125,7 +125,7 @@ func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultE
 	defer interruptCapture(runCtx, ctx, closeHandle)()
 
 	// initialize collector
-	if err = c.Init(); err != nil {
+	if err = c.initialize(true); err != nil {
 		return err
 	}
 	defer func() {
