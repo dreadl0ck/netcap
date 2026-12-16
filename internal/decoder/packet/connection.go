@@ -23,7 +23,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"math"
 	"net"
 	"sort"
@@ -218,7 +217,9 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		// The writer serializes records anyway; writing in key order keeps the
 		// output identical between runs, as the aggregate-store path does.
 		for i, ident := range idents {
-			writeConnectionRecord(decoder, conns.Items[ident])
+			if err := writeConnectionRecord(decoder, conns.Items[ident]); err != nil {
+				return err
+			}
 			if !decoderconfig.Instance.Quiet {
 				utils.ClearLine()
 				fmt.Print("processing remaining Connection audit records... ", "(", i+1, "/", len(idents), ")")
@@ -231,7 +232,8 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		conns.operations.RLock()
 		defer conns.operations.RUnlock()
 		if conf != nil && conf.AggregateStore != nil {
-			count, _ := flushStoredConnections(decoder, true)
+			count, err := flushStoredConnections(decoder, true)
+			decoder.recordFlushError(err)
 			return count
 		}
 		var numFlushed int64
@@ -256,7 +258,11 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 			conn.Lock()
 			if !conn.flushed {
 				// Write the connection record directly without going through the worker pool
-				writeConnectionRecord(decoder, conn)
+				if err := writeConnectionRecord(decoder, conn); err != nil {
+					conn.Unlock()
+					decoder.recordFlushError(err)
+					return numFlushed
+				}
 				conn.flushed = true
 				numFlushed++
 			}
@@ -698,10 +704,11 @@ func incrementConnectionFlag(counter *int32, record *types.Connection) {
 }*/
 
 // writeConn writes the connection.
-func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string, apps map[string]struct{}, pktsC2S, pktsS2C int64, sni string) {
-	conn.SnapshotSequence++
+func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string, apps map[string]struct{}, pktsC2S, pktsS2C int64, sni string) error {
+	state := conn
 	// Derive traffic fields on a copy, preserving subsequent packet accounting.
 	conn = proto.Clone(conn).(*types.Connection)
+	conn.SnapshotSequence++
 
 	// calculate duration
 	conn.Duration = time.Unix(0, conn.TimestampLast).Sub(time.Unix(0, conn.TimestampFirst)).Nanoseconds()
@@ -810,17 +817,17 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 		conn.Inc()
 	}
 
-	atomic.AddInt64(&d.NumRecordsWritten, 1)
-
-	err := d.Writer.Write(conn)
-	if err != nil {
-		log.Fatal("failed to write proto: ", err)
+	if err := d.Writer.Write(conn); err != nil {
+		return fmt.Errorf("write Connection snapshot %d: %w", conn.SnapshotSequence, err)
 	}
+	state.SnapshotSequence = conn.SnapshotSequence
+	atomic.AddInt64(&d.NumRecordsWritten, 1)
+	return nil
 }
 
 // writeConnectionRecord writes a connection's current state.
-func writeConnectionRecord(decoder *Decoder, conn *connection) {
+func writeConnectionRecord(decoder *Decoder, conn *connection) error {
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)
-	decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
+	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
 }

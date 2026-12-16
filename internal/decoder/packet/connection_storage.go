@@ -210,7 +210,9 @@ func flushStoredConnections(d *Decoder, changedOnly bool) (int64, error) {
 			if changedOnly && c.flushed {
 				return nil
 			}
-			writeConnectionRecord(d, c)
+			if err := writeConnectionRecord(d, c); err != nil {
+				return err
+			}
 			count++
 			c.flushed = changedOnly
 			return putStoredConnection(tx, key, c)

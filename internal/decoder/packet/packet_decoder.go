@@ -68,6 +68,7 @@ type (
 
 		// used to keep track of the number of generated audit records
 		NumRecordsWritten int64
+		flushFailure      atomic.Pointer[error]
 
 		// Name of the decoder
 		Name string
@@ -166,6 +167,7 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 
 		// reset decoder stat in case it is reinitialized at runtime.
 		d.(*Decoder).NumRecordsWritten = 0
+		d.(*Decoder).flushFailure.Store(nil)
 
 		wg.Add(1)
 
@@ -247,11 +249,17 @@ func (pd *Decoder) PostInitFunc() error {
 
 // DeInitFunc is called prior to teardown.
 func (pd *Decoder) DeInitFunc() error {
+	if err := pd.FlushError(); err != nil && pd.Type == types.Type_NC_Connection {
+		return err
+	}
 	if pd.DeInit == nil {
-		return nil
+		return pd.FlushError()
 	}
 
-	return pd.DeInit(pd)
+	if err := pd.DeInit(pd); err != nil {
+		return err
+	}
+	return pd.FlushError()
 }
 
 // GetName returns the name of the decoder.
@@ -367,22 +375,31 @@ func (pd *Decoder) NumRecords() int64 {
 // to periodically make data visible while continuing to track state.
 // Returns the number of records flushed.
 func (pd *Decoder) FlushCurrentState() int64 {
-	if pd.FlushState == nil {
-		// Not an accumulating decoder - just flush the writer buffer
-		if pd.Writer != nil {
-			_ = pd.Writer.Flush()
-		}
+	if pd.FlushError() != nil {
 		return 0
 	}
-
-	numFlushed := pd.FlushState(pd)
-
-	// Flush the writer buffer to make records visible on disk
-	if pd.Writer != nil {
-		_ = pd.Writer.Flush()
+	var numFlushed int64
+	if pd.FlushState != nil {
+		numFlushed = pd.FlushState(pd)
+	}
+	if pd.Writer != nil && pd.FlushError() == nil {
+		pd.recordFlushError(pd.Writer.Flush())
 	}
 
 	return numFlushed
+}
+
+func (pd *Decoder) recordFlushError(err error) {
+	if err != nil {
+		pd.flushFailure.CompareAndSwap(nil, &err)
+	}
+}
+
+func (pd *Decoder) FlushError() error {
+	if first := pd.flushFailure.Load(); first != nil {
+		return *first
+	}
+	return nil
 }
 
 // writeDeviceProfile writes the profile.

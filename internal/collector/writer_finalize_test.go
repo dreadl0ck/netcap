@@ -63,6 +63,46 @@ func (w *captureCloseFailureWriter) Error() error {
 	return nil
 }
 
+type snapshotFlushFailure struct {
+	netio.AuditRecordWriter
+	failure error
+}
+
+func (w snapshotFlushFailure) Flush() error { return w.failure }
+
+func TestPeriodicConnectionFailurePreventsReadiness(t *testing.T) {
+	out := t.TempDir()
+	cfg := ultimateCaptureConfig(out, 1, 0)
+	cfg.CaptureEvidence = true
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	c := New(cfg)
+	if err := c.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Stop)
+	failure := errors.New("snapshot flush failed")
+	for _, d := range c.packetDecoders {
+		if d.GetType() == types.Type_NC_Connection {
+			d.SetWriter(snapshotFlushFailure{d.GetWriter(), failure})
+		}
+	}
+	c.flushAllDecoders()
+	if c.runCtx.Err() == nil {
+		t.Fatal("capture still running after failed checkpoint")
+	}
+	c.Stop()
+	if !errors.Is(c.captureEvidenceError, failure) {
+		t.Fatalf("lost flush error: %v", c.captureEvidenceError)
+	}
+	manifest := bookJSON[evidence.CaptureManifest](t, filepath.Join(out, "capture-manifest.json"))
+	if manifest.Status != "error" || manifest.Error == "" {
+		t.Fatalf("status=%s error=%q", manifest.Status, manifest.Error)
+	}
+	if _, err := os.Stat(filepath.Join(out, evidence.AuditReadyFile)); !os.IsNotExist(err) {
+		t.Fatal("published failed snapshot", err)
+	}
+}
+
 func TestWriterFinalizationFailurePreventsReadiness(t *testing.T) {
 	_, input := newBookCapture(t)
 	out := t.TempDir()

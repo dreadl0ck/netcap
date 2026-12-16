@@ -109,6 +109,12 @@ func (c *Collector) flushAllDecoders() {
 	for _, dec := range c.packetDecoders {
 		numFlushed := dec.FlushCurrentState()
 		totalFlushed += numFlushed
+		if reporter, ok := dec.(interface{ FlushError() error }); ok && reporter.FlushError() != nil {
+			if c.runCancel != nil {
+				c.runCancel()
+			}
+			return
+		}
 	}
 
 	// Flush stream decoders
