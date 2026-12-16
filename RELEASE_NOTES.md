@@ -1,3 +1,23 @@
+## v0.17.0 — connection lifecycle, timing and shareable numerical records
+
+| Area | Change |
+| --- | --- |
+| Connection lifecycle | `Connection.Lifecycle` records SYN, SYN-ACK, handshake ACK, midstream starts, FIN and RST per side, sequence regressions and gaps, late packets, and what decided the client (`DirectionSource`, `DirectionChanges`). A SYN or SYN-ACK now fixes the direction: an earlier-timestamped reply no longer makes the server `SrcIP`. This changed 26 of 135,302 observations in the 4SICS 151021 capture and none in four others. |
+| Timing | `Connection.Timing` gives SYN→SYN-ACK, SYN-ACK→ACK, ClientHello→ServerHello, first payload→response and largest idle gap in every build. Each value has a state (`measured`, `pending`, `missing-peer`, `midstream`, `unobserved`, `not-tcp`, `invalid-clock`, `approximate`), so a missing value is not reported as zero. JA4L fingerprints still need the `ja4plus` tag. |
+| Duration | `Activity.ProductiveDurationNS` (`zeek-closed-v1`) excludes packets after both FINs or more than 5 s after the first RST. It matched Zeek 9.0.2 within 1 µs on 237 of 238, 208 of 211 and 70 of 93 TCP connections in three test captures; 22 of the 27 mismatches are connections Zeek splits. `Activity` also records input ordinals, first/last payload per side and `TerminationReason`. |
+| Offline snapshots | `-connection-snapshot-interval` and `-connection-snapshot-packets` write changed Connection records at capture-time or packet-count boundaries. `Connection.Checkpoint` records the input ordinal, reason and final flag. Output is the same with 1, 4 and 16 workers, in memory and spilled. |
+| Packet prefixes and statistics | `-connection-prefix N` (at most 64) adds the first N packets of each observation; `-connection-statistics` adds per-direction size and gap statistics, bursts and idle periods in fixed memory. On the 2017-09-19 exercise capture all 335 observations matched TShark. |
+| Numerical profile | `-observation-profile numerical` writes only allowlisted Connection fields, with run-scoped `anon:` pseudonyms for addresses and IDs, and turns off outputs that name endpoints. On three captures no output or log contained any of 8,128 addresses, MACs, names or URIs. |
+| Audit stages | `audit-output-stages.json` version 2 lists every compiled decoder with `enabled`, `initialized` and `initError`. A decoder that failed to initialize, a write after its writer closed, or a count mismatch marks the stage `partial`. Each stage reports attempted, accepted, failed and dropped writes. |
+| Errors | A failed Connection write or flush now fails the capture and prevents `audit-output-ready.json`; it used to exit the process or be dropped. |
+| Attribution | `net investigate related -coverage` counts per record type how many records lie in exactly one, several or no Connection observation. `-summaries` aggregates DNS, HTTP, TLS, SSH, SMB, Modbus and MQTT-SN records per owning observation and counts the rest as unattributed. |
+| Rules | PROFINET CM/RTM require an ephemeral source port, so DNS answers to ports 34963/34964 no longer raise critical alerts. New threshold rules detect SMB logon-failure brute force, RDP brute force without SYNs, short-label DNS TXT tunnelling and zero-payload UDP floods. Ubuntu and GNOME connectivity checks no longer raise Empty User Agent or DNS Large Response. `make alert-budgets` passes. |
+| WebUI | netcap-ui 0.14.8 replaces stat cards with one bordered summary strip on the dashboard and data pages and drops the header caption. |
+
+The new protobuf fields (`Connection` 80–85) are ignored by v0.16.25 readers. With default flags, stage record counts, Connection counters and alerts equal v0.16.25 on five local captures, apart from the direction change above. Not included: a shared order across decoders, compact live follow, and an exchange that reuses both the tuple and the client ISN is still reassembled only once.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.25...v0.17.0
+
 ## v0.16.25 — a data dock, a compact dashboard and severity-first alerts
 
 | Area | Change |
