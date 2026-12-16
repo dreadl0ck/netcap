@@ -2,6 +2,7 @@ package collector
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"testing"
 
@@ -24,8 +25,22 @@ func TestHTTPTransactionLinks(t *testing.T) {
 				cfg.DecoderConfig.HTTPExchangeIDs = true
 				cfg.DecoderConfig.IncrementalHTTP = incremental
 				cfg.DecoderConfig.MaxAggregateStateBytes = budget
+				cfg.CaptureEvidence = true
 				if err := New(cfg).CollectPcap(path); err != nil {
 					t.Fatal(err)
+				}
+				manifest := bookJSON[struct {
+					Capabilities []struct {
+						Name    string
+						Enabled bool
+					}
+				}](t, filepath.Join(cfg.DecoderConfig.Out, "capture-manifest.json"))
+				enabled := map[string]bool{}
+				for _, c := range manifest.Capabilities {
+					enabled[c.Name] = c.Enabled
+				}
+				if !enabled["http-transaction-links"] || !enabled["protocol-evidence"] || enabled["connection-snapshot-initial"] {
+					t.Fatalf("manifest capabilities: %v", manifest.Capabilities)
 				}
 				parents := map[string]bool{}
 				for _, c := range bookRecords(t, cfg.DecoderConfig.Out, "Connection", func() *types.Connection { return new(types.Connection) }) {
