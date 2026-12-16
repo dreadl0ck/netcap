@@ -62,9 +62,10 @@ type RuleResponse struct {
 	// GroupBy is read-only: thresholds count per distinct value of these fields.
 	GroupBy  []string `json:"groupBy,omitempty"`
 	FoldCase bool     `json:"foldCase,omitempty"`
-	// DedupeBy, DedupeWindow and CountSuppressed are read-only, like GroupBy.
+	// DedupeBy, DedupeWindow, DedupeOptional and CountSuppressed are read-only, like GroupBy.
 	DedupeBy        []string `json:"dedupeBy,omitempty"`
 	DedupeWindow    int      `json:"dedupeWindow,omitempty"`
+	DedupeOptional  []string `json:"dedupeOptional,omitempty"`
 	CountSuppressed bool     `json:"countSuppressed,omitempty"`
 	// Sequence is read-only here: the UI cannot author an ordered correlation
 	// gate, but a gated rule must not be displayed as an ungated one.
@@ -501,6 +502,7 @@ func (s *Server) handleGetRules(w http.ResponseWriter, r *http.Request) {
 			FoldCase:          rule.FoldCase,
 			DedupeBy:          rule.DedupeBy,
 			DedupeWindow:      rule.DedupeWindow,
+			DedupeOptional:    rule.DedupeOptional,
 			CountSuppressed:   rule.CountSuppressed,
 			Sequence:          rule.Sequence,
 			Actions:           convertActionsToAPI(rule.Actions),
@@ -705,6 +707,7 @@ func (s *Server) handleGetRule(w http.ResponseWriter, r *http.Request, ruleID st
 				FoldCase:          rule.FoldCase,
 				DedupeBy:          rule.DedupeBy,
 				DedupeWindow:      rule.DedupeWindow,
+				DedupeOptional:    rule.DedupeOptional,
 				CountSuppressed:   rule.CountSuppressed,
 				Sequence:          rule.Sequence,
 				Actions:           convertActionsToAPI(rule.Actions),

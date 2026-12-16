@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dreadl0ck/netcap/types"
@@ -29,7 +30,7 @@ var credentialEndpointKey = []string{"SrcIP", "DstIP", "User", "Service"}
 // key within its window, and returns the key. Records missing a key field are
 // not deduplicated and return "".
 func (e *Engine) ruleDedupe(rule *Rule, record types.AuditRecord, scope string) (bool, string) {
-	key, ok := sequenceKey(record, rule.DedupeBy)
+	key, ok := dedupeFieldsKey(record, rule.DedupeBy, rule.DedupeOptional)
 	if ok && rule.FoldCase {
 		key = foldASCII(key)
 	}
@@ -82,4 +83,24 @@ func (e *Engine) ruleDedupe(rule *Rule, record types.AuditRecord, scope string) 
 	}
 	state.seen[key] = state.lru.PushBack(&dedupeEntry{key: key, at: now})
 	return false, key
+}
+
+// dedupeFieldsKey is sequenceKey for dedupe_by: a field named in optional may
+// be empty (it is keyed as the empty string); any other empty field still
+// disables deduplication for the record.
+func dedupeFieldsKey(record types.AuditRecord, fields, optional []string) (string, bool) {
+	if len(optional) == 0 {
+		return sequenceKey(record, fields)
+	}
+	var b strings.Builder
+	for _, field := range fields {
+		value := extractStringField(record, field)
+		if value == "" && !slices.Contains(optional, field) {
+			return "", false
+		}
+		b.WriteString(strconv.Itoa(len(value)))
+		b.WriteByte(':')
+		b.WriteString(value)
+	}
+	return b.String(), true
 }
