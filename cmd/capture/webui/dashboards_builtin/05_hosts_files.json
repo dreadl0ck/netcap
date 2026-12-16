@@ -12,7 +12,7 @@
       "description": "Hosts ranked by packet volume. Top talkers are usually the priority pivots for investigation: noisy clients, busy servers and unmonitored infra appear here.",
       "auditType": "Host",
       "field": "NumPackets",
-      "chartType": "bar",
+      "chartType": "jitter",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 0, "w": 6, "h": 4 }
@@ -23,7 +23,7 @@
       "description": "OUI-derived hardware vendors of devices observed on the LAN. Unexpected vendors (consumer gear in a server VLAN, IoT in a corporate net) point to rogue or shadow-IT devices.",
       "auditType": "DeviceProfile",
       "field": "DeviceManufacturer",
-      "chartType": "pie",
+      "chartType": "treemap",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 0, "w": 6, "h": 4 }
@@ -34,7 +34,7 @@
       "description": "Inventory of software products fingerprinted on the wire (banners, headers, TLS, DPI). Cross-reference with the Vulnerability records to spot exposed versions.",
       "auditType": "Software",
       "field": "Product",
-      "chartType": "wordcloud",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 4, "w": 6, "h": 4 }
@@ -45,7 +45,7 @@
       "description": "Share of detected software linked to at least one CVE in our local database. A high true-share is a strong signal that the environment is not patched.",
       "auditType": "Software",
       "field": "HasKnownVulnerabilities",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 4, "w": 6, "h": 4 }
@@ -56,7 +56,7 @@
       "description": "File-content categories detected by Google Magika across extracted artifacts. Executables, scripts or archives appearing on unexpected channels (mail, HTTP) deserve attention.",
       "auditType": "File",
       "field": "MagikaLabel",
-      "chartType": "pie",
+      "chartType": "treemap",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 8, "w": 6, "h": 4 }
@@ -67,7 +67,7 @@
       "description": "Share of extracted files identified as Windows PE binaries. Any non-zero share warrants a hash check against malware reputation services.",
       "auditType": "File",
       "field": "IsPEExecutable",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 8, "w": 6, "h": 4 }

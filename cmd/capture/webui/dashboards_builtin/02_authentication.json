@@ -12,7 +12,7 @@
       "description": "Which services leak credentials on the wire (HTTP, FTP, POP3, SMB, RADIUS, …). Anything other than encrypted services is a critical leak that should be remediated.",
       "auditType": "Secret",
       "field": "Service",
-      "chartType": "pie",
+      "chartType": "treemap",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 0, "w": 6, "h": 4 }
@@ -23,7 +23,7 @@
       "description": "Distribution of hash schemes captured (NTLMv2, Kerberos AS-REP, MD5, …). Highlights weak schemes (LM, MD5) that can be cracked with commodity hardware.",
       "auditType": "Secret",
       "field": "HashType",
-      "chartType": "bar",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 0, "w": 6, "h": 4 }
@@ -34,7 +34,7 @@
       "description": "Ratio of successful to failed authentication events. A high failure share is a strong indicator of password-spraying or credential-stuffing campaigns.",
       "auditType": "Secret",
       "field": "AuthSuccess",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 4, "w": 6, "h": 4 }
@@ -45,18 +45,18 @@
       "description": "Most-frequent usernames seen in authentication traffic. Familiar admin / service accounts (admin, root, svc_*) appearing here are common targets for guessing attacks.",
       "auditType": "Secret",
       "field": "User",
-      "chartType": "wordcloud",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 4, "w": 6, "h": 4 }
     },
     {
       "id": "auth-attempts-trend",
-      "title": "Authentication Attempts Over Time",
-      "description": "Auth-attempt counts per record. Bursts correlate with credential-stuffing windows; a flat baseline indicates routine auth traffic.",
+      "title": "Authentication Attempts per Record",
+      "description": "Each dot shows the number of attempts in a record. Horizontal jitter separates repeated counts.",
       "auditType": "Secret",
       "field": "AuthAttempts",
-      "chartType": "line",
+      "chartType": "jitter",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 8, "w": 6, "h": 4 }
@@ -67,7 +67,7 @@
       "description": "Authorization header schemes seen on HTTP (Bearer, Basic, Digest, NTLM, …). Basic over plain HTTP is a critical credential leak; NTLM exposure enables Pass-the-Hash.",
       "auditType": "HTTP",
       "field": "AuthorizationType",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 8, "w": 6, "h": 4 }

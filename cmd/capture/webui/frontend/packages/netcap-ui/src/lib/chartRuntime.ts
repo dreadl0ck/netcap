@@ -3,12 +3,15 @@ import { use, registerMap, init as createChart } from 'echarts/core';
 import { BarChart,LineChart,ScatterChart,PieChart,RadarChart,FunnelChart,CustomChart,EffectScatterChart,GraphChart,SankeyChart,SunburstChart,TreemapChart } from 'echarts/charts';
 import { GridComponent,TitleComponent,TooltipComponent,LegendComponent,DataZoomComponent,GraphicComponent,ToolboxComponent,GeoComponent,RadarComponent } from 'echarts/components';
 import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
+import { ChordChart, HeatmapChart } from 'echarts/charts';
+import { MatrixComponent, VisualMapComponent } from 'echarts/components';
 export function init(...args: Parameters<typeof createChart>) {
   install();
   return createChart(...args);
 }
 
 function install(){
+  use([ChordChart, HeatmapChart, MatrixComponent, VisualMapComponent]);
   use([CanvasRenderer,SVGRenderer,GridComponent,TitleComponent,TooltipComponent,LegendComponent,DataZoomComponent,GraphicComponent,ToolboxComponent,GeoComponent,RadarComponent,BarChart,LineChart,ScatterChart,PieChart,RadarChart,FunnelChart,CustomChart,EffectScatterChart,GraphChart,SankeyChart,SunburstChart,TreemapChart]);
 }
 

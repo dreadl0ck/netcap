@@ -121,6 +121,13 @@ func (cg *ChartGenerator) GenerateChartFromDirs(outDirs []string) (*displayChart
 		return nil, fmt.Errorf("no output directories provided")
 	}
 
+	switch cg.chartType {
+	case "chord", "matrix":
+		return cg.hostPairs(outDirs)
+	case "rank", "treemap", "ring":
+		return cg.generateCategoricalChartFromDirs(outDirs)
+	}
+
 	// Probe field type using the first dir that has the file. Audit record
 	// schemas are identical across captures, so a single probe is enough.
 	var probeReader *AuditRecordReader
@@ -191,7 +198,7 @@ func (cg *ChartGenerator) generateNumericChartFromDirs(outDirs []string) (*displ
 	}
 	kind := cg.chartType
 	switch kind {
-	case "bar", "area", "scatter", "funnel", "radar":
+	case "bar", "area", "scatter", "funnel", "radar", "beeswarm", "jitter":
 	default:
 		kind = "line"
 	}
@@ -217,7 +224,7 @@ func (cg *ChartGenerator) generateCategoricalChartFromDirs(outDirs []string) (*d
 
 	kind := cg.chartType
 	switch kind {
-	case "bar", "wordcloud", "funnel", "graph":
+	case "bar", "wordcloud", "funnel", "graph", "rank", "treemap", "ring":
 	default:
 		kind = "pie"
 	}
@@ -330,6 +337,66 @@ func (cg *ChartGenerator) collectNumericDataMulti(outDirs []string) ([]dataPoint
 // stopping once the total record count reaches maxDataPoints.
 func (cg *ChartGenerator) collectCategoricalDataMulti(outDirs []string) (map[string]int, error) {
 	counts := make(map[string]int)
+	err := cg.visitValues(outDirs, func(msg any) bool {
+		value, err := extractStringField(msg, cg.field)
+		if err != nil || value == "" {
+			return false
+		}
+		if len(value) > 100 {
+			cg.Coverage.TruncatedLabels++
+			value = value[:100] + "..."
+		}
+		counts[value]++
+		return true
+	})
+	return counts, err
+}
+
+func (cg *ChartGenerator) hostPairs(dirs []string) (*displayChart, error) {
+	if cg.auditType != "Connection" {
+		return nil, fmt.Errorf("host charts require Connection records")
+	}
+	type pair struct{ source, target string }
+	counts := make(map[pair]int)
+	activity := make(map[string]int)
+	cg.maxDataPoints = min(cg.maxDataPoints, 5000)
+	cg.Coverage.PointLimit = cg.maxDataPoints
+	err := cg.visitValues(dirs, func(msg any) bool {
+		conn, ok := msg.(*netcaptypes.Connection)
+		if !ok || conn.SrcIP == "" || conn.DstIP == "" {
+			return false
+		}
+		counts[pair{conn.SrcIP, conn.DstIP}]++
+		activity[conn.SrcIP]++
+		activity[conn.DstIP]++
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(counts) == 0 {
+		return nil, errNoChartData
+	}
+	limit := 24
+	if cg.chartType == "matrix" {
+		limit = 12
+	}
+	var nodes []displayPoint
+	for _, host := range topCategories(activity, limit) {
+		nodes = append(nodes, displayPoint{Name: host.key})
+	}
+	var links []displayLink
+	for _, src := range nodes {
+		for _, dst := range nodes {
+			if n := counts[pair{src.Name, dst.Name}]; n > 0 {
+				links = append(links, displayLink{Source: src.Name, Target: dst.Name, Value: float32(n)})
+			}
+		}
+	}
+	return cg.dataset(cg.chartType, nodes, links), nil
+}
+
+func (cg *ChartGenerator) visitValues(outDirs []string, accept func(any) bool) error {
 	totalRecords := 0
 	for _, dir := range outDirs {
 		if totalRecords >= cg.maxDataPoints {
@@ -342,11 +409,11 @@ func (cg *ChartGenerator) collectCategoricalDataMulti(outDirs []string) (map[str
 				cg.Coverage.AbsentSources++
 				continue
 			}
-			return nil, err
+			return err
 		}
 		if _, err := reader.ReadHeader(); err != nil {
 			reader.Close()
-			return nil, err
+			return err
 		}
 		cg.Coverage.SourcesRead++
 		for totalRecords < cg.maxDataPoints {
@@ -356,25 +423,18 @@ func (cg *ChartGenerator) collectCategoricalDataMulti(outDirs []string) (map[str
 			}
 			if err != nil {
 				reader.Close()
-				return nil, err
+				return err
 			}
-			value, err := extractStringField(msg, cg.field)
-			if err != nil || value == "" {
-				continue
+			if accept(msg) {
+				totalRecords++
 			}
-			if len(value) > 100 {
-				cg.Coverage.TruncatedLabels++
-				value = value[:100] + "..."
-			}
-			counts[value]++
-			totalRecords++
 		}
 		reader.Close()
 	}
 	cg.Coverage.ValuesKnown = true
 	cg.Coverage.RenderedValues = totalRecords
 	cg.Coverage.LimitReached = totalRecords >= cg.maxDataPoints
-	return counts, nil
+	return nil
 }
 
 // isFieldNumeric checks if the specified field is numeric

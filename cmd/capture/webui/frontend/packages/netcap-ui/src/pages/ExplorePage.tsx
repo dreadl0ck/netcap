@@ -40,6 +40,7 @@ import {
   BarChart as BarChartIcon,
   ShowChart as ShowChartIcon,
   ScatterPlot as ScatterPlotIcon,
+  Grain, BlurOn,
   PieChart as PieChartIcon,
   Timeline as TimelineIcon,
   FilterList as FunnelIcon,
@@ -81,6 +82,8 @@ const CHART_TYPES = [
   { value: 'bar', label: 'Bar Chart', icon: <BarChartIcon />, description: 'Vertical bars for comparison', forNumeric: true, forCategorical: true },
   { value: 'area', label: 'Area Chart', icon: <TimelineIcon />, description: 'Filled area under line', forNumeric: true },
   { value: 'scatter', label: 'Scatter Plot', icon: <ScatterPlotIcon />, description: 'Individual data points', forNumeric: true },
+  { value: 'beeswarm', label: 'Beeswarm', icon: <BlurOn />, description: 'Separate overlapping values', forNumeric: true },
+  { value: 'jitter', label: 'Jitter', icon: <Grain />, description: 'Spread dense values horizontally', forNumeric: true },
   { value: 'funnel', label: 'Funnel Chart', icon: <FunnelIcon />, description: 'Value progression funnel', forNumeric: true, forCategorical: true },
   { value: 'radar', label: 'Radar Chart', icon: <RadarIcon />, description: 'Multi-dimensional comparison', forNumeric: true },
   
@@ -629,6 +632,7 @@ export default function Explore() {
               }}>{availableChartTypes.map((type) => (
                 <ToggleButton key={type.value} 
                   value={type.value}
+                  aria-label={translate(type.label)} title={translate(type.label)}
                   sx={{ 
                     textTransform: 'none',
                     minWidth: { xs: 48, xl: 'auto' },

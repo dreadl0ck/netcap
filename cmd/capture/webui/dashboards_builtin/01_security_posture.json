@@ -12,7 +12,7 @@
       "description": "Distribution of triggered detection rules by severity. A growing share of high or critical alerts means active threats requiring triage.",
       "auditType": "Alert",
       "field": "Severity",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 0, "w": 6, "h": 4 }
@@ -23,7 +23,7 @@
       "description": "Rule names firing most often. Reveals the dominant attack patterns in the capture and helps surface noisy or low-fidelity rules that need tuning.",
       "auditType": "Alert",
       "field": "RuleName",
-      "chartType": "bar",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 0, "w": 6, "h": 4 }
@@ -34,7 +34,7 @@
       "description": "Which network protocols generated the most alerts. Concentrated activity on a single protocol (HTTP, DNS, SMB, etc.) is a strong pivot point for investigation.",
       "auditType": "Alert",
       "field": "Protocol",
-      "chartType": "pie",
+      "chartType": "treemap",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 4, "w": 6, "h": 4 }
@@ -45,7 +45,7 @@
       "description": "CVSS v2 score distribution across vulnerable software detected on the wire. A heavy upper tail (7.0+) indicates serious exposure that warrants immediate patching.",
       "auditType": "Vulnerability",
       "field": "V2Score",
-      "chartType": "bar",
+      "chartType": "beeswarm",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 4, "w": 6, "h": 4 }
@@ -56,7 +56,7 @@
       "description": "Platforms (windows / linux / php / multiple / …) for which Exploit-DB matched the observed software. Identifies which OS or runtime in your environment is most exposed.",
       "auditType": "Exploit",
       "field": "Platform",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 8, "w": 6, "h": 4 }
@@ -67,7 +67,7 @@
       "description": "Frequency of MITRE ATT&CK technique tags from triggered rules. Indicates which kill-chain stages (initial access, execution, exfiltration, …) were exercised in the capture.",
       "auditType": "Alert",
       "field": "MITRE",
-      "chartType": "wordcloud",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 8, "w": 6, "h": 4 }

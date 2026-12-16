@@ -240,7 +240,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
   const allEmpty = !editing && dashboard.charts.length > 0 && visibleCharts.length === 0;
 
   return (
-    <Stack spacing={2}><Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>{dashboard.builtin && <Chip label={i18nText("ui:m_222856f4a1d3d163962b")} size="small" color="secondary" />}<Box sx={{ flex: 1 }} />{editing ? (
+    <Stack spacing={1}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{editing && dashboard.builtin && <Chip label={i18nText("ui:m_222856f4a1d3d163962b")} size="small" variant="outlined" />}<Box sx={{ flex: 1 }} />{editing ? (
           <><Button startIcon={<AddIcon />} onClick={openAddChart} variant="outlined">{i18nText("ui:m_9194f7c4d9b324362224")}</Button><Button startIcon={<SaveIcon />}
               onClick={handleSave}
               variant="contained"
@@ -248,7 +248,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
                   {i18nText("ui:m_0184294accd8324999a3")}
                 </Button></span></Tooltip></>
         ) : (
-          <Button startIcon={<EditIcon />} onClick={() => setEditing(true)} variant="outlined">{i18nText("ui:m_5ecc9e41cd95e17be85f")}</Button>
+          <Button size="small" startIcon={<EditIcon />} onClick={() => setEditing(true)}>{i18nText("ui:m_5ecc9e41cd95e17be85f")}</Button>
         )}</Box>{i18nRenderText(actionError) && (
         <Alert severity="error" onClose={() => setActionError(null)}>{i18nRenderText(actionError)}</Alert>
       )}{dashboard.charts.length === 0 ? (
@@ -269,6 +269,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
             cols={{ lg: dashboard.gridCols || 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
             rowHeight={dashboard.rowHeight || 80}
             margin={[12, 12]}
+            containerPadding={[0, 0]}
             isDraggable={editing && breakpoint === 'lg'}
             isResizable={editing && breakpoint === 'lg'}
             draggableHandle=".dashboard-tile-header"

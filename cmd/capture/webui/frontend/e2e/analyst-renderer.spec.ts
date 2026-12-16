@@ -4,7 +4,7 @@ import { build } from 'vite';
 test('renderer-local: coverage survives actual ECharts SVG and PNG exports', async ({ page, baseURL }) => {
   const unexpected: string[] = [], errors: string[] = [];
   page.on('pageerror', error => errors.push(error.stack || error.message));
-  const bundle = await build({configFile:false,envDir:false,define:{'process.env.NODE_ENV':'"production"'},logLevel:'error',build:{write:false,copyPublicDir:false,
+  const bundle = await build({configFile:false,envDir:false,define:{'process.env.NODE_ENV':'"production"'},logLevel:'error',build:{target:'es2022',write:false,copyPublicDir:false,
     lib:{entry:'e2e/renderer.ts',formats:['iife'],name:'renderer'},rollupOptions:{output:{inlineDynamicImports:true}}}});
   const code = [bundle].flat().flatMap(b=>'output' in b ? b.output : []).find(chunk=>chunk.type==='chunk')!.code;
   const html = '<!doctype html><div id="svg" style="width:800px;height:400px"></div><div id="canvas" style="width:800px;height:400px"></div><script src="/renderer.js"></script>';

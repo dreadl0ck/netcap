@@ -12,7 +12,7 @@
       "description": "Distribution of TLS clients by JA4 fingerprint. Rare or unique fingerprints in your environment frequently belong to malware, RAT or research-tooling rather than legitimate browsers.",
       "auditType": "TLSClientHello",
       "field": "Ja4",
-      "chartType": "wordcloud",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 0, "w": 6, "h": 4 }
@@ -23,7 +23,7 @@
       "description": "Direct hits against the threat-category list (CobaltStrike, Emotet, Metasploit, …). Any non-empty value here is critical and worth a manual review of the matching flow.",
       "auditType": "TLSClientHello",
       "field": "ThreatCategory",
-      "chartType": "pie",
+      "chartType": "treemap",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 0, "w": 6, "h": 4 }
@@ -34,7 +34,7 @@
       "description": "Server-selected TLS versions across observed handshakes. Anything below TLS 1.2 (e.g. TLS 1.0, 1.1, SSLv3) indicates obsolete crypto and downgrade-attack exposure.",
       "auditType": "TLSServerHello",
       "field": "Version",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 4, "w": 6, "h": 4 }
@@ -45,7 +45,7 @@
       "description": "Cipher suites chosen by servers. Concentration of weak ciphers (RC4, 3DES, NULL, EXPORT) means servers in your estate accept downgraded encryption.",
       "auditType": "TLSServerHello",
       "field": "CipherSuite",
-      "chartType": "pie",
+      "chartType": "rank",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 4, "w": 6, "h": 4 }
@@ -56,7 +56,7 @@
       "description": "Share of certificates that are self-signed. A meaningful share indicates dev/test infrastructure, MITM proxies, or attacker-operated infra leaking into production traffic.",
       "auditType": "TLSCertificate",
       "field": "IsSelfSigned",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 8, "w": 6, "h": 4 }
@@ -67,7 +67,7 @@
       "description": "Distribution of certificate signature algorithms. MD5 / SHA-1 signatures are deprecated; their presence indicates outdated PKI or rogue certificate authorities.",
       "auditType": "TLSCertificate",
       "field": "SignatureAlgorithm",
-      "chartType": "bar",
+      "chartType": "treemap",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 8, "w": 6, "h": 4 }

@@ -47,6 +47,8 @@ import LabelIcon from '@mui/icons-material/Label';
 import LabelOffIcon from '@mui/icons-material/LabelOff';
 import PublicIcon from '@mui/icons-material/Public';
 import ScatterPlotIcon from '@mui/icons-material/ScatterPlot';
+import DonutLarge from '@mui/icons-material/DonutLarge';
+import GridOn from '@mui/icons-material/GridOn';
 import HubIcon from '@mui/icons-material/Hub';
 import Layout from '../components/Layout';
 import FileSelectorHeader from '../components/FileSelectorHeader';
@@ -72,6 +74,8 @@ const CHART_TYPES = [
   { value: 'geo', label: 'Geo Map', icon: <PublicIcon /> },
   { value: 'scatter3d', label: '3D Scatter', icon: <ScatterPlotIcon /> },
   { value: 'hosts-graph', label: 'Hosts Graph', icon: <HubIcon /> },
+  { value: 'chord', label: 'Host Chord', icon: <DonutLarge /> },
+  { value: 'matrix', label: 'Host Matrix', icon: <GridOn /> },
 ];
 
 export default function Visualize() {
@@ -280,6 +284,8 @@ export default function Visualize() {
           return `${backend}/api/visualize/geo`;
         case 'scatter3d':
           return `${backend}/api/visualize/scatter3d`;
+        case 'chord':
+        case 'matrix':
         case 'hosts-graph':
           return `${backend}/api/visualize/hosts-graph`;
         default:
@@ -293,7 +299,9 @@ export default function Visualize() {
     const params = new URLSearchParams({ showLegend: showLegend.toString() });
     
     // Add maxNodes parameter for hosts-graph
-    if (selectedChartType === 'hosts-graph') {
+    if (selectedChartType === 'matrix' || selectedChartType === 'chord') {
+      params.set('maxNodes', selectedChartType === 'matrix' ? '12' : '30');
+    } else if (selectedChartType === 'hosts-graph') {
       params.append('maxNodes', maxNodes.toString());
     }
     
@@ -355,6 +363,7 @@ export default function Visualize() {
             }}>{CHART_TYPES.map((type) => (
               <ToggleButton key={type.value} 
                 value={type.value}
+                aria-label={i18nText(type.label)} title={i18nText(type.label)}
                 sx={{
                   px: { xs: 1, xl: 2 },
                   minWidth: { xs: 48, xl: 'auto' },
@@ -460,6 +469,7 @@ export default function Visualize() {
             )}{/* ECharts-based visualizations (Sankey, Treemap, Bar3D, Graph, Geo, Scatter3D, Hosts Graph) */}{chartUrl && (
               <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', minHeight: 400 }}><DataChart key={chartRefreshKey}
                     src={chartUrl}
+                    hostView={selectedChartType === 'matrix' || selectedChartType === 'chord' ? selectedChartType : undefined}
                     style={{
                       position: 'absolute',
                       top: 0,
