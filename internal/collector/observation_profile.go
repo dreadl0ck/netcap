@@ -49,6 +49,9 @@ func (c *Collector) validateObservationProfile() error {
 		}
 	}
 	sort.Strings(conflicts)
+	if strings.TrimSpace(d.IncludeDecoders) == "" {
+		return fmt.Errorf("numerical profile requires -include with Connection and only allowlisted numerical decoders (DNS, NTP, ENIP, DeviceProfile, or stream decoders with -protocol-evidence), e.g. -include Connection")
+	}
 	if len(conflicts) > 0 {
 		return fmt.Errorf("numerical profile conflicts with %s", strings.Join(conflicts, ", "))
 	}
