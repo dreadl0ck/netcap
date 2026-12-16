@@ -524,6 +524,8 @@ message Connection {
   ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
   ConnectionStatistics Statistics = 85; // Opt-in with -connection-statistics.
   ConnectionProtocolCounts ProtocolCounts = 86; // Accepted protocol records at this checkpoint.
+  string ObservationQuality = 87; // complete or incomplete (a known gap in what was observed); empty on legacy records.
+  repeated string ObservationQualityReasons = 88; // midstream, sequence-gap, timestamps-unavailable or capture-stopped.
 }
 
 message ConnectionProtocolCounts {
@@ -642,9 +644,9 @@ message ConnectionActivity {
 }
 
 message ConnectionCheckpoint {
-  uint64 InputPacketOrdinal = 1; // Last admitted source record at the barrier.
+  uint64 InputPacketOrdinal = 1; // Last source record represented: the barrier's last admitted record, or the first packet for an initial snapshot.
   uint64 ObservationGeneration = 2;
-  string Reason = 3; // interval, packets, eof or stopped
+  string Reason = 3; // initial (state after the observation's first packet), interval, packets, eof or stopped
   int64 WatermarkNS = 4;
   bool HasWatermark = 5;
   int64 SnapshotAtNS = 6;

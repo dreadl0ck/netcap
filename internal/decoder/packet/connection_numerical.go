@@ -133,5 +133,7 @@ func numericalConnection(c *types.Connection, key []byte) *types.Connection {
 		Prefix:                      c.Prefix,
 		Statistics:                  c.Statistics,
 		ProtocolCounts:              c.ProtocolCounts,
+		ObservationQuality:          c.ObservationQuality,
+		ObservationQualityReasons:   c.ObservationQualityReasons,
 	}
 }

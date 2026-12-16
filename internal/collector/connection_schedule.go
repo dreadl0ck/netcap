@@ -42,6 +42,7 @@ func (c *Collector) validateConnectionSchedule() error {
 }
 
 func (c *Collector) bindConnectionSchedule() error {
+	packet.EnableInitialSnapshots(c.config.ConnectionSnapshotInterval > 0 || c.config.ConnectionSnapshotPackets > 0)
 	if c.config.ConnectionSnapshotInterval == 0 && c.config.ConnectionSnapshotPackets == 0 && !c.config.DecoderConfig.ProtocolEvidence {
 		return nil
 	}

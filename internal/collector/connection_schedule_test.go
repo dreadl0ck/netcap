@@ -31,10 +31,10 @@ func TestOfflineConnectionSchedule(t *testing.T) {
 					switch mode {
 					case "interval":
 						cfg.ConnectionSnapshotInterval = 2 * time.Second
-						want = []int64{2, 4, 6}
+						want = []int64{1, 2, 4, 6}
 					case "packets":
 						cfg.ConnectionSnapshotPackets = 2
-						want = []int64{2, 4, 6, 6}
+						want = []int64{1, 2, 4, 6, 6}
 					default:
 						want = []int64{6}
 					}
@@ -60,7 +60,7 @@ func TestOfflineConnectionSchedule(t *testing.T) {
 							if mark != nil {
 								t.Fatal(mark)
 							}
-						} else if mark == nil || !mark.HasWatermark || mark.InputPacketOrdinal != uint64(want[i]) || mark.Final != (i == len(rows)-1) {
+						} else if mark == nil || !mark.HasWatermark || mark.InputPacketOrdinal != uint64(want[i]) || mark.Final != (i == len(rows)-1) || (mark.Reason == "initial") != (i == 0) {
 							t.Fatal(mark)
 						}
 						got = append(got, row.String())
