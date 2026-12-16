@@ -26,6 +26,14 @@ Connection files with repeated tuples and no snapshot fields are ambiguous. The 
 
 Defaults limit frame size, decoded input, records, groups and query time. A query that exceeds a limit fails. `/api/flows/query` uses the same engine.
 
+## Offline Connection snapshots
+
+Use `net capture -read trace.pcap -connection-snapshot-interval 2s` for capture-time checkpoints or `-connection-snapshot-packets 10000` for packet-count checkpoints. Choose one schedule and enable the Connection decoder. Both default to zero (final-only).
+
+The first timestamp anchors the intervals. A packet at or beyond a boundary enters the next interval. Late packets never rewind the clock. Each packet-count checkpoint includes the Nth admitted packet. Only changed observations emit at checkpoints; teardown emits a final cumulative record even when counters did not change.
+
+`Connection.Checkpoint` records the input ordinal, tuple generation, reason and final flag. Use `SnapshotAtNS` and `WatermarkNS` only when `HasWatermark` is true. `Final` marks teardown; check capture health separately for partial input. Reconcile by `ObservationID` and `SnapshotSequence` before summing bytes.
+
 ## Collect flow exports
 
 ```sh

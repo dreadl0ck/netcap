@@ -505,6 +505,17 @@ message Connection {
   string TorLikeCertificateSHA256 = 74; // Candidate certificate from this scoped TCP observation.
   string Ja4 = 75; // BSD-licensed TLS client JA4, scoped to this observation.
   string TorEvidence = 76; // dpi, certificate, or client-ja4-sni correlation.
+  ConnectionCheckpoint Checkpoint = 80; // Present only for scheduled offline observations.
+}
+
+message ConnectionCheckpoint {
+  uint64 InputPacketOrdinal = 1; // Last admitted source record at the barrier.
+  uint64 ObservationGeneration = 2;
+  string Reason = 3; // interval, packets, eof or stopped
+  int64 WatermarkNS = 4;
+  bool HasWatermark = 5;
+  int64 SnapshotAtNS = 6;
+  bool Final = 7;
 }
 
 //

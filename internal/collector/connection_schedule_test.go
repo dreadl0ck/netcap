@@ -1,0 +1,76 @@
+package collector
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/dreadl0ck/netcap/types"
+	"github.com/gogo/protobuf/proto"
+	"github.com/gopacket/gopacket/layers"
+)
+
+func TestOfflineConnectionSchedule(t *testing.T) {
+	wire, input := newBookCapture(t)
+	for i, seconds := range []int{0, 1, 2, 1, 8, 9} {
+		wire.offset = time.Duration(seconds)*time.Second - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i)}, "x", false)
+	}
+	for _, mode := range []string{"interval", "packets", "default"} {
+		var reference []string
+		for _, workers := range []int{1, 4, 16} {
+			for _, budget := range []int64{0, 1} {
+				t.Run(fmt.Sprintf("%s/%d/%d", mode, workers, budget), func(t *testing.T) {
+					cfg := ultimateCaptureConfig(t.TempDir(), workers, 0)
+					cfg.DecoderConfig.IncludeDecoders = "Connection"
+					cfg.DecoderConfig.MaxAggregateStateBytes = budget
+					cfg.ReassembleConnections = false
+					var want []int64
+					switch mode {
+					case "interval":
+						cfg.ConnectionSnapshotInterval = 2 * time.Second
+						want = []int64{2, 4, 6}
+					case "packets":
+						cfg.ConnectionSnapshotPackets = 2
+						want = []int64{2, 4, 6, 6}
+					default:
+						want = []int64{6}
+					}
+					var rows []*types.Connection
+					cfg.DecoderConfig.RecordObserver = func(m proto.Message) {
+						if row, ok := m.(*types.Connection); ok {
+							rows = append(rows, proto.Clone(row).(*types.Connection))
+						}
+					}
+					if err := New(cfg).CollectPcap(input); err != nil {
+						t.Fatal(err)
+					}
+					if len(rows) != len(want) {
+						t.Fatalf("got %d snapshots, want %d", len(rows), len(want))
+					}
+					var got []string
+					for i, row := range rows {
+						if row.SnapshotSequence != uint64(i+1) || row.NumPackets64 != want[i] || row.ObservationID != rows[0].ObservationID {
+							t.Fatal(row)
+						}
+						mark := row.Checkpoint
+						if mode == "default" {
+							if mark != nil {
+								t.Fatal(mark)
+							}
+						} else if mark == nil || !mark.HasWatermark || mark.InputPacketOrdinal != uint64(want[i]) || mark.Final != (i == len(rows)-1) {
+							t.Fatal(mark)
+						}
+						got = append(got, row.String())
+					}
+					if reference == nil {
+						reference = got
+					} else if !reflect.DeepEqual(got, reference) {
+						t.Fatalf("worker or storage mismatch: %v vs %v", got, reference)
+					}
+				})
+			}
+		}
+	}
+}

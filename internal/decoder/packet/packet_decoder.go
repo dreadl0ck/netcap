@@ -69,6 +69,7 @@ type (
 		// used to keep track of the number of generated audit records
 		NumRecordsWritten int64
 		flushFailure      atomic.Pointer[error]
+		Checkpoint        *types.ConnectionCheckpoint
 
 		// Name of the decoder
 		Name string
@@ -168,6 +169,7 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 		// reset decoder stat in case it is reinitialized at runtime.
 		d.(*Decoder).NumRecordsWritten = 0
 		d.(*Decoder).flushFailure.Store(nil)
+		d.(*Decoder).Checkpoint = nil
 
 		wg.Add(1)
 

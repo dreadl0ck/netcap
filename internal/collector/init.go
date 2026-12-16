@@ -52,6 +52,9 @@ func (c *Collector) Init() (err error) {
 	if c.initialized {
 		return nil
 	}
+	if err := c.validateConnectionSchedule(); err != nil {
+		return err
+	}
 	if _, err := decoderutils.SelectDecoders([]string(nil), c.config.DecoderConfig.IncludeDecoders, c.config.DecoderConfig.ExcludeDecoders, func(name string) string { return name }, packet.ErrInvalidDecoder); err != nil {
 		return fmt.Errorf("decoder selection: %w", err)
 	}
@@ -289,6 +292,9 @@ func (c *Collector) Init() (err error) {
 	wg.Wait()
 	if err = errors.Join(append(initErrors[:], unknownErr, packetErrorsErr)...); err != nil {
 		return fmt.Errorf("initialize decoders: %w", err)
+	}
+	if err = c.bindConnectionSchedule(); err != nil {
+		return err
 	}
 	if err = c.persistServiceSignatures(); err != nil {
 		return fmt.Errorf("record service signature inventory: %w", err)

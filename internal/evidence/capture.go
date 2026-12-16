@@ -39,15 +39,17 @@ type CaptureConfig struct {
 	SegmentBytes        int64                `json:"segmentBytes,string"`
 	RetentionBytes      int64                `json:"retentionBytes,string"`
 
-	MaxRetainedTCPBytes        int64 `json:"maxRetainedTCPBytes,omitempty,string"`
-	MaxRetainedReassemblyBytes int64 `json:"maxRetainedReassemblyBytes,omitempty,string"`
-	LocalReassemblyPageLoss    bool  `json:"localReassemblyPageLoss,omitempty"`
-	LocalRetainedPayloadLoss   bool  `json:"localRetainedPayloadLoss,omitempty"`
-	LocalCompletionStateLoss   bool  `json:"localCompletionStateLoss,omitempty"`
-	IncrementalHTTP            bool  `json:"incrementalHTTP,omitempty"`
-	MaxRetainedTCPStateBytes   int64 `json:"maxRetainedTCPStateBytes,omitempty,string"`
-	MaxAggregateStateBytes     int64 `json:"maxAggregateStateBytes,omitempty,string"`
-	CaptureTimeIdleExpiry      bool  `json:"captureTimeIdleExpiry,omitempty"`
+	MaxRetainedTCPBytes        int64  `json:"maxRetainedTCPBytes,omitempty,string"`
+	MaxRetainedReassemblyBytes int64  `json:"maxRetainedReassemblyBytes,omitempty,string"`
+	LocalReassemblyPageLoss    bool   `json:"localReassemblyPageLoss,omitempty"`
+	LocalRetainedPayloadLoss   bool   `json:"localRetainedPayloadLoss,omitempty"`
+	LocalCompletionStateLoss   bool   `json:"localCompletionStateLoss,omitempty"`
+	IncrementalHTTP            bool   `json:"incrementalHTTP,omitempty"`
+	MaxRetainedTCPStateBytes   int64  `json:"maxRetainedTCPStateBytes,omitempty,string"`
+	MaxAggregateStateBytes     int64  `json:"maxAggregateStateBytes,omitempty,string"`
+	CaptureTimeIdleExpiry      bool   `json:"captureTimeIdleExpiry,omitempty"`
+	ConnectionSnapshotNS       int64  `json:"connectionSnapshotNs,omitempty,string"`
+	ConnectionSnapshotPackets  uint64 `json:"connectionSnapshotPackets,omitempty,string"`
 }
 
 type CaptureSegment struct {

@@ -142,6 +142,7 @@ type Collector struct {
 	workersWG              sync.WaitGroup
 	workersStopped         bool
 	admittedPackets        uint64
+	snapshots              connectionSchedule
 	admittedBytes          uint64 // captured bytes, excluding wire truncation and file framing
 	start                  time.Time
 
@@ -767,6 +768,9 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	// Capture metadata before transferring ownership to the worker.
 	ref := p.Metadata().CaptureInfo.Timestamp
 	timeAvailable := !inputPacketInfo(p.Metadata().CaptureInfo).NoTimestamp
+	if c.snapshots.decoder != nil && !c.beforeSnapshotPacket(ref, timeAvailable) {
+		return false
+	}
 	if timeAvailable {
 		ref = c.advanceCaptureTime(ref)
 	}
@@ -872,6 +876,12 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	}
 	if c.behaviorEngine != nil {
 		c.behaviorPackets++
+	}
+	if c.snapshots.decoder != nil {
+		c.snapshots.ordinal = ordinal
+		if n := c.config.ConnectionSnapshotPackets; n > 0 && c.admittedPackets%n == 0 {
+			c.snapshotConnections("packets", c.snapshots.watermark)
+		}
 	}
 	if c.config != nil && c.config.ReassembleConnections && c.config.DecoderConfig.FlushEvery > 0 {
 		if c.admittedPackets%uint64(c.config.DecoderConfig.FlushEvery) == 0 {

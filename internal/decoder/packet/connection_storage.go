@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 
 	"github.com/dreadl0ck/netcap/internal/aggregate"
 	"github.com/dreadl0ck/netcap/types"
@@ -123,6 +124,29 @@ func connectionHistoryKey(prefix string, started int64, generation uint64) strin
 	return fmt.Sprintf("%s%016x/%016x", prefix, uint64(started)^(uint64(1)<<63), generation)
 }
 
+func connectionCurrentKey(base string) string {
+	return "connection/current/" + base64.RawURLEncoding.EncodeToString([]byte(base))
+}
+
+// Match EachStable order for scheduled memory snapshots, including archived tuples.
+func sortConnectionKeys(d *Decoder, keys []string) {
+	if d.Checkpoint == nil {
+		sort.Strings(keys)
+		return
+	}
+	order := make(map[string]string, len(keys))
+	for _, key := range keys {
+		c := conns.Items[key]
+		if c.archived {
+			base := key[:strings.LastIndexByte(key, '/')]
+			order[key] = connectionHistoryKey(connectionHistoryPrefix(base), c.startedAt, c.generation)
+		} else {
+			order[key] = connectionCurrentKey(key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool { return order[keys[i]] < order[keys[j]] })
+}
+
 func putStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
 	wire, err := marshalConnection(c)
 	if err != nil {
@@ -137,7 +161,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 	defer func() { credit.apply() }()
 	_ = conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
 		base := id.String()
-		key := "connection/current/" + base64.RawURLEncoding.EncodeToString([]byte(base))
+		key := connectionCurrentKey(base)
 		wire, found, err := tx.Get(key)
 		if err != nil {
 			return err

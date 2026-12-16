@@ -292,6 +292,13 @@ func (c *Collector) FlushAssemblers() {
 
 func (c *Collector) teardown() {
 	c.log.Info("teardown")
+	if c.snapshots.decoder != nil {
+		reason := "stopped"
+		if c.captureComplete {
+			reason = "eof"
+		}
+		c.setConnectionCheckpoint(reason, c.snapshots.watermark, true)
+	}
 
 	var decoders []core.DecoderAPI
 	for _, group := range c.goPacketDecoders {

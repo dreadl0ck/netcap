@@ -207,7 +207,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		for ident := range conns.Items {
 			idents = append(idents, ident)
 		}
-		sort.Strings(idents)
+		sortConnectionKeys(decoder, idents)
 
 		if conf.TorCertificates.NeedsCorrelation() {
 			for _, ident := range idents {
@@ -245,7 +245,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 			idents = append(idents, ident)
 		}
 		// stable output order: Items is a map
-		sort.Strings(idents)
+		sortConnectionKeys(decoder, idents)
 
 		items := make([]*connection, 0, len(idents))
 		for _, ident := range idents {
@@ -827,6 +827,12 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 
 // writeConnectionRecord writes a connection's current state.
 func writeConnectionRecord(decoder *Decoder, conn *connection) error {
+	if decoder.Checkpoint != nil {
+		checkpoint := *decoder.Checkpoint
+		checkpoint.ObservationGeneration = conn.generation
+		conn.Checkpoint = &checkpoint
+		defer func() { conn.Checkpoint = nil }()
+	}
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)

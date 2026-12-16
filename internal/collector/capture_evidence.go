@@ -44,6 +44,8 @@ func (c *Collector) initCaptureEvidence() error {
 		MaxRetainedTCPStateBytes:   c.config.DecoderConfig.MaxRetainedTCPStateBytes,
 		MaxAggregateStateBytes:     c.config.DecoderConfig.MaxAggregateStateBytes,
 		CaptureTimeIdleExpiry:      c.config.DecoderConfig.CaptureTimeIdleExpiry,
+		ConnectionSnapshotNS:       int64(c.config.ConnectionSnapshotInterval),
+		ConnectionSnapshotPackets:  c.config.ConnectionSnapshotPackets,
 		DefragIPv4:                 c.config.DecoderConfig.DefragIPv4,
 		MergePCAPNGSections:        c.config.MergePCAPNGSections,
 		Enrichment:                 c.enrichmentSnapshot,
