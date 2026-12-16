@@ -97,7 +97,8 @@ try {
     const url = new URL(response.url());
     assert.equal(url.searchParams.get('scope'), 'all');
     assert.equal(url.searchParams.has('sessionId'), false);
-    await check(page.frameLocator('iframe[title="Global Geolocation Chart"]').locator('canvas').first()).toBeVisible();
+    assert.equal((await response.json()).kind, 'geo');
+    await check(page.getByRole('img', { name: 'Global Geolocation Chart' }).locator('canvas').first()).toBeVisible();
     await snapshot(page, 'traffic-overview');
   });
 

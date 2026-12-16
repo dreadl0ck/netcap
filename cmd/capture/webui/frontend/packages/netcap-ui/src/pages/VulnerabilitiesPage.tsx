@@ -71,7 +71,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -386,19 +386,19 @@ export default function VulnerabilitiesPage() {
             label={i18nText("ui:m_644712028d971ef007b5")}
             value={affectedHosts.length} /></StatBoxGrid>
         )}{/* Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`severity-${chartRefreshKey}`}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`severity-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/vulnerabilities/severity?showLegend=false`}
                   style={{ width: '100%', height: '100%', border: 'none' }}
-                  title={i18nText("ui:m_714ea990c2d9ee98566c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`top-software-${chartRefreshKey}`}
+                  title={i18nText("ui:m_714ea990c2d9ee98566c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`top-software-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/vulnerabilities/top-vulnerable-software?showLegend=false`}
                   style={{ width: '100%', height: '100%', border: 'none' }}
-                  title={i18nText("ui:m_ee8c75a59c380ebcbdd2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`access-vectors-${chartRefreshKey}`}
+                  title={i18nText("ui:m_ee8c75a59c380ebcbdd2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`access-vectors-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/vulnerabilities/access-vectors?showLegend=false`}
                   style={{ width: '100%', height: '100%', border: 'none' }}
-                  title={i18nText("ui:m_dfa5477f4f7bf1da2202")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`exploit-types-${chartRefreshKey}`}
+                  title={i18nText("ui:m_dfa5477f4f7bf1da2202")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`exploit-types-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/vulnerabilities/exploit-types?showLegend=false`}
                   style={{ width: '100%', height: '100%', border: 'none' }}
-                  title={i18nText("ui:m_6d608c1dc1f52f948211")} /></CardContent></Card></Grid><Grid item xs={12}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`top-affected-hosts-${chartRefreshKey}`}
+                  title={i18nText("ui:m_6d608c1dc1f52f948211")} /></CardContent></Card></Grid><Grid item xs={12}><Card sx={{ height: { xs: 280, md: 'calc(50vh - 80px)' }, minHeight: 230, maxHeight: 400 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`top-affected-hosts-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/vulnerabilities/top-affected-hosts?showLegend=false`}
                   style={{ width: '100%', height: '100%', border: 'none' }}
                   title={i18nText("ui:m_ab88b597d28eef11aa9b")} /></CardContent></Card></Grid></Grid>

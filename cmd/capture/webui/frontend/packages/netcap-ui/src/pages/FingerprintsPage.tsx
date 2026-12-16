@@ -70,7 +70,7 @@ import { useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks'
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -345,7 +345,7 @@ export default function FingerprintsPage() {
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><RouterIcon color="info" /><Box><Typography variant="caption" color="text.secondary">DHCP
                     </Typography><Typography variant="h6">{dhcpCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid></Grid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_31142c201f82028f078c")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_31142c201f82028f078c")}
                   key={`type-distribution-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/type-distribution?showLegend=false`}
                   style={{
@@ -353,7 +353,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_4eea05d33ee0dba079ac")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_3bf81207065c3d1d0f50")}
+                  title={i18nText("ui:m_4eea05d33ee0dba079ac")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_3bf81207065c3d1d0f50")}
                   key={`top-ja4-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/top-ja4`}
                   style={{
@@ -361,7 +361,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_8978091ad22768c05ab6")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_9a2b6507d8ae9b1e1598")}
+                  title={i18nText("ui:m_8978091ad22768c05ab6")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_9a2b6507d8ae9b1e1598")}
                   key={`top-ja4ssh-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/top-ja4ssh`}
                   style={{
@@ -369,7 +369,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_70e822ed966f0a288768")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_1d73e8350464e4745ed2")}
+                  title={i18nText("ui:m_70e822ed966f0a288768")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_1d73e8350464e4745ed2")}
                   key={`hosts-per-fingerprint-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/hosts-per-fingerprint`}
                   style={{

@@ -22,12 +22,9 @@ package webui
 import (
 	"net/http"
 	"strings"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleDomainsTopByQueries returns HTML for bar chart showing top domains by query count
+// handleDomainsTopByQueries returns display data for bar chart showing top domains by query count
 func (s *Server) handleDomainsTopByQueries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -46,17 +43,10 @@ func (s *Server) handleDomainsTopByQueries(w http.ResponseWriter, r *http.Reques
 	showLegend := showLegendStr == "true"
 
 	chart := generateDomainsTopByQueriesChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleDomainsTLDs returns HTML for pie chart showing TLD distribution
+// handleDomainsTLDs returns display data for pie chart showing TLD distribution
 func (s *Server) handleDomainsTLDs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -75,17 +65,10 @@ func (s *Server) handleDomainsTLDs(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr != "false"
 
 	chart := generateDomainsTLDsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleDomainsRecordTypes returns HTML for bar chart showing DNS record type distribution
+// handleDomainsRecordTypes returns display data for bar chart showing DNS record type distribution
 func (s *Server) handleDomainsRecordTypes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -104,17 +87,10 @@ func (s *Server) handleDomainsRecordTypes(w http.ResponseWriter, r *http.Request
 	showLegend := showLegendStr == "true"
 
 	chart := generateDomainsRecordTypesChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleDomainsSubdomainDistribution returns HTML for sunburst chart showing subdomain hierarchy
+// handleDomainsSubdomainDistribution returns display data for sunburst chart showing subdomain hierarchy
 func (s *Server) handleDomainsSubdomainDistribution(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -133,18 +109,11 @@ func (s *Server) handleDomainsSubdomainDistribution(w http.ResponseWriter, r *ht
 	showLegend := showLegendStr == "true"
 
 	chart := generateDomainsSubdomainDistributionChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateDomainsTopByQueriesChart creates a bar chart showing top domains by query count
-func generateDomainsTopByQueriesChart(outDir string, showLegend bool) *charts.Bar {
+func generateDomainsTopByQueriesChart(outDir string, showLegend bool) *displayChart {
 	domains, err := readDomains(outDir)
 	if err != nil {
 		domains = []DomainSummary{}
@@ -156,8 +125,8 @@ func generateDomainsTopByQueriesChart(outDir string, showLegend bool) *charts.Ba
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topDomains))
-	queriesData := make([]opts.BarData, 0, len(topDomains))
-	clientsData := make([]opts.BarData, 0, len(topDomains))
+	queriesData := make([]displayPoint, 0, len(topDomains))
+	clientsData := make([]displayPoint, 0, len(topDomains))
 
 	for _, domain := range topDomains {
 		label := domain.Domain
@@ -166,61 +135,15 @@ func generateDomainsTopByQueriesChart(outDir string, showLegend bool) *charts.Ba
 			label = label[:37] + "..."
 		}
 		xAxis = append(xAxis, label)
-		queriesData = append(queriesData, opts.BarData{Value: domain.QueryCount})
-		clientsData = append(clientsData, opts.BarData{Value: domain.UniqueClients})
+		queriesData = append(queriesData, displayPoint{Value: domain.QueryCount})
+		clientsData = append(clientsData, displayPoint{Value: domain.UniqueClients})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Domains by Query Count",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Queries", queriesData).
-		AddSeries("Unique Clients", clientsData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Domains by Query Count", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Queries", Data: queriesData}, {Name: "Unique Clients", Data: clientsData}}}
 }
 
 // generateDomainsTLDsChart creates a pie chart showing TLD distribution
-func generateDomainsTLDsChart(outDir string, showLegend bool) *charts.Pie {
+func generateDomainsTLDsChart(outDir string, showLegend bool) *displayChart {
 	domains, err := readDomains(outDir)
 	if err != nil {
 		domains = []DomainSummary{}
@@ -256,12 +179,12 @@ func generateDomainsTLDsChart(outDir string, showLegend bool) *charts.Pie {
 	}
 
 	// Prepare data (top 10 + "Other")
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	limit := 10
 	otherCount := 0
 	for i, tld := range tlds {
 		if i < limit {
-			pieData = append(pieData, opts.PieData{
+			pieData = append(pieData, displayPoint{
 				Name:  "." + tld.name,
 				Value: tld.count,
 			})
@@ -270,56 +193,18 @@ func generateDomainsTLDsChart(outDir string, showLegend bool) *charts.Pie {
 		}
 	}
 	if otherCount > 0 {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  "Other",
-			Label: chartOwnedLabel("Other"),
+			Label: ownedText("Other"),
 			Value: otherCount,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Level Domains (TLDs)",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("TLDs", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Top Level Domains (TLDs)", ShowLegend: showLegend, Series: []displaySeries{{Name: "TLDs", Data: pieData}}}
 }
 
 // generateDomainsRecordTypesChart creates a bar chart showing DNS record type distribution
-func generateDomainsRecordTypesChart(outDir string, showLegend bool) *charts.Bar {
+func generateDomainsRecordTypesChart(outDir string, showLegend bool) *displayChart {
 	domains, err := readDomains(outDir)
 	if err != nil {
 		domains = []DomainSummary{}
@@ -360,62 +245,18 @@ func generateDomainsRecordTypesChart(outDir string, showLegend bool) *charts.Bar
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topRecordTypes))
-	barData := make([]opts.BarData, 0, len(topRecordTypes))
+	barData := make([]displayPoint, 0, len(topRecordTypes))
 
 	for _, rt := range topRecordTypes {
 		xAxis = append(xAxis, rt.name)
-		barData = append(barData, opts.BarData{Value: rt.count})
+		barData = append(barData, displayPoint{Value: rt.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "DNS Record Types",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 0,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Query Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "15%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Queries", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "DNS Record Types", ShowLegend: showLegend, Categories: xAxis, YName: "Query Count", Series: []displaySeries{{Name: "Queries", Data: barData}}}
 }
 
 // generateDomainsSubdomainDistributionChart creates a pie chart showing subdomain vs domain distribution
-func generateDomainsSubdomainDistributionChart(outDir string, showLegend bool) *charts.Pie {
+func generateDomainsSubdomainDistributionChart(outDir string, showLegend bool) *displayChart {
 	domains, err := readDomains(outDir)
 	if err != nil {
 		domains = []DomainSummary{}
@@ -432,48 +273,10 @@ func generateDomainsSubdomainDistributionChart(outDir string, showLegend bool) *
 	}
 
 	// Prepare data
-	pieData := []opts.PieData{
-		{Name: "Root Domains", Value: rootDomainQueries, Label: chartOwnedLabel("Root Domains")},
-		{Name: "Subdomains", Value: subdomainQueries, Label: chartOwnedLabel("Subdomains")},
+	pieData := []displayPoint{
+		{Name: "Root Domains", Value: rootDomainQueries, Label: ownedText("Root Domains")},
+		{Name: "Subdomains", Value: subdomainQueries, Label: ownedText("Subdomains")},
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Subdomain Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Domains", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Subdomain Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Domains", Data: pieData}}}
 }

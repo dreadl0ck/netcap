@@ -32,7 +32,7 @@
     "@fontsource/space-grotesk": "^5.2.8",
     "@mui/icons-material": "^7.3.11",
     "@mui/material": "^7.3.11",
-    "echarts": "^6.1.0",
+    "echarts": "6.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-grid-layout": "^2.3.0",

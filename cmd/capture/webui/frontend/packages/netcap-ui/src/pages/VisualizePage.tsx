@@ -55,7 +55,7 @@ import { getBackendUrl, type ProtocolHierarchyResponse } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, message as i18nMessage, richText as i18nRichText, getLocale as getUILocale, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { errorText } from "../lib/i18n";
@@ -458,7 +458,7 @@ export default function Visualize() {
         )}{/* Chart Display */}<Grid item xs={12} lg={selectedChartType === 'sankey' ? 8 : 12} sx={{ order: { xs: 1, lg: 2 } }}><Paper sx={{ p: selectedChartType === 'sankey' ? 3 : 2, height: selectedChartType === 'sankey' ? 'calc(100vh - 300px)' : 'calc(100vh - 180px)', display: 'flex', flexDirection: 'column' }}><Typography variant="h6" gutterBottom sx={{ mb: selectedChartType === 'sankey' ? 2 : 1 }}>{i18nText(CHART_TYPES.find(ct => ct.value === selectedChartType)?.label) || i18nText("ui:m_46a724cb27ec45224ed4")}</Typography>{i18nRenderText(error) && (
               <Alert severity="error" sx={{ mb: 2 }}>{i18nRenderText(error)}</Alert>
             )}{/* ECharts-based visualizations (Sankey, Treemap, Bar3D, Graph, Geo, Scatter3D, Hosts Graph) */}{chartUrl && (
-              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', minHeight: 400 }}><ChartFrame key={chartRefreshKey}
+              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', minHeight: 400 }}><DataChart key={chartRefreshKey}
                     src={chartUrl}
                     style={{
                       position: 'absolute',

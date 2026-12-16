@@ -70,7 +70,7 @@ import { HTTPReassemblyNotice } from '../components/RecordSemantics';
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -518,7 +518,7 @@ export default function HTTPPage() {
             activeColor="info"
             learnHint={translate("ui:m_0e95c061718a66443b9d")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_adfbb23273127fe61e8a")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_adfbb23273127fe61e8a")}
                   key={`top-hosts-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/top-hosts?showLegend=false`}
                   style={{
@@ -526,7 +526,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_64c1baac22f62147ad48")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_c204cf4d258567a0d78f")}
+                  title={i18nText("ui:m_64c1baac22f62147ad48")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_c204cf4d258567a0d78f")}
                   key={`status-codes-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/status-codes?showLegend=false`}
                   style={{
@@ -534,7 +534,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_73205499ce6d2b6cfdfb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_e57a9af6dfbbd7c10b71")}
+                  title={i18nText("ui:m_73205499ce6d2b6cfdfb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_e57a9af6dfbbd7c10b71")}
                   key={`methods-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/methods?showLegend=false`}
                   style={{
@@ -542,7 +542,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_efaa696fba884833bdcb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_fd4a82208acb13e714f7")}
+                  title={i18nText("ui:m_efaa696fba884833bdcb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_fd4a82208acb13e714f7")}
                   key={`content-types-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/content-types?showLegend=false`}
                   style={{

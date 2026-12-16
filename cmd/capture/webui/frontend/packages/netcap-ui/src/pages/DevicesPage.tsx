@@ -68,7 +68,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -306,35 +306,35 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
             label={i18nText("ui:m_5d5e198526c29a315aa1")}
             value={formatBytes(devices.reduce((sum, d) => sum + d.bytes, 0))} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`mac-vendors-${chartRefreshKey}`}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`mac-vendors-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/devices/mac-vendors`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_f2645fd4d28e89f8b2ba")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`traffic-dist-${chartRefreshKey}`}
+                  title={i18nText("ui:m_f2645fd4d28e89f8b2ba")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`traffic-dist-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/devices/traffic-distribution?showLegend=false`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_775f4934528e066879c8")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`hardware-${chartRefreshKey}`}
+                  title={i18nText("ui:m_775f4934528e066879c8")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`hardware-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/devices/hardware`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_117d805bce13aeec3616")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`operating-systems-${chartRefreshKey}`}
+                  title={i18nText("ui:m_117d805bce13aeec3616")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`operating-systems-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/devices/operating-systems?showLegend=false`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_52b71f6b027713d3cd43")} /></CardContent></Card></Grid><Grid item xs={12}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`applications-${chartRefreshKey}`}
+                  title={i18nText("ui:m_52b71f6b027713d3cd43")} /></CardContent></Card></Grid><Grid item xs={12}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`applications-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/devices/applications`}
                   style={{
                     width: '100%',

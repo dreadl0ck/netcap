@@ -25,7 +25,7 @@ import { formatBytes, getBackendUrl } from '../lib/api';
 import { useNetcapApi } from '../hooks';
 import { ALL_PCAPS_SCOPE } from './DashboardPcapScopeSelector';
 
-import { ChartFrame } from './ChartFrame';
+import { DataChart } from './DataChart';
 import { ShowcaseStory } from './ShowcaseStory';
 import StatBox, { StatBoxGrid } from './StatBox';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
@@ -119,7 +119,7 @@ export default function OverviewView({ scope }: Props) {
         <StatBox icon={<PublicIcon color="info" />} label={i18nText("ui:m_8d0f39c8c61ddd849518")} value={totalAuditRecords} />
         <StatBox icon={<TerminalIcon color="success" />} label={i18nText("ui:m_645dd13a0d169310324b")} value={logFiles?.length || 0} />
       </StatBoxGrid>{totalAuditRecords > 0 && (
-        <Box mb={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1.5}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography></Box><Box sx={{ width: '100%', height: { xs: 300, sm: 450, md: 560 }, borderRadius: '8px', overflow: 'hidden', backgroundColor: 'background.default', border: '1px solid', borderColor: 'divider' }}><ChartFrame key={scope}
+        <Box mb={2}><Card><CardContent sx={COMPACT_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1.5}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography></Box><Box sx={{ width: '100%', height: { xs: 300, sm: 450, md: 560 }, borderRadius: '8px', overflow: 'hidden', backgroundColor: 'background.default', border: '1px solid', borderColor: 'divider' }}><DataChart key={scope}
                   src={geoSrc}
                   style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
                   title={i18nText("ui:m_26416df1cb50ccf4334b")} /></Box></CardContent></Card></Box>

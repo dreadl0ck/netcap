@@ -239,7 +239,7 @@ func TestConnectionResponsesShareCapacityThroughWrite(t *testing.T) {
 		t.Fatalf("queued inventory request: %d %s", w.Code, w.Body)
 	}
 	for i, response := range responses {
-		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "text/html" {
+		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" {
 			t.Fatalf("chart %d: %d %s", i, response.Code, response.Header().Get("Content-Type"))
 		}
 	}

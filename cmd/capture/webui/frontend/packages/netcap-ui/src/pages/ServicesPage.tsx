@@ -68,7 +68,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -328,7 +328,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
             value={uniquePorts}
             learnHint={translate("ui:m_bac57770ff8e4bd6ca8c")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_3735ab4f1185c2a535cd")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_3735ab4f1185c2a535cd")}
                   key={`top-by-traffic-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-by-traffic`}
                   style={{
@@ -336,7 +336,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_6bdba37659546954a71c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_6381a397981209972827")}
+                  title={i18nText("ui:m_6bdba37659546954a71c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_6381a397981209972827")}
                   key={`protocols-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/protocols?showLegend=false`}
                   style={{
@@ -344,7 +344,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_ba728ca0216ffadf06ea")}
+                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_ba728ca0216ffadf06ea")}
                   key={`top-ports-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-ports`}
                   style={{
@@ -352,7 +352,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_e5c5edb6faf48033bc37")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_10867755879c49cf523b")}
+                  title={i18nText("ui:m_e5c5edb6faf48033bc37")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_10867755879c49cf523b")}
                   key={`top-products-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-products`}
                   style={{

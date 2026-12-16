@@ -32,8 +32,6 @@ import (
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/types"
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
 // readSecrets reads all credentials from the Credentials audit file
@@ -106,7 +104,7 @@ func readSecrets(outDir string) ([]SecretSummary, error) {
 }
 
 // generateSecretsByServiceChart generates a bar chart showing credentials by service
-func generateSecretsByServiceChart(outDir string, showLegend bool) *charts.Bar {
+func generateSecretsByServiceChart(outDir string, showLegend bool) *displayChart {
 	credentials, err := readSecrets(outDir)
 	if err != nil {
 		credentials = []SecretSummary{}
@@ -139,45 +137,20 @@ func generateSecretsByServiceChart(outDir string, showLegend bool) *charts.Bar {
 	}
 
 	// Create chart
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Credentials by Service",
-			Subtitle: "",
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			Type: "value",
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name:      "Service",
-			AxisLabel: &opts.AxisLabel{Formatter: labels.axisFormatter()},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-		}),
-	)
 
 	// Prepare data
 	xLabels := make([]string, len(services))
-	values := make([]opts.BarData, len(services))
+	values := make([]displayPoint, len(services))
 	for i, s := range services {
 		xLabels[i] = s.Service
-		values[i] = opts.BarData{Value: s.Count}
+		values[i] = displayPoint{Value: s.Count}
 	}
 
-	bar.SetXAxis(xLabels).AddSeries("Credentials", values)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Credentials by Service", ShowLegend: showLegend, Categories: xLabels, XName: "Service", YName: "Count", Labels: labels.axisLabels(), Series: []displaySeries{{Name: "Credentials", Data: values}}}
 }
 
 // generateSecretsTimelineChart generates a line chart showing credentials over time
-func generateSecretsTimelineChart(outDir string, showLegend bool) *charts.Line {
+func generateSecretsTimelineChart(outDir string, showLegend bool) *displayChart {
 	credentials, err := readSecrets(outDir)
 	if err != nil || len(credentials) == 0 {
 		credentials = []SecretSummary{}
@@ -190,7 +163,7 @@ func generateSecretsTimelineChart(outDir string, showLegend bool) *charts.Line {
 
 	// Create time buckets if we have data
 	var xLabels []string
-	var values []opts.LineData
+	var values []displayPoint
 
 	if len(credentials) > 0 {
 		minTs := credentials[0].Timestamp
@@ -227,47 +200,21 @@ func generateSecretsTimelineChart(outDir string, showLegend bool) *charts.Line {
 
 		// Prepare data
 		xLabels = make([]string, len(buckets))
-		values = make([]opts.LineData, len(buckets))
+		values = make([]displayPoint, len(buckets))
 		for i, bucket := range buckets {
 			t := time.Unix(0, bucket)
 			xLabels[i] = t.Format(timeFormat)
-			values[i] = opts.LineData{Value: bucketCount[bucket]}
+			values[i] = displayPoint{Value: bucketCount[bucket]}
 		}
 	}
 
 	// Create chart
-	line := charts.NewLine()
-	line.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Credentials Timeline",
-			Subtitle: "",
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			Type: "value",
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name: "Time",
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-		}),
-	)
 
-	line.SetXAxis(xLabels).AddSeries("Credentials", values).SetSeriesOptions(
-		charts.WithLineChartOpts(opts.LineChart{Smooth: opts.Bool(true)}),
-	)
-
-	return line
+	return &displayChart{Kind: "line", Title: "Credentials Timeline", ShowLegend: showLegend, Categories: xLabels, XName: "Time", YName: "Count", Series: []displaySeries{{Name: "Credentials", Data: values}}}
 }
 
 // generateSecretsUsernamesChart generates a bar chart showing top usernames
-func generateSecretsUsernamesChart(outDir string, showLegend bool) *charts.Bar {
+func generateSecretsUsernamesChart(outDir string, showLegend bool) *displayChart {
 	credentials, err := readSecrets(outDir)
 	if err != nil {
 		credentials = []SecretSummary{}
@@ -300,33 +247,10 @@ func generateSecretsUsernamesChart(outDir string, showLegend bool) *charts.Bar {
 	}
 
 	// Create chart
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Usernames",
-			Subtitle: "",
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			Type: "value",
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name:      "Username",
-			AxisLabel: &opts.AxisLabel{Formatter: labels.axisFormatter()},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-		}),
-	)
 
 	// Prepare data
 	xLabels := make([]string, len(usernames))
-	values := make([]opts.BarData, len(usernames))
+	values := make([]displayPoint, len(usernames))
 	for i, u := range usernames {
 		// Truncate long usernames for display
 		displayName := u.Username
@@ -334,16 +258,14 @@ func generateSecretsUsernamesChart(outDir string, showLegend bool) *charts.Bar {
 			displayName = displayName[:27] + "..."
 		}
 		xLabels[i] = displayName
-		values[i] = opts.BarData{Value: u.Count}
+		values[i] = displayPoint{Value: u.Count}
 	}
 
-	bar.SetXAxis(xLabels).AddSeries("Count", values)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Usernames", ShowLegend: showLegend, Categories: xLabels, XName: "Username", YName: "Count", Labels: labels.axisLabels(), Series: []displaySeries{{Name: "Count", Data: values}}}
 }
 
 // generateSecretsFlowsChart generates a pie chart showing credentials by flow
-func generateSecretsFlowsChart(outDir string, showLegend bool) *charts.Pie {
+func generateSecretsFlowsChart(outDir string, showLegend bool) *displayChart {
 	credentials, err := readSecrets(outDir)
 	if err != nil {
 		credentials = []SecretSummary{}
@@ -388,42 +310,17 @@ func generateSecretsFlowsChart(outDir string, showLegend bool) *charts.Pie {
 	}
 
 	// Create chart
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Credentials by Flow",
-			Subtitle: "",
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "0%",
-			Top:    "15%",
-		}),
-	)
 
 	// Prepare data
-	items := make([]opts.PieData, len(flows))
+	items := make([]displayPoint, len(flows))
 	for i, f := range flows {
 		// Truncate long flow names
 		displayName := f.Flow
 		if len(displayName) > 40 {
 			displayName = displayName[:37] + "..."
 		}
-		items[i] = opts.PieData{Name: displayName, Value: f.Count, Label: labels.label(f.Flow)}
+		items[i] = displayPoint{Name: displayName, Value: f.Count, Label: labels.label(f.Flow)}
 	}
 
-	pie.AddSeries("Flow", items).SetSeriesOptions(
-		charts.WithLabelOpts(opts.Label{
-			Show:      opts.Bool(true),
-			Formatter: "{b}: {c}",
-		}),
-	)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Credentials by Flow", ShowLegend: showLegend, Series: []displaySeries{{Name: "Flow", Data: items}}}
 }

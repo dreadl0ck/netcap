@@ -6,7 +6,7 @@ import ConnectionsPage, { detailTabAvailable, type ConnectionSummary } from './C
 
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
-vi.mock('../components/ChartFrame', () => ({ ChartFrame: () => null }));
+vi.mock('../components/DataChart', () => ({ DataChart: () => null }));
 vi.mock('../components/BehaviorAssetContext', () => ({ default: ({ asset }: { asset: string }) => <div>behavior context {asset}</div> }));
 vi.mock('../components/RelatedEvidence', () => ({ default: () => <div>related evidence</div> }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ desktopTable }: { desktopTable: React.ReactNode }) => desktopTable }));

@@ -28,7 +28,7 @@ for (const width of [1000, 1280, 1440, 1920, 700]) {
         case '/api/chart/data':
           if (url.searchParams.get('type') === 'File') return route.fulfill({ status: 204, body: '' });
           if (url.searchParams.get('type') === 'Software') return route.fulfill({ status: 500, body: 'corrupt audit file' });
-          return route.fulfill({ contentType: 'text/html', body: '<html><body>chart</body></html>' });
+          return route.fulfill({json:{version:1,kind:'pie',title:'Distribution',notes:{en:'Retained audit summaries'},showLegend:false,series:[{name:'Count',data:[{name:'Sample',value:1}]}]}});
         case '/api/status': return route.fulfill({ json: { activeInputFile: '/owned.pcap', outputDir: '/owned', isProcessing: false } });
         case '/api/files/input': return route.fulfill({ json: [] });
         default: return route.fulfill({ json: {} });
@@ -41,7 +41,8 @@ for (const width of [1000, 1280, 1440, 1920, 700]) {
     await expect(tile('Hosts')).toBeVisible();
     await expect(page.getByText('Failed to render chart')).toBeVisible();
     await expect(tile('Files')).toHaveCount(0);
-    await page.waitForTimeout(400); // grid items animate into place
+    await expect(tile('Hosts').locator('canvas').first()).toBeVisible();
+    await expect(tile('Vendors').locator('canvas').first()).toBeVisible();
     const [hosts, vendors] = [await tile('Hosts').boundingBox(), await tile('Vendors').boundingBox()];
     expect(hosts && vendors).toBeTruthy();
     const grid = (await page.locator('.react-grid-layout').boundingBox())!;

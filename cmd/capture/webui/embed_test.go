@@ -23,7 +23,6 @@ package webui
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -39,66 +38,6 @@ func requireFrontendBuild(t *testing.T) {
 	}
 }
 
-// The chart runtime is tracked source, so this check also runs before the
-// frontend is built. Built bundles are checked independently below.
-func TestChartRuntimeSourceFiles(t *testing.T) {
-	for _, path := range []string{
-		"echarts.min.js", "echarts@4.min.js", "echarts-gl.min.js", "themes/westeros.js",
-	} {
-		info, err := os.Stat(filepath.Join("frontend/public/static/echarts", path))
-		if err != nil {
-			t.Error(err)
-		} else if info.IsDir() || info.Size() == 0 {
-			t.Errorf("chart runtime %s is empty or a directory", path)
-		}
-	}
-}
-
-// TestEmbeddedEchartsFiles verifies that required echarts files are embedded
-func TestEmbeddedEchartsFiles(t *testing.T) {
-	requireFrontendBuild(t)
-	// Required files for 3D charts
-	requiredFiles := []string{
-		"static/echarts/echarts.min.js",
-		"static/echarts/echarts@4.min.js",
-		"static/echarts/echarts-gl.min.js",
-		"static/echarts/themes/westeros.js",
-	}
-
-	fsSub, err := fs.Sub(EmbeddedAssets, "frontend/dist")
-	if err != nil {
-		t.Fatalf("Failed to access embedded assets: %v", err)
-	}
-
-	t.Log("Checking embedded echarts files...")
-
-	for _, file := range requiredFiles {
-		info, err := fs.Stat(fsSub, file)
-		if err != nil {
-			t.Errorf("Required file NOT found: %s (error: %v)", file, err)
-		} else {
-			t.Logf("✓ Found: %s (size: %d bytes)", file, info.Size())
-		}
-	}
-
-	// List all files in static/echarts
-	t.Log("\nAll embedded files in static/echarts:")
-	err = fs.WalkDir(fsSub, "static/echarts", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			info, _ := d.Info()
-			t.Logf("  %s (size: %d bytes)", path, info.Size())
-		}
-		return nil
-	})
-	if err != nil {
-		t.Errorf("Failed to list static/echarts directory: %v", err)
-	}
-}
-
-// TestEmbedDirective verifies the embed directive is working
 func TestEmbedDirective(t *testing.T) {
 	requireFrontendBuild(t)
 	entries, err := fs.ReadDir(EmbeddedAssets, ".")

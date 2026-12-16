@@ -62,7 +62,7 @@ import { type ChartFieldsResponse, getBackendUrl } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { pickRandomView, viewsForFields, viewsForTypes, type SecurityView } from '../lib/securityViews';
 import { translate as i18nText, richText as i18nRichText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
@@ -742,7 +742,7 @@ export default function Explore() {
                   </Alert>
                 )}</Box>
             ) : (
-              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', pb: 2 }}><ChartFrame key={chartUrl}
+              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', pb: 2 }}><DataChart key={chartUrl}
                     src={chartUrl}
                     style={{
                       position: 'absolute',

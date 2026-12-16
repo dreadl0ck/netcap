@@ -81,7 +81,7 @@ import { formatBytes, formatTimestamp, getBackendUrl } from '../lib/api';
 import { useNetcapRouter, useNetcapApi, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate, formatQuantity } from "../lib/i18n";
@@ -682,7 +682,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
             value={stats.uniqueProtocols}
             learnHint={translate("ui:m_312ea57fcd479fa65e5e")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_8f080af74ff8d1e89117")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_8f080af74ff8d1e89117")}
                   key={`top-by-traffic-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/connections/top-by-traffic`}
                   style={{
@@ -690,7 +690,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_ca4b005e19b0ef531990")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_e8238b9b72c23ae32c0b")}
+                  title={i18nText("ui:m_ca4b005e19b0ef531990")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_e8238b9b72c23ae32c0b")}
                   key={`protocols-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/connections/protocols?showLegend=false`}
                   style={{
@@ -698,7 +698,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_69f372239fa85e50068e")}
+                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_69f372239fa85e50068e")}
                   key={`applications-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/connections/applications`}
                   style={{
@@ -706,7 +706,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_ae0a28dbe2f164151ca0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_9dae62920fda265626c6")}
+                  title={i18nText("ui:m_ae0a28dbe2f164151ca0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_9dae62920fda265626c6")}
                   key={`duration-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/connections/duration`}
                   style={{

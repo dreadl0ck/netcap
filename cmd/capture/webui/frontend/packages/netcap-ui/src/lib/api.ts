@@ -43,6 +43,22 @@ import { parseRelatedEvidence, type EvidenceSelector, type RelatedEvidence } fro
 import { translate as i18nText } from "./i18n";
 import { localeURL } from "./i18n";
 import { scopeCaptureURL, setSelectedSession } from './captureSelection';
+import type { DisplayChart } from './displayChart';
+
+export async function fetchDisplayChart(src:string,signal:AbortSignal):Promise<DisplayChart|null> {
+  const url=new URL(localeURL(src),window.location.href);
+  url.searchParams.set('format','display-v1');
+  const response=await fetch(url.href,{signal,headers:{Accept:'application/json'}});
+  if(response.status===204)return null;
+  if(!response.ok){
+    const body=await response.text();
+    const message=response.headers?.get('content-type')?.includes('application/json') ? JSON.parse(body).error : body;
+    throw new Error(message || `Chart request failed (${response.status})`);
+  }
+  const chart=await response.json();
+  if(chart?.version!==1||!Array.isArray(chart.series)||!chart.notes)throw new Error('Invalid display data');
+  return chart;
+}
 import { message, displayError, translate } from "./i18n";
 import { formatNumber, formatBytes as formatExactBytes, formatTimestampNs, formatDateTime, formatQuantity } from "./i18n";
 import { type MessageText, type UIMessage, messageSource, message as streamMessage, presentationValue } from "./i18n";
@@ -2139,7 +2155,7 @@ function createApiWithBase(apiBase: string) {
   },
 
   async getChartData(type: string, field: string, interval: string): Promise<ChartDataResponse> {
-    const res = await fetch(`${apiBase}/chart/data?type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}&interval=${encodeURIComponent(interval)}`);
+    const res = await fetch(`${apiBase}/chart/data?format=json&type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}&interval=${encodeURIComponent(interval)}`);
     if (!res.ok) throw displayError(message("ui:m_030e4fb02a8e0318de27"));
     return res.json();
   },

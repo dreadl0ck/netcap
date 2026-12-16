@@ -71,7 +71,7 @@ import { useNetcapApi, useViewMode } from '../hooks';
 
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -330,7 +330,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
             value={stats.subdomainCount}
             learnHint={translate("ui:m_eba56a3eda953e64fa98")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_471adde7e9990b42e59f")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_471adde7e9990b42e59f")}
                   key={`top-by-queries-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/domains/top-by-queries`}
                   style={{
@@ -338,7 +338,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_b0fe261e29494e6da766")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_08bd00a8cca335c63ddc")}
+                  title={i18nText("ui:m_b0fe261e29494e6da766")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_08bd00a8cca335c63ddc")}
                   key={`tlds-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/domains/tlds?showLegend=false`}
                   style={{
@@ -346,7 +346,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_ce2d77549f53b37ee0fd")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_a690f5e2089de64e1e99")}
+                  title={i18nText("ui:m_ce2d77549f53b37ee0fd")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_a690f5e2089de64e1e99")}
                   key={`record-types-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/domains/record-types`}
                   style={{
@@ -354,7 +354,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_aac38c0190d1b3fef630")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_0b48dcb6ac4434c2f813")}
+                  title={i18nText("ui:m_aac38c0190d1b3fef630")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_0b48dcb6ac4434c2f813")}
                   key={`subdomain-distribution-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/domains/subdomain-distribution`}
                   style={{

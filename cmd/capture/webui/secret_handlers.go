@@ -459,14 +459,7 @@ func (s *Server) handleSecretsByService(w http.ResponseWriter, r *http.Request) 
 	showLegend := showLegendStr == "true"
 
 	chart := generateSecretsByServiceChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // handleSecretsTimeline generates a timeline chart of credentials
@@ -489,14 +482,7 @@ func (s *Server) handleSecretsTimeline(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr == "true"
 
 	chart := generateSecretsTimelineChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // handleSecretsUsernames generates a chart showing top usernames
@@ -519,14 +505,7 @@ func (s *Server) handleSecretsUsernames(w http.ResponseWriter, r *http.Request) 
 	showLegend := showLegendStr == "true"
 
 	chart := generateSecretsUsernamesChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // handleSecretsFlows generates a chart showing credentials by flow
@@ -549,12 +528,5 @@ func (s *Server) handleSecretsFlows(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr != "false"
 
 	chart := generateSecretsFlowsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }

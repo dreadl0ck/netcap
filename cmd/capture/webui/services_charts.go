@@ -22,12 +22,9 @@ package webui
 import (
 	"fmt"
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleServicesTopByTraffic returns HTML for bar chart showing top services by traffic
+// handleServicesTopByTraffic returns display data for bar chart showing top services by traffic
 func (s *Server) handleServicesTopByTraffic(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -46,17 +43,10 @@ func (s *Server) handleServicesTopByTraffic(w http.ResponseWriter, r *http.Reque
 	showLegend := showLegendStr == "true"
 
 	chart := generateServicesTopByTrafficChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleServicesProtocols returns HTML for pie chart showing protocol distribution
+// handleServicesProtocols returns display data for pie chart showing protocol distribution
 func (s *Server) handleServicesProtocols(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -75,17 +65,10 @@ func (s *Server) handleServicesProtocols(w http.ResponseWriter, r *http.Request)
 	showLegend := showLegendStr != "false"
 
 	chart := generateServicesProtocolsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleServicesTopPorts returns HTML for bar chart showing top service ports
+// handleServicesTopPorts returns display data for bar chart showing top service ports
 func (s *Server) handleServicesTopPorts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -104,17 +87,10 @@ func (s *Server) handleServicesTopPorts(w http.ResponseWriter, r *http.Request) 
 	showLegend := showLegendStr == "true"
 
 	chart := generateServicesTopPortsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleServicesTopProducts returns HTML for bar chart showing top products
+// handleServicesTopProducts returns display data for bar chart showing top products
 func (s *Server) handleServicesTopProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -133,18 +109,11 @@ func (s *Server) handleServicesTopProducts(w http.ResponseWriter, r *http.Reques
 	showLegend := showLegendStr == "true"
 
 	chart := generateServicesTopProductsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateServicesTopByTrafficChart creates a bar chart showing top services by traffic
-func generateServicesTopByTrafficChart(outDir string, showLegend bool) *charts.Bar {
+func generateServicesTopByTrafficChart(outDir string, showLegend bool) *displayChart {
 	services, err := readServices(outDir)
 	if err != nil {
 		services = []ServiceSummary{}
@@ -156,8 +125,8 @@ func generateServicesTopByTrafficChart(outDir string, showLegend bool) *charts.B
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topServices))
-	flowsData := make([]opts.BarData, 0, len(topServices))
-	bytesData := make([]opts.BarData, 0, len(topServices))
+	flowsData := make([]displayPoint, 0, len(topServices))
+	bytesData := make([]displayPoint, 0, len(topServices))
 
 	for _, svc := range topServices {
 		label := fmt.Sprintf("%s:%d", svc.IP, svc.Port)
@@ -169,62 +138,16 @@ func generateServicesTopByTrafficChart(outDir string, showLegend bool) *charts.B
 			label = label[:37] + "..."
 		}
 		xAxis = append(xAxis, label)
-		flowsData = append(flowsData, opts.BarData{Value: svc.NumFlows})
+		flowsData = append(flowsData, displayPoint{Value: svc.NumFlows})
 		totalBytes := (svc.BytesServer + svc.BytesClient) / 1024 // Convert to KB
-		bytesData = append(bytesData, opts.BarData{Value: totalBytes})
+		bytesData = append(bytesData, displayPoint{Value: totalBytes})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Services by Traffic",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Flows", flowsData).
-		AddSeries("Bytes (KB)", bytesData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Services by Traffic", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Flows", Data: flowsData}, {Name: "Bytes (KB)", Data: bytesData}}}
 }
 
 // generateServicesProtocolsChart creates a pie chart showing protocol distribution
-func generateServicesProtocolsChart(outDir string, showLegend bool) *charts.Pie {
+func generateServicesProtocolsChart(outDir string, showLegend bool) *displayChart {
 	services, err := readServices(outDir)
 	if err != nil {
 		services = []ServiceSummary{}
@@ -259,12 +182,12 @@ func generateServicesProtocolsChart(outDir string, showLegend bool) *charts.Pie 
 	}
 
 	// Prepare data (top 10 + "Other")
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	limit := 10
 	otherCount := 0
 	for i, proto := range protos {
 		if i < limit {
-			pieData = append(pieData, opts.PieData{
+			pieData = append(pieData, displayPoint{
 				Name:  proto.name,
 				Label: labels.label(proto.name),
 				Value: proto.count,
@@ -274,56 +197,18 @@ func generateServicesProtocolsChart(outDir string, showLegend bool) *charts.Pie 
 		}
 	}
 	if otherCount > 0 {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  "Other",
-			Label: chartOwnedLabel("Other"),
+			Label: ownedText("Other"),
 			Value: otherCount,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Protocol Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Protocols", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Protocol Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Protocols", Data: pieData}}}
 }
 
 // generateServicesTopPortsChart creates a bar chart showing top service ports
-func generateServicesTopPortsChart(outDir string, showLegend bool) *charts.Bar {
+func generateServicesTopPortsChart(outDir string, showLegend bool) *displayChart {
 	services, err := readServices(outDir)
 	if err != nil {
 		services = []ServiceSummary{}
@@ -368,7 +253,7 @@ func generateServicesTopPortsChart(outDir string, showLegend bool) *charts.Bar {
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topPorts))
-	barData := make([]opts.BarData, 0, len(topPorts))
+	barData := make([]displayPoint, 0, len(topPorts))
 
 	for _, port := range topPorts {
 		label := fmt.Sprintf("%d", port.port)
@@ -376,58 +261,14 @@ func generateServicesTopPortsChart(outDir string, showLegend bool) *charts.Bar {
 			label = fmt.Sprintf("%d (%s)", port.port, port.portName)
 		}
 		xAxis = append(xAxis, label)
-		barData = append(barData, opts.BarData{Value: port.count})
+		barData = append(barData, displayPoint{Value: port.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Service Ports",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Service Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Services", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Service Ports", ShowLegend: showLegend, Categories: xAxis, YName: "Service Count", Series: []displaySeries{{Name: "Services", Data: barData}}}
 }
 
 // generateServicesTopProductsChart creates a bar chart showing top products
-func generateServicesTopProductsChart(outDir string, showLegend bool) *charts.Bar {
+func generateServicesTopProductsChart(outDir string, showLegend bool) *displayChart {
 	services, err := readServices(outDir)
 	if err != nil {
 		services = []ServiceSummary{}
@@ -471,7 +312,7 @@ func generateServicesTopProductsChart(outDir string, showLegend bool) *charts.Ba
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topProducts))
-	barData := make([]opts.BarData, 0, len(topProducts))
+	barData := make([]displayPoint, 0, len(topProducts))
 
 	for _, product := range topProducts {
 		label := product.name
@@ -479,52 +320,8 @@ func generateServicesTopProductsChart(outDir string, showLegend bool) *charts.Ba
 			label = label[:27] + "..."
 		}
 		xAxis = append(xAxis, label)
-		barData = append(barData, opts.BarData{Value: product.count})
+		barData = append(barData, displayPoint{Value: product.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Service Products",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Service Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Services", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Service Products", ShowLegend: showLegend, Categories: xAxis, YName: "Service Count", Series: []displaySeries{{Name: "Services", Data: barData}}}
 }

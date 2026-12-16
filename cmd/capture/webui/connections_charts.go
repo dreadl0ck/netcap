@@ -21,12 +21,9 @@ package webui
 
 import (
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleConnectionsTopByTraffic returns HTML for bar chart showing top connections by traffic
+// handleConnectionsTopByTraffic returns display data for bar chart showing top connections by traffic
 func (s *Server) handleConnectionsTopByTraffic(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -54,17 +51,10 @@ func (s *Server) handleConnectionsTopByTraffic(w http.ResponseWriter, r *http.Re
 		return
 	}
 	chart := generateConnectionsTopByTrafficChart(snapshot.currentRows(), showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleConnectionsProtocols returns HTML for pie chart showing protocol distribution
+// handleConnectionsProtocols returns display data for pie chart showing protocol distribution
 func (s *Server) handleConnectionsProtocols(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -92,17 +82,10 @@ func (s *Server) handleConnectionsProtocols(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	chart := generateConnectionsProtocolsChart(snapshot.currentRows(), showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleConnectionsApplications returns HTML for bar chart showing top applications
+// handleConnectionsApplications returns display data for bar chart showing top applications
 func (s *Server) handleConnectionsApplications(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -130,17 +113,10 @@ func (s *Server) handleConnectionsApplications(w http.ResponseWriter, r *http.Re
 		return
 	}
 	chart := generateConnectionsApplicationsChart(snapshot.currentRows(), showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleConnectionsDuration returns HTML for scatter chart showing connection duration vs size
+// handleConnectionsDuration returns display data for scatter chart showing connection duration vs size
 func (s *Server) handleConnectionsDuration(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -168,18 +144,11 @@ func (s *Server) handleConnectionsDuration(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	chart := generateConnectionsDurationChart(snapshot.currentRows(), showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateConnectionsTopByTrafficChart creates a bar chart showing top connections by traffic
-func generateConnectionsTopByTrafficChart(connections []ConnectionSummary, showLegend bool) *charts.Bar {
+func generateConnectionsTopByTrafficChart(connections []ConnectionSummary, showLegend bool) *displayChart {
 
 	// Take top 20 connections
 	limit := min(len(connections), 20)
@@ -187,8 +156,8 @@ func generateConnectionsTopByTrafficChart(connections []ConnectionSummary, showL
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topConnections))
-	packetsData := make([]opts.BarData, 0, len(topConnections))
-	bytesData := make([]opts.BarData, 0, len(topConnections))
+	packetsData := make([]displayPoint, 0, len(topConnections))
+	bytesData := make([]displayPoint, 0, len(topConnections))
 
 	for _, conn := range topConnections {
 		label := conn.SrcIP + ":" + conn.SrcPort + " → " + conn.DstIP + ":" + conn.DstPort
@@ -197,61 +166,15 @@ func generateConnectionsTopByTrafficChart(connections []ConnectionSummary, showL
 			label = label[:37] + "..."
 		}
 		xAxis = append(xAxis, label)
-		packetsData = append(packetsData, opts.BarData{Value: conn.NumPackets})
-		bytesData = append(bytesData, opts.BarData{Value: conn.TotalSize / 1024}) // Convert to KB
+		packetsData = append(packetsData, displayPoint{Value: conn.NumPackets})
+		bytesData = append(bytesData, displayPoint{Value: conn.TotalSize / 1024}) // Convert to KB
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Connections by Traffic",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Packets", packetsData).
-		AddSeries("Bytes (KB)", bytesData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Connections by Traffic", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Packets", Data: packetsData}, {Name: "Bytes (KB)", Data: bytesData}}}
 }
 
 // generateConnectionsProtocolsChart creates a pie chart showing protocol distribution
-func generateConnectionsProtocolsChart(connections []ConnectionSummary, showLegend bool) *charts.Pie {
+func generateConnectionsProtocolsChart(connections []ConnectionSummary, showLegend bool) *displayChart {
 
 	// Aggregate protocols (use TransportProto or ApplicationProto)
 	protoCount := make(map[string]int)
@@ -285,12 +208,12 @@ func generateConnectionsProtocolsChart(connections []ConnectionSummary, showLege
 	}
 
 	// Prepare data (top 10 + "Other")
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	limit := 10
 	otherCount := 0
 	for i, proto := range protos {
 		if i < limit {
-			pieData = append(pieData, opts.PieData{
+			pieData = append(pieData, displayPoint{
 				Name:  proto.name,
 				Label: labels.label(proto.name),
 				Value: proto.count,
@@ -300,56 +223,18 @@ func generateConnectionsProtocolsChart(connections []ConnectionSummary, showLege
 		}
 	}
 	if otherCount > 0 {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  "Other",
-			Label: chartOwnedLabel("Other"),
+			Label: ownedText("Other"),
 			Value: otherCount,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Protocol Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Protocols", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Protocol Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Protocols", Data: pieData}}}
 }
 
 // generateConnectionsApplicationsChart creates a bar chart showing top applications
-func generateConnectionsApplicationsChart(connections []ConnectionSummary, showLegend bool) *charts.Bar {
+func generateConnectionsApplicationsChart(connections []ConnectionSummary, showLegend bool) *displayChart {
 
 	// Aggregate applications
 	appCount := make(map[string]int)
@@ -386,124 +271,32 @@ func generateConnectionsApplicationsChart(connections []ConnectionSummary, showL
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topApps))
-	barData := make([]opts.BarData, 0, len(topApps))
+	barData := make([]displayPoint, 0, len(topApps))
 
 	for _, app := range topApps {
 		xAxis = append(xAxis, app.name)
-		barData = append(barData, opts.BarData{Value: app.count})
+		barData = append(barData, displayPoint{Value: app.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Applications",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Connection Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Connections", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Applications", ShowLegend: showLegend, Categories: xAxis, YName: "Connection Count", Series: []displaySeries{{Name: "Connections", Data: barData}}}
 }
 
 // generateConnectionsDurationChart creates a scatter chart showing connection duration vs size
-func generateConnectionsDurationChart(connections []ConnectionSummary, showLegend bool) *charts.Scatter {
+func generateConnectionsDurationChart(connections []ConnectionSummary, showLegend bool) *displayChart {
 
 	// Prepare scatter data: [duration (seconds), size (KB)]
 	// Limit to reasonable sample size for performance
 	limit := min(len(connections), 1000)
 	sampleConns := connections[:limit]
 
-	scatterData := make([]opts.ScatterData, 0, len(sampleConns))
+	scatterData := make([]displayPoint, 0, len(sampleConns))
 	for _, conn := range sampleConns {
 		durationSeconds := float64(conn.Duration) / 1e9 // Convert nanoseconds to seconds
 		sizeKB := float64(conn.TotalSize) / 1024
-		scatterData = append(scatterData, opts.ScatterData{
+		scatterData = append(scatterData, displayPoint{
 			Value: []any{durationSeconds, sizeKB},
 		})
 	}
 
-	scatter := charts.NewScatter()
-	scatter.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Connection Duration vs Size",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name: "Duration (seconds)",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Size (KB)",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	scatter.AddSeries("Connections", scatterData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:  opts.Bool(false),
-				Color: "#ffffff",
-			}),
-		)
-
-	return scatter
+	return &displayChart{Kind: "scatter", Title: "Connection Duration vs Size", ShowLegend: showLegend, XName: "Duration (seconds)", YName: "Size (KB)", Series: []displaySeries{{Name: "Connections", Data: scatterData}}}
 }

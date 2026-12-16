@@ -6,7 +6,7 @@ import DevicesPage, { type DeviceProfileSummary } from './DevicesPage';
 
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
-vi.mock('../components/ChartFrame', () => ({ ChartFrame: () => null }));
+vi.mock('../components/DataChart', () => ({ DataChart: () => null }));
 vi.mock('../components/BehaviorAssetContext', () => ({ default: () => null }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ desktopTable }: { desktopTable: React.ReactNode }) => desktopTable }));
 vi.mock('../contexts/CommunityIDFilterContext', () => ({ useCommunityIDFilter: () => ({ selectedCommunityIDs: new Set(), isFilterActive: false, isCommunityIDSelected: () => false, toggleCommunityID: vi.fn(), addCommunityID: vi.fn() }) }));

@@ -42,8 +42,6 @@ import (
 // HandleChartData returns a handler that generates charts for a specific output directory (for service mode)
 func HandleChartData(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		presentationHeaders(w, PresentationFromRequest(r))
 		if r.Method != http.MethodGet {
 			chartHTTPError(w, r, "Method not allowed", http.StatusMethodNotAllowed)
@@ -83,9 +81,9 @@ func HandleChartData(outDir string) http.HandlerFunc {
 
 		// No default interval - empty means use all records with actual timestamps
 
-		// Generate chart using go-echarts
+		// Build display data
 		generator := NewChartGenerator(auditType, field, chartType, interval, showLegend, maxDataPoints, PresentationFromRequest(r))
-		chartHTML, err := generator.GenerateChart(outDir)
+		chart, err := generator.GenerateChart(outDir)
 		if errors.Is(err, errNoChartData) {
 			chartNoData(w, r)
 			return
@@ -96,12 +94,7 @@ func HandleChartData(outDir string) http.HandlerFunc {
 			return
 		}
 
-		// Serve HTML
-		w.Header().Set("X-Netcap-Chart-Coverage", generator.Coverage.Header())
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if _, err := io.Copy(w, chartHTML); err != nil {
-			log.Printf("[WebUI] Failed to write chart HTML: %v", err)
-		}
+		writeDisplay(w, r, chart)
 	}
 }
 
@@ -400,7 +393,7 @@ func (s *Server) handleChartData(w http.ResponseWriter, r *http.Request) {
 	// format=json: skip HTML rendering and return the raw time-series
 	// data directly. Used by the MCP chart_data tool and any non-browser
 	// caller that wants the numbers (not the chart). Default interval is
-	// 1s when omitted, mirroring the HTML path's go-echarts default.
+	// 1s when omitted, unlike the unbucketed display default.
 	if r.URL.Query().Get("format") == "json" {
 		select {
 		case jsonChartSlots <- struct{}{}:
@@ -435,10 +428,10 @@ func (s *Server) handleChartData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate chart using go-echarts
+	// Build display data
 	start := time.Now()
 	generator := NewChartGenerator(auditType, field, chartType, interval, showLegend, maxDataPoints, PresentationFromRequest(r))
-	chartHTML, err := generator.GenerateChartFromDirs(dirs)
+	chart, err := generator.GenerateChartFromDirs(dirs)
 	if errors.Is(err, errNoChartData) {
 		chartNoData(w, r)
 		return
@@ -452,12 +445,7 @@ func (s *Server) handleChartData(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[WebUI] chart: slow generation (type=%s field=%s scope=%s dirs=%d) took %s", auditType, field, scope, len(dirs), elapsed)
 	}
 
-	// Serve HTML
-	w.Header().Set("X-Netcap-Chart-Coverage", generator.Coverage.Header())
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if _, err := io.Copy(w, chartHTML); err != nil {
-		log.Printf("[WebUI] Failed to write chart HTML: %v", err)
-	}
+	writeDisplay(w, r, chart)
 }
 
 // aggregateChartDataAcrossDirs runs the existing per-file chart-data

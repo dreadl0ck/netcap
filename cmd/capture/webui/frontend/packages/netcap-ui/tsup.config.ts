@@ -38,6 +38,9 @@ const entries = {
 // Shared external dependencies - these should never be bundled
 // Using regex patterns to catch all subpaths (e.g., next/router, next/link, etc.)
 const sharedExternals = [
+  /^echarts(?:\/|$)/,
+  'echarts-gl',
+  '@echarts-x/custom-word-cloud',
   'i18next',
   'react-i18next',
   'i18next-icu',

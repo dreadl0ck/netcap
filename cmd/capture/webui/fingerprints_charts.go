@@ -22,12 +22,9 @@ package webui
 import (
 	"errors"
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleFingerprintsTypeDistribution returns HTML for pie chart showing fingerprint type distribution
+// handleFingerprintsTypeDistribution returns display data for pie chart showing fingerprint type distribution
 func (s *Server) handleFingerprintsTypeDistribution(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -44,17 +41,10 @@ func (s *Server) handleFingerprintsTypeDistribution(w http.ResponseWriter, r *ht
 	showLegend := showLegendStr != "false"
 
 	chart := generateFingerprintsTypeDistributionChart(snapshot.rows, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleFingerprintsTopJA4 returns HTML for bar chart showing top JA4 fingerprints
+// handleFingerprintsTopJA4 returns display data for bar chart showing top JA4 fingerprints
 func (s *Server) handleFingerprintsTopJA4(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -71,17 +61,10 @@ func (s *Server) handleFingerprintsTopJA4(w http.ResponseWriter, r *http.Request
 	showLegend := showLegendStr == "true"
 
 	chart := generateFingerprintsTopJA4Chart(snapshot.rows, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleFingerprintsTopJA4SSH returns HTML for bar chart showing top JA4SSH fingerprints
+// handleFingerprintsTopJA4SSH returns display data for bar chart showing top JA4SSH fingerprints
 func (s *Server) handleFingerprintsTopJA4SSH(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -98,17 +81,10 @@ func (s *Server) handleFingerprintsTopJA4SSH(w http.ResponseWriter, r *http.Requ
 	showLegend := showLegendStr == "true"
 
 	chart := generateFingerprintsTopJA4SSHChart(snapshot.rows, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleFingerprintsHostsPerFingerprint returns HTML for scatter chart showing hosts per fingerprint
+// handleFingerprintsHostsPerFingerprint returns display data for scatter chart showing hosts per fingerprint
 func (s *Server) handleFingerprintsHostsPerFingerprint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -125,18 +101,11 @@ func (s *Server) handleFingerprintsHostsPerFingerprint(w http.ResponseWriter, r 
 	showLegend := showLegendStr == "true"
 
 	chart := generateFingerprintsHostsPerFingerprintChart(snapshot.rows, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateFingerprintsTypeDistributionChart creates a pie chart showing fingerprint type distribution
-func generateFingerprintsTypeDistributionChart(fingerprints []FingerprintSummary, showLegend bool) *charts.Pie {
+func generateFingerprintsTypeDistributionChart(fingerprints []FingerprintSummary, showLegend bool) *displayChart {
 
 	// Aggregate by type
 	typeCount := make(map[string]int)
@@ -145,57 +114,19 @@ func generateFingerprintsTypeDistributionChart(fingerprints []FingerprintSummary
 	}
 
 	// Prepare data
-	pieData := make([]opts.PieData, 0, len(typeCount))
+	pieData := make([]displayPoint, 0, len(typeCount))
 	for fpType, count := range typeCount {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  fpType,
 			Value: count,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Fingerprint Type Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Fingerprints", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Fingerprint Type Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Fingerprints", Data: pieData}}}
 }
 
 // generateFingerprintsTopJA4Chart creates a bar chart showing top JA4 fingerprints
-func generateFingerprintsTopJA4Chart(fingerprints []FingerprintSummary, showLegend bool) *charts.Bar {
+func generateFingerprintsTopJA4Chart(fingerprints []FingerprintSummary, showLegend bool) *displayChart {
 
 	// Filter JA4 fingerprints
 	ja4Fingerprints := make([]FingerprintSummary, 0)
@@ -211,8 +142,8 @@ func generateFingerprintsTopJA4Chart(fingerprints []FingerprintSummary, showLege
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topFingerprints))
-	countData := make([]opts.BarData, 0, len(topFingerprints))
-	hostsData := make([]opts.BarData, 0, len(topFingerprints))
+	countData := make([]displayPoint, 0, len(topFingerprints))
+	hostsData := make([]displayPoint, 0, len(topFingerprints))
 
 	for _, fp := range topFingerprints {
 		label := fp.Fingerprint
@@ -226,61 +157,15 @@ func generateFingerprintsTopJA4Chart(fingerprints []FingerprintSummary, showLege
 			}
 		}
 		xAxis = append(xAxis, label)
-		countData = append(countData, opts.BarData{Value: fp.Count})
-		hostsData = append(hostsData, opts.BarData{Value: len(fp.Hosts)})
+		countData = append(countData, displayPoint{Value: fp.Count})
+		hostsData = append(hostsData, displayPoint{Value: len(fp.Hosts)})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top JA4 Fingerprints",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Occurrences", countData).
-		AddSeries("Hosts", hostsData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top JA4 Fingerprints", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Occurrences", Data: countData}, {Name: "Hosts", Data: hostsData}}}
 }
 
 // generateFingerprintsTopJA4SSHChart creates a bar chart showing top JA4SSH fingerprints
-func generateFingerprintsTopJA4SSHChart(fingerprints []FingerprintSummary, showLegend bool) *charts.Bar {
+func generateFingerprintsTopJA4SSHChart(fingerprints []FingerprintSummary, showLegend bool) *displayChart {
 
 	// Filter JA4SSH fingerprints
 	ja4sshFingerprints := make([]FingerprintSummary, 0)
@@ -296,8 +181,8 @@ func generateFingerprintsTopJA4SSHChart(fingerprints []FingerprintSummary, showL
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topFingerprints))
-	countData := make([]opts.BarData, 0, len(topFingerprints))
-	hostsData := make([]opts.BarData, 0, len(topFingerprints))
+	countData := make([]displayPoint, 0, len(topFingerprints))
+	hostsData := make([]displayPoint, 0, len(topFingerprints))
 
 	for _, fp := range topFingerprints {
 		label := fp.Fingerprint
@@ -311,119 +196,25 @@ func generateFingerprintsTopJA4SSHChart(fingerprints []FingerprintSummary, showL
 			}
 		}
 		xAxis = append(xAxis, label)
-		countData = append(countData, opts.BarData{Value: fp.Count})
-		hostsData = append(hostsData, opts.BarData{Value: len(fp.Hosts)})
+		countData = append(countData, displayPoint{Value: fp.Count})
+		hostsData = append(hostsData, displayPoint{Value: len(fp.Hosts)})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top JA4SSH Fingerprints",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Occurrences", countData).
-		AddSeries("Hosts", hostsData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top JA4SSH Fingerprints", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Occurrences", Data: countData}, {Name: "Hosts", Data: hostsData}}}
 }
 
 // generateFingerprintsHostsPerFingerprintChart creates a scatter chart showing hosts per fingerprint
-func generateFingerprintsHostsPerFingerprintChart(fingerprints []FingerprintSummary, showLegend bool) *charts.Scatter {
+func generateFingerprintsHostsPerFingerprintChart(fingerprints []FingerprintSummary, showLegend bool) *displayChart {
 
 	// Prepare scatter data: [occurrence count, unique hosts]
-	scatterData := make([]opts.ScatterData, 0, len(fingerprints))
+	scatterData := make([]displayPoint, 0, len(fingerprints))
 	for _, fp := range fingerprints {
-		scatterData = append(scatterData, opts.ScatterData{
+		scatterData = append(scatterData, displayPoint{
 			Value: []any{fp.Count, len(fp.Hosts)},
 		})
 	}
 
-	scatter := charts.NewScatter()
-	scatter.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Fingerprint Usage Patterns",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name: "Occurrences",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Unique Hosts",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	scatter.AddSeries("Fingerprints", scatterData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:  opts.Bool(false),
-				Color: "#ffffff",
-			}),
-		)
-
-	return scatter
+	return &displayChart{Kind: "scatter", Title: "Fingerprint Usage Patterns", ShowLegend: showLegend, XName: "Occurrences", YName: "Unique Hosts", Series: []displaySeries{{Name: "Fingerprints", Data: scatterData}}}
 }
 
 func (s *Server) fingerprintChartSnapshot(w http.ResponseWriter, r *http.Request) (*fingerprintSnapshot, bool) {

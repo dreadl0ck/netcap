@@ -67,7 +67,7 @@ import { formatTimestamp, getBackendUrl } from '../lib/api';
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -451,7 +451,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
             activeColor="warning"
             learnHint={translate("ui:m_a14a0090718b21c8af30")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_8de7c334e144bc1075d9")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_8de7c334e144bc1075d9")}
                   key={`top-issuers-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/top-issuers`}
                   style={{
@@ -459,7 +459,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_4fe93828507e88828fea")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_efbdd80b35c46968ce6c")}
+                  title={i18nText("ui:m_4fe93828507e88828fea")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_efbdd80b35c46968ce6c")}
                   key={`status-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/status-distribution?showLegend=false`}
                   style={{
@@ -467,7 +467,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_6140b0292b9cfea11af4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_43d9f6ec4649c6a65423")}
+                  title={i18nText("ui:m_6140b0292b9cfea11af4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_43d9f6ec4649c6a65423")}
                   key={`algorithms-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/key-algorithms`}
                   style={{
@@ -475,7 +475,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_7b0d881228116ff40d13")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_9380df1c1f1a546db705")}
+                  title={i18nText("ui:m_7b0d881228116ff40d13")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_9380df1c1f1a546db705")}
                   key={`expiration-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/expiration-timeline`}
                   style={{

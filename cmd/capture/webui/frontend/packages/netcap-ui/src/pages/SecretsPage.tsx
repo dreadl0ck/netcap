@@ -69,7 +69,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, renderText as i18nRenderText, richText as i18nRichText, message as i18nMessage, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -537,7 +537,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
             value={stats.uniquePasswords}
             learnHint={translate("ui:m_74f7049b7ed8d0fb8fde")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_81ef54fdba4a85009b2b")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_81ef54fdba4a85009b2b")}
                   key={`by-service-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/secrets/by-service`}
                   style={{
@@ -545,7 +545,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_03c73e04165bbe093af2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_caf08ae461e5de298ebe")}
+                  title={i18nText("ui:m_03c73e04165bbe093af2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_caf08ae461e5de298ebe")}
                   key={`timeline-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/secrets/timeline`}
                   style={{
@@ -553,7 +553,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_b393ac6dbc3103aa6ea5")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_66a2e1c70cb6992473d8")}
+                  title={i18nText("ui:m_b393ac6dbc3103aa6ea5")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_66a2e1c70cb6992473d8")}
                   key={`usernames-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/secrets/usernames`}
                   style={{
@@ -561,7 +561,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_f2f37656215e54f573f4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_e6ea340e453ac398e328")}
+                  title={i18nText("ui:m_f2f37656215e54f573f4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_e6ea340e453ac398e328")}
                   key={`flows-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/secrets/flows?showLegend=false`}
                   style={{

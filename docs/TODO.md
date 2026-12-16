@@ -34,7 +34,6 @@ Later
 
 Charts
 
-- echarts v6 currently used only for pie chart on Files page. Add more charts using v6 (https://echarts.apache.org/en/index.html)
 - Geolocation chart with ingress / egress based coloring switch
 - Table with PCAPs and number of audit records of each type, sortable ("eg: which capture file had the most Credentials")
 - DHCP fingerprinting results for DeviceProfile and IPProfile

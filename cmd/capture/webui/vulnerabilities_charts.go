@@ -21,12 +21,9 @@ package webui
 
 import (
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleVulnerabilitiesSeverity returns HTML for pie chart showing vulnerability severity distribution
+// handleVulnerabilitiesSeverity returns display data for pie chart showing vulnerability severity distribution
 func (s *Server) handleVulnerabilitiesSeverity(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -42,16 +39,10 @@ func (s *Server) handleVulnerabilitiesSeverity(w http.ResponseWriter, r *http.Re
 
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 	chart := generateVulnerabilitiesSeverityChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleVulnerabilitiesTopVulnerableSoftware returns HTML for bar chart
+// handleVulnerabilitiesTopVulnerableSoftware returns display data for bar chart
 func (s *Server) handleVulnerabilitiesTopVulnerableSoftware(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -67,16 +58,10 @@ func (s *Server) handleVulnerabilitiesTopVulnerableSoftware(w http.ResponseWrite
 
 	showLegend := r.URL.Query().Get("showLegend") == "true"
 	chart := generateTopVulnerableSoftwareChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleVulnerabilitiesAccessVectors returns HTML for pie chart showing access vector distribution
+// handleVulnerabilitiesAccessVectors returns display data for pie chart showing access vector distribution
 func (s *Server) handleVulnerabilitiesAccessVectors(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -92,16 +77,10 @@ func (s *Server) handleVulnerabilitiesAccessVectors(w http.ResponseWriter, r *ht
 
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 	chart := generateAccessVectorsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleVulnerabilitiesExploitTypes returns HTML for pie chart showing exploit type distribution
+// handleVulnerabilitiesExploitTypes returns display data for pie chart showing exploit type distribution
 func (s *Server) handleVulnerabilitiesExploitTypes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -117,16 +96,10 @@ func (s *Server) handleVulnerabilitiesExploitTypes(w http.ResponseWriter, r *htt
 
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 	chart := generateExploitTypesChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleVulnerabilitiesTopAffectedHosts returns HTML for bar chart showing most affected hosts
+// handleVulnerabilitiesTopAffectedHosts returns display data for bar chart showing most affected hosts
 func (s *Server) handleVulnerabilitiesTopAffectedHosts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -142,17 +115,11 @@ func (s *Server) handleVulnerabilitiesTopAffectedHosts(w http.ResponseWriter, r 
 
 	showLegend := r.URL.Query().Get("showLegend") == "true"
 	chart := generateTopAffectedHostsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateAccessVectorsChart creates a pie chart showing access vector distribution
-func generateAccessVectorsChart(outDir string, showLegend bool) *charts.Pie {
+func generateAccessVectorsChart(outDir string, showLegend bool) *displayChart {
 	data := cachedVulnerabilityResponse(outDir)
 
 	accessVectorCount := make(map[string]int)
@@ -162,29 +129,16 @@ func generateAccessVectorsChart(outDir string, showLegend bool) *charts.Pie {
 		accessVectorCount[av]++
 	}
 
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	for k, v := range accessVectorCount {
-		pieData = append(pieData, opts.PieData{Name: k, Value: v, Label: labels.label(k)})
+		pieData = append(pieData, displayPoint{Name: k, Value: v, Label: labels.label(k)})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:      "Access Vectors",
-			Left:       "center",
-			TitleStyle: &opts.TextStyle{Color: "#ffffff"},
-		}),
-		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(showLegend), TextStyle: &opts.TextStyle{Color: "#ffffff"}}),
-	)
-	pie.AddSeries("Access Vector", pieData).SetSeriesOptions(
-		charts.WithLabelOpts(opts.Label{Show: opts.Bool(true), Formatter: "{b}: {c} ({d}%)", Color: "#ffffff"}),
-	)
-	return pie
+	return &displayChart{Kind: "pie", Title: "Access Vectors", ShowLegend: showLegend, Series: []displaySeries{{Name: "Access Vector", Data: pieData}}}
 }
 
 // generateExploitTypesChart creates a pie chart showing exploit type distribution
-func generateExploitTypesChart(outDir string, showLegend bool) *charts.Pie {
+func generateExploitTypesChart(outDir string, showLegend bool) *displayChart {
 	data := cachedVulnerabilityResponse(outDir)
 
 	typeCount := make(map[string]int)
@@ -194,29 +148,16 @@ func generateExploitTypesChart(outDir string, showLegend bool) *charts.Pie {
 		typeCount[t]++
 	}
 
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	for k, v := range typeCount {
-		pieData = append(pieData, opts.PieData{Name: k, Value: v, Label: labels.label(k)})
+		pieData = append(pieData, displayPoint{Name: k, Value: v, Label: labels.label(k)})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:      "Exploit Types",
-			Left:       "center",
-			TitleStyle: &opts.TextStyle{Color: "#ffffff"},
-		}),
-		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(showLegend), TextStyle: &opts.TextStyle{Color: "#ffffff"}}),
-	)
-	pie.AddSeries("Type", pieData).SetSeriesOptions(
-		charts.WithLabelOpts(opts.Label{Show: opts.Bool(true), Formatter: "{b}: {c} ({d}%)", Color: "#ffffff"}),
-	)
-	return pie
+	return &displayChart{Kind: "pie", Title: "Exploit Types", ShowLegend: showLegend, Series: []displaySeries{{Name: "Type", Data: pieData}}}
 }
 
 // generateTopAffectedHostsChart creates a bar chart showing the most affected hosts
-func generateTopAffectedHostsChart(outDir string, showLegend bool) *charts.Bar {
+func generateTopAffectedHostsChart(outDir string, showLegend bool) *displayChart {
 	data := cachedVulnerabilityResponse(outDir)
 
 	// Convert to arrays for sorting
@@ -248,32 +189,15 @@ func generateTopAffectedHostsChart(outDir string, showLegend bool) *charts.Bar {
 	}
 
 	xAxis := make([]string, len(ss))
-	barData := make([]opts.BarData, len(ss))
+	barData := make([]displayPoint, len(ss))
 	for i, item := range ss {
 		xAxis[i] = item.Key
-		barData[i] = opts.BarData{Value: item.Value}
+		barData[i] = displayPoint{Value: item.Value}
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:      "Top Affected Hosts",
-			Left:       "center",
-			TitleStyle: &opts.TextStyle{Color: "#ffffff"},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{Rotate: 45, Color: "#ffffff"},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			AxisLabel: &opts.AxisLabel{Color: "#ffffff"},
-		}),
-		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(showLegend), TextStyle: &opts.TextStyle{Color: "#ffffff"}}),
-	)
-	bar.SetXAxis(xAxis).AddSeries("Issues", barData)
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Affected Hosts", ShowLegend: showLegend, Categories: xAxis, Series: []displaySeries{{Name: "Issues", Data: barData}}}
 }
-func generateVulnerabilitiesSeverityChart(outDir string, showLegend bool) *charts.Pie {
+func generateVulnerabilitiesSeverityChart(outDir string, showLegend bool) *displayChart {
 	data := cachedVulnerabilityResponse(outDir)
 
 	severityCount := make(map[string]int)
@@ -283,29 +207,16 @@ func generateVulnerabilitiesSeverityChart(outDir string, showLegend bool) *chart
 		severityCount[severity]++
 	}
 
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	for k, v := range severityCount {
-		pieData = append(pieData, opts.PieData{Name: k, Value: v, Label: labels.label(k)})
+		pieData = append(pieData, displayPoint{Name: k, Value: v, Label: labels.label(k)})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:      "Vulnerability Severity",
-			Left:       "center",
-			TitleStyle: &opts.TextStyle{Color: "#ffffff"},
-		}),
-		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(showLegend), TextStyle: &opts.TextStyle{Color: "#ffffff"}}),
-	)
-	pie.AddSeries("Severity", pieData).SetSeriesOptions(
-		charts.WithLabelOpts(opts.Label{Show: opts.Bool(true), Formatter: "{b}: {c} ({d}%)", Color: "#ffffff"}),
-	)
-	return pie
+	return &displayChart{Kind: "pie", Title: "Vulnerability Severity", ShowLegend: showLegend, Series: []displaySeries{{Name: "Severity", Data: pieData}}}
 }
 
 // generateTopVulnerableSoftwareChart creates a bar chart
-func generateTopVulnerableSoftwareChart(outDir string, showLegend bool) *charts.Bar {
+func generateTopVulnerableSoftwareChart(outDir string, showLegend bool) *displayChart {
 	data := cachedVulnerabilityResponse(outDir)
 
 	softwareVulns := make(map[string]int)
@@ -347,28 +258,11 @@ func generateTopVulnerableSoftwareChart(outDir string, showLegend bool) *charts.
 	}
 
 	xAxis := make([]string, len(ss))
-	barData := make([]opts.BarData, len(ss))
+	barData := make([]displayPoint, len(ss))
 	for i, item := range ss {
 		xAxis[i] = item.Key
-		barData[i] = opts.BarData{Value: item.Value}
+		barData[i] = displayPoint{Value: item.Value}
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:      "Top Vulnerable Software",
-			Left:       "center",
-			TitleStyle: &opts.TextStyle{Color: "#ffffff"},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{Rotate: 45, Color: "#ffffff"},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			AxisLabel: &opts.AxisLabel{Color: "#ffffff"},
-		}),
-		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(showLegend), TextStyle: &opts.TextStyle{Color: "#ffffff"}}),
-	)
-	bar.SetXAxis(xAxis).AddSeries("Vulnerabilities", barData)
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Vulnerable Software", ShowLegend: showLegend, Categories: xAxis, Series: []displaySeries{{Name: "Vulnerabilities", Data: barData}}}
 }

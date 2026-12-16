@@ -76,7 +76,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode, useIsMobile } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -402,28 +402,28 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
             label={i18nText("ui:m_5d5e198526c29a315aa1")}
             value={formatBytes(hosts.reduce((sum, h) => sum + h.bytes, 0))} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`top-talkers-${chartRefreshKey}`}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`top-talkers-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/hosts/top-talkers`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_1f8fe89d141bd9c767a0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`traffic-dist-${chartRefreshKey}`}
+                  title={i18nText("ui:m_1f8fe89d141bd9c767a0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`traffic-dist-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/hosts/traffic-distribution?showLegend=false`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_775f4934528e066879c8")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`applications-${chartRefreshKey}`}
+                  title={i18nText("ui:m_775f4934528e066879c8")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`applications-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/hosts/applications`}
                   style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_ae0a28dbe2f164151ca0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame key={`protocols-${chartRefreshKey}`}
+                  title={i18nText("ui:m_ae0a28dbe2f164151ca0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart key={`protocols-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/hosts/protocols?showLegend=false`}
                   style={{
                     width: '100%',

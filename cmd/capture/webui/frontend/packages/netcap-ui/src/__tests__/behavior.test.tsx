@@ -239,7 +239,7 @@ describe('behavioral monitoring', () => {
     expect(JSON.parse(request?.[1]?.body as string).version).toBe(0);
   });
 
-  it('saves inventory labels and keeps the topology frame sandboxed', async () => {
+  it('saves inventory labels and renders the topology directly from scoped data', async () => {
     let current = snapshot();
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (String(url).includes('/topology')) return { ok: true, status: 200, json: async () => ({ nodes: [], links: [], totalNodes: 1, totalLinks: 0, truncated: false }) } as Response;
@@ -264,8 +264,7 @@ describe('behavioral monitoring', () => {
     expect(body.version).toBe(0);
     expect(body.inventory).toEqual({ id: 'device', name: 'Office gateway', role: 'router', notes: '' });
     await user.click(await screen.findByRole('tab', { name: 'Topology' }));
-    const frame = screen.getByTitle('Scoped observed network topology');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-downloads');
-    expect(frame.getAttribute('src')).toContain('format=html');
+    expect(await screen.findByRole('img', {name:'Scoped observed network topology'})).toHaveAttribute('data-chart','graph');
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });

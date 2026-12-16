@@ -2,10 +2,8 @@ package webui
 
 import (
 	"compress/gzip"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/dreadl0ck/netcap/internal/delimited"
@@ -40,8 +38,7 @@ func TestCategoricalSankeyRenders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	html, _ := io.ReadAll(out)
-	if !strings.Contains(string(html), "sankey") {
-		t.Fatalf("no sankey in output (%d bytes)", len(html))
+	if out.Kind != "sankey" || len(out.Links) != 2 || !out.Schematic {
+		t.Fatalf("unexpected sankey: %+v", out)
 	}
 }

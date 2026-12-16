@@ -23,12 +23,9 @@ import (
 	"log"
 	"net/http"
 	"sort"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleHTTPTopHosts returns HTML for bar chart showing top hosts by request count
+// handleHTTPTopHosts returns display data for bar chart showing top hosts by request count
 func (s *Server) handleHTTPTopHosts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -73,72 +70,19 @@ func (s *Server) handleHTTPTopHosts(w http.ResponseWriter, r *http.Request) {
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 
 	// Prepare chart data
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top HTTP Hosts",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Requests",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Left:         "3%",
-			Right:        "4%",
-			Bottom:       "15%",
-			ContainLabel: opts.Bool(true),
-		}),
-	)
 
 	xAxis := make([]string, len(hostList))
-	yAxis := make([]opts.BarData, len(hostList))
+	yAxis := make([]displayPoint, len(hostList))
 
 	for i, hc := range hostList {
 		xAxis[i] = hc.host
-		yAxis[i] = opts.BarData{Value: hc.count}
+		yAxis[i] = displayPoint{Value: hc.count}
 	}
 
-	bar.SetXAxis(xAxis).AddSeries("Requests", yAxis)
-
-	html, err := injectFullHeightCSSForRequest(bar.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, &displayChart{Kind: "bar", Title: "Top HTTP Hosts", ShowLegend: showLegend, Categories: xAxis, YName: "Requests", Series: []displaySeries{{Name: "Requests", Data: yAxis}}})
 }
 
-// handleHTTPStatusCodes returns HTML for pie chart showing status code distribution
+// handleHTTPStatusCodes returns display data for pie chart showing status code distribution
 func (s *Server) handleHTTPStatusCodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -174,64 +118,20 @@ func (s *Server) handleHTTPStatusCodes(w http.ResponseWriter, r *http.Request) {
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 
 	// Prepare chart data
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "HTTP Status Code Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Left:   "left",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
 
-	pieData := make([]opts.PieData, 0, len(statusGroups))
+	pieData := make([]displayPoint, 0, len(statusGroups))
 	for status, count := range statusGroups {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  status,
-			Label: chartOwnedLabel(status),
+			Label: ownedText(status),
 			Value: count,
 		})
 	}
 
-	pie.AddSeries("Status Codes", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	html, err := injectFullHeightCSSForRequest(pie.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, &displayChart{Kind: "pie", Title: "HTTP Status Code Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Status Codes", Data: pieData}}})
 }
 
-// handleHTTPMethods returns HTML for bar chart showing HTTP method distribution
+// handleHTTPMethods returns display data for bar chart showing HTTP method distribution
 func (s *Server) handleHTTPMethods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -272,71 +172,19 @@ func (s *Server) handleHTTPMethods(w http.ResponseWriter, r *http.Request) {
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 
 	// Prepare chart data
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "HTTP Request Methods",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Requests",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Left:         "3%",
-			Right:        "4%",
-			Bottom:       "3%",
-			ContainLabel: opts.Bool(true),
-		}),
-	)
 
 	xAxis := make([]string, len(methodList))
-	yAxis := make([]opts.BarData, len(methodList))
+	yAxis := make([]displayPoint, len(methodList))
 
 	for i, mc := range methodList {
 		xAxis[i] = mc.method
-		yAxis[i] = opts.BarData{Value: mc.count}
+		yAxis[i] = displayPoint{Value: mc.count}
 	}
 
-	bar.SetXAxis(xAxis).AddSeries("Requests", yAxis)
-
-	html, err := injectFullHeightCSSForRequest(bar.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, &displayChart{Kind: "bar", Title: "HTTP Request Methods", ShowLegend: showLegend, Categories: xAxis, YName: "Requests", Series: []displaySeries{{Name: "Requests", Data: yAxis}}})
 }
 
-// handleHTTPContentTypes returns HTML for pie chart showing content type distribution
+// handleHTTPContentTypes returns display data for pie chart showing content type distribution
 func (s *Server) handleHTTPContentTypes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -399,59 +247,15 @@ func (s *Server) handleHTTPContentTypes(w http.ResponseWriter, r *http.Request) 
 	showLegend := r.URL.Query().Get("showLegend") != "false"
 
 	// Prepare chart data
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "HTTP Content Types",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Left:   "left",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
 
-	pieData := make([]opts.PieData, len(ctList))
+	pieData := make([]displayPoint, len(ctList))
 	for i, ct := range ctList {
-		pieData[i] = opts.PieData{
+		pieData[i] = displayPoint{
 			Name:  ct.contentType,
 			Label: labels.label(ct.contentType),
 			Value: ct.count,
 		}
 	}
 
-	pie.AddSeries("Content Types", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	html, err := injectFullHeightCSSForRequest(pie.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, &displayChart{Kind: "pie", Title: "HTTP Content Types", ShowLegend: showLegend, Series: []displaySeries{{Name: "Content Types", Data: pieData}}})
 }

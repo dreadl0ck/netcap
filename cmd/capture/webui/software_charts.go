@@ -22,12 +22,9 @@ package webui
 import (
 	"net/http"
 	"strings"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleSoftwareTopProducts returns HTML for bar chart showing top software products
+// handleSoftwareTopProducts returns display data for bar chart showing top software products
 func (s *Server) handleSoftwareTopProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -46,17 +43,10 @@ func (s *Server) handleSoftwareTopProducts(w http.ResponseWriter, r *http.Reques
 	showLegend := showLegendStr == "true"
 
 	chart := generateSoftwareTopProductsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleSoftwareVendors returns HTML for pie chart showing vendor distribution
+// handleSoftwareVendors returns display data for pie chart showing vendor distribution
 func (s *Server) handleSoftwareVendors(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -75,17 +65,10 @@ func (s *Server) handleSoftwareVendors(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr != "false"
 
 	chart := generateSoftwareVendorsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleSoftwareOperatingSystems returns HTML for bar chart showing operating systems
+// handleSoftwareOperatingSystems returns display data for bar chart showing operating systems
 func (s *Server) handleSoftwareOperatingSystems(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -104,17 +87,10 @@ func (s *Server) handleSoftwareOperatingSystems(w http.ResponseWriter, r *http.R
 	showLegend := showLegendStr == "true"
 
 	chart := generateSoftwareOperatingSystemsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleSoftwareVersions returns HTML for sunburst chart showing product-version hierarchy
+// handleSoftwareVersions returns display data for sunburst chart showing product-version hierarchy
 func (s *Server) handleSoftwareVersions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -133,18 +109,11 @@ func (s *Server) handleSoftwareVersions(w http.ResponseWriter, r *http.Request) 
 	showLegend := showLegendStr == "true"
 
 	chart := generateSoftwareVersionsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateSoftwareTopProductsChart creates a bar chart showing top software products
-func generateSoftwareTopProductsChart(outDir string, showLegend bool) *charts.Bar {
+func generateSoftwareTopProductsChart(outDir string, showLegend bool) *displayChart {
 	software, err := readSoftware(outDir)
 	if err != nil {
 		software = []SoftwareSummary{}
@@ -156,8 +125,8 @@ func generateSoftwareTopProductsChart(outDir string, showLegend bool) *charts.Ba
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topSoftware))
-	countData := make([]opts.BarData, 0, len(topSoftware))
-	devicesData := make([]opts.BarData, 0, len(topSoftware))
+	countData := make([]displayPoint, 0, len(topSoftware))
+	devicesData := make([]displayPoint, 0, len(topSoftware))
 
 	for _, sw := range topSoftware {
 		label := sw.Product
@@ -168,61 +137,15 @@ func generateSoftwareTopProductsChart(outDir string, showLegend bool) *charts.Ba
 			label = label[:37] + "..."
 		}
 		xAxis = append(xAxis, label)
-		countData = append(countData, opts.BarData{Value: sw.Count})
-		devicesData = append(devicesData, opts.BarData{Value: len(sw.Devices)})
+		countData = append(countData, displayPoint{Value: sw.Count})
+		devicesData = append(devicesData, displayPoint{Value: len(sw.Devices)})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Software Products",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Detections", countData).
-		AddSeries("Devices", devicesData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Software Products", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Detections", Data: countData}, {Name: "Devices", Data: devicesData}}}
 }
 
 // generateSoftwareVendorsChart creates a pie chart showing vendor distribution
-func generateSoftwareVendorsChart(outDir string, showLegend bool) *charts.Pie {
+func generateSoftwareVendorsChart(outDir string, showLegend bool) *displayChart {
 	software, err := readSoftware(outDir)
 	if err != nil {
 		software = []SoftwareSummary{}
@@ -256,12 +179,12 @@ func generateSoftwareVendorsChart(outDir string, showLegend bool) *charts.Pie {
 	}
 
 	// Prepare data (top 10 + "Other")
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	limit := 10
 	otherCount := 0
 	for i, vendor := range vendors {
 		if i < limit {
-			pieData = append(pieData, opts.PieData{
+			pieData = append(pieData, displayPoint{
 				Name:  vendor.name,
 				Label: labels.label(vendor.name),
 				Value: vendor.count,
@@ -271,56 +194,18 @@ func generateSoftwareVendorsChart(outDir string, showLegend bool) *charts.Pie {
 		}
 	}
 	if otherCount > 0 {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  "Other",
-			Label: chartOwnedLabel("Other"),
+			Label: ownedText("Other"),
 			Value: otherCount,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Software Vendors",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Vendors", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Software Vendors", ShowLegend: showLegend, Series: []displaySeries{{Name: "Vendors", Data: pieData}}}
 }
 
 // generateSoftwareOperatingSystemsChart creates a bar chart showing operating systems
-func generateSoftwareOperatingSystemsChart(outDir string, showLegend bool) *charts.Bar {
+func generateSoftwareOperatingSystemsChart(outDir string, showLegend bool) *displayChart {
 	software, err := readSoftware(outDir)
 	if err != nil {
 		software = []SoftwareSummary{}
@@ -359,63 +244,18 @@ func generateSoftwareOperatingSystemsChart(outDir string, showLegend bool) *char
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topOS))
-	barData := make([]opts.BarData, 0, len(topOS))
+	barData := make([]displayPoint, 0, len(topOS))
 
 	for _, os := range topOS {
 		xAxis = append(xAxis, os.name)
-		barData = append(barData, opts.BarData{Value: os.count})
+		barData = append(barData, displayPoint{Value: os.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Operating Systems",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Formatter: labels.axisFormatter(),
-				Rotate:    45,
-				Color:     "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Detection Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Detections", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Operating Systems", ShowLegend: showLegend, Categories: xAxis, YName: "Detection Count", Labels: labels.axisLabels(), Series: []displaySeries{{Name: "Detections", Data: barData}}}
 }
 
 // generateSoftwareVersionsChart creates a sunburst chart showing product-version hierarchy
-func generateSoftwareVersionsChart(outDir string, showLegend bool) *charts.Sunburst {
+func generateSoftwareVersionsChart(outDir string, showLegend bool) *displayChart {
 	software, err := readSoftware(outDir)
 	if err != nil {
 		software = []SoftwareSummary{}
@@ -460,21 +300,21 @@ func generateSoftwareVersionsChart(outDir string, showLegend bool) *charts.Sunbu
 	// Take top 15 products
 	limit := min(len(productTotals), 15)
 
-	sunburstData := make([]opts.SunBurstData, 0)
+	sunburstData := make([]displayPoint, 0)
 	for i := 0; i < limit; i++ {
 		product := productTotals[i].product
 		versions := productVersions[product]
 
-		children := make([]*opts.SunBurstData, 0)
+		children := make([]*displayPoint, 0)
 		for version, count := range versions {
-			children = append(children, &opts.SunBurstData{
+			children = append(children, &displayPoint{
 				Name:  version,
 				Label: versionsLabels.label(version),
 				Value: float64(count),
 			})
 		}
 
-		sunburstData = append(sunburstData, opts.SunBurstData{
+		sunburstData = append(sunburstData, displayPoint{
 			Name:     product,
 			Label:    products.label(product),
 			Value:    float64(productTotals[i].total),
@@ -482,44 +322,7 @@ func generateSoftwareVersionsChart(outDir string, showLegend bool) *charts.Sunbu
 		})
 	}
 
-	sunburst := charts.NewSunburst()
-	sunburst.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Software Versions",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10",
-			Top:    "middle",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	sunburst.AddSeries("Software", sunburstData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:  opts.Bool(true),
-				Color: "#ffffff",
-			}),
-		)
-
-	return sunburst
+	return &displayChart{Kind: "sunburst", Title: "Software Versions", ShowLegend: showLegend, Series: []displaySeries{{Name: "Software", Data: sunburstData}}}
 }
 
 // extractOSFamily returns a simplified OS family name

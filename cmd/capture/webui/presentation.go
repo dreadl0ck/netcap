@@ -132,7 +132,7 @@ func uiHTTPError(w http.ResponseWriter, r *http.Request, diagnostic string, stat
 		body := `<!doctype html><html><head><meta charset="utf-8"></head><body><p role="alert" data-netcap-error="` + code + `">` + html.EscapeString(message.Text) + `</p><details><summary data-netcap-diagnostic>` + html.EscapeString(p.text("Diagnostic details")) + `</summary><pre>` + html.EscapeString(diagnostic) + `</pre></details></body></html>`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		_, _ = w.Write(finalizeChartHTML(presentChartHTML([]byte(body), chartPresentation{Presentation: p, Error: english})))
+		_, _ = w.Write([]byte(body))
 		return
 	}
 	http.Error(w, diagnostic, status)
