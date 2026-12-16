@@ -55,6 +55,9 @@ func (c *Collector) Init() (err error) {
 	if err := c.validateConnectionSchedule(); err != nil {
 		return err
 	}
+	if err := c.validateObservationProfile(); err != nil {
+		return err
+	}
 	if _, err := decoderutils.SelectDecoders([]string(nil), c.config.DecoderConfig.IncludeDecoders, c.config.DecoderConfig.ExcludeDecoders, func(name string) string { return name }, packet.ErrInvalidDecoder); err != nil {
 		return fmt.Errorf("decoder selection: %w", err)
 	}

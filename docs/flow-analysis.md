@@ -58,6 +58,10 @@ The first timestamp anchors the intervals. A packet at or beyond a boundary ente
 
 `-connection-statistics` adds `Connection.Statistics` with constant memory per observation. Per direction it records packets, payload packets, payloads under 64 bytes, and the minimum, maximum, mean and `M2` of wire sizes and within-direction gaps. Variance is `M2 / (n - 1)`. It also counts direction switches, bursts (same-direction runs), the longest burst and gaps of 1 s or more. Late packets are counted and kept out of gaps. On the 2017-09-19 exercise capture, all 335 observations matched a TShark recomputation of per-direction sizes and switches. Feature transformations belong in the consumer.
 
+## Numerical profile
+
+`net capture -read trace.pcap -include Connection -observation-profile numerical -connection-prefix 30 -connection-statistics` writes Connection records for sharing. Only allowlisted fields are copied, so a new field stays out until it is classified. IP addresses, Community IDs and observation IDs become `anon:` pseudonyms keyed by a random per-run key that is never written. They link records within one run, not across runs. MACs, SNI, DNS names, GeoIP, encapsulation, Tor and JA4 fields are removed. The profile turns off network detection, flow exports, TCP reassembly and `Hosts.json`, and it rejects other decoders, payloads, packet retention, metrics, Elastic and unknown-packet pcaps. On three test captures, no output or log file contained any of their 8,128 addresses, MACs, server names, hosts, DNS names or URIs. Ports, timing and sizes are kept, and those can still identify a service.
+
 ## Collect flow exports
 
 ```sh

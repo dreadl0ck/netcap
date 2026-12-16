@@ -766,6 +766,11 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	if conf.ExportMetrics {
 		conn.Inc()
 	}
+	if conf.ObservationProfile == ProfileNumerical {
+		sequence := conn.SnapshotSequence
+		conn = numericalConnection(conn, conf.PseudonymKey)
+		conn.SnapshotSequence = sequence
+	}
 
 	if err := d.Writer.Write(conn); err != nil {
 		return fmt.Errorf("write Connection snapshot %d: %w", conn.SnapshotSequence, err)

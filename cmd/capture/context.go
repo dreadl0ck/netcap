@@ -133,6 +133,7 @@ var (
 	flagConnectionSnapshotPackets      uint64
 	flagConnectionPrefix               int
 	flagConnectionStatistics           bool
+	flagObservationProfile             string
 	flagUseRE2                         bool
 	flagStopAfterHarvesterMatch        bool
 	flagStopAfterServiceProbeMatch     bool
@@ -289,6 +290,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagConnectionSnapshotPackets = c.Uint64("connection-snapshot-packets")
 	flagConnectionPrefix = c.Int("connection-prefix")
 	flagConnectionStatistics = c.Bool("connection-statistics")
+	flagObservationProfile = c.String("observation-profile")
 	flagUseRE2 = c.Bool("re2")
 	flagStopAfterHarvesterMatch = c.Bool("stop-after-harvester-match")
 	flagStopAfterServiceProbeMatch = c.Bool("stop-after-service-match")

@@ -190,7 +190,7 @@ func (c *Collector) observeDecodedRecord(m proto.Message) {
 	}
 }
 func (c *Collector) finishHostIdentity() error {
-	if c.config.DecoderConfig.Null {
+	if c.config.DecoderConfig.Null || c.config.DecoderConfig.ObservationProfile != "" {
 		return nil
 	}
 	if c.hostIdentity == nil {
