@@ -36,6 +36,8 @@ The ordinal is zero-based within the record file. Instead of an ordinal you can 
 | Rule alert      | The matched-record evidence attached to a connection                        |
 | Fallback flow   | A candidate, used when no single Connection observation contains the record |
 
+`net investigate related -read analysis -coverage` applies the same-connection rule to every record and counts, per type, records inside exactly one observation (`verified`), several (`ambiguous`, not linked), none (`unmatched`) or without a Community ID (`unjoinable`). Types without a Community ID field are listed as `unsupported`. On the 2017-09-19 exercise capture, all 1,143 DNS, HTTP, TLS, NBNS and File records were verified. A reused tuple is split by its new SYN, and a fixture test checks that each HTTP exchange links to its own generation. When both generations reuse the same client ISN, reassembly emits only the first exchange.
+
 A DNS answer shortly before a connection is a candidate link. Network-detection alerts are not linked as rule alerts. Packet records and records without a usable Community ID can't all be linked.
 
 | Scope state | Meaning                                                   |
