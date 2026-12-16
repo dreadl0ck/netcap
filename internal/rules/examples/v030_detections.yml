@@ -1,0 +1,72 @@
+# From the netcap-eval-scoring engine evaluation on the v0.3.0 dataset corpora (b3d912d, findings E2-E5).
+# Each closes a miss for evidence netcap already decodes.
+description: "Engine eval v0.3.0 proposals: RDP negotiation brute force, SMB logon-failure brute force, DNS TXT tunnelling volume."
+
+rules:
+  # LAN v5 rdp_bruteforce1/2: 3,6xx RDP connection requests (Cookie mstshash=Administrator) without captured SYNs, so the
+  # SYN-count "RDP Brute Force" rule cannot fire. Counts decoded X.224 connection requests instead.
+  - name: RDP Brute Force (Connection Requests)
+    description: 'One source sends 30+ RDP connection requests to the same server within 120 seconds'
+    type: RDP
+    expression: IsRequest && NegotiationRequest
+    severity: high
+    mitre: ["T1110.001", "T1021.001"]
+    tags: ["brute-force"]
+    enabled: true
+    group_by: ["SrcIP", "DstIP"]
+    threshold: 30
+    threshold_window: 120
+    dedupe_by: ["SrcIP", "DstIP"]
+    dedupe_window: 3600
+    count_suppressed: true
+
+  # GeNIS attack-bruteforce-smb: SMB1 SESSION_SETUP_ANDX answered with STATUS_LOGON_FAILURE (0xC000006D) thousands of
+  # times; netcap decodes AuthStatus FAILED but no rule reads it. Grouped on the response (server -> client).
+  - name: SMB Logon Failure Brute Force
+    description: 'A server answers 10+ SMB session setups from the same client with STATUS_LOGON_FAILURE within 120 seconds'
+    type: SMB
+    expression: IsResponse && Status == 3221225581
+    severity: high
+    mitre: ["T1110.001", "T1021.002"]
+    tags: ["brute-force"]
+    enabled: true
+    group_by: ["SrcIP", "DstIP"]
+    threshold: 10
+    threshold_window: 120
+    dedupe_by: ["SrcIP", "DstIP"]
+    dedupe_window: 3600
+    count_suppressed: true
+
+  # LAN v5 dns_tunnel: ~38k TXT queries with short base64 labels under one internal zone; no long-name or entropy rule
+  # fires because the labels are short. Volume of TXT queries per client is the signal.
+  - name: DNS TXT Query Burst
+    description: 'One client sends 200+ DNS TXT queries within 300 seconds (DNS tunnelling / C2)'
+    type: DNS
+    expression: '!QR && len(Questions) > 0 && Questions[0].Type == 16'
+    severity: medium
+    mitre: ["T1071.004", "T1048.003"]
+    tags: ["c2", "dns-tunnel"]
+    enabled: true
+    group_by: ["SrcIP"]
+    threshold: 200
+    threshold_window: 300
+    dedupe_by: ["SrcIP"]
+    dedupe_window: 3600
+    count_suppressed: true
+
+  # GeNIS attack-dos-udp: ~10 M zero-payload UDP datagrams to one server (up to ~20k per 10 s); the stock
+  # "UDP Flood Detection" requires PayloadSize > 0 and never fires.
+  - name: UDP Flood Detection (Empty Datagrams)
+    description: 'One destination receives 10,000+ UDP datagrams without payload within 10 seconds'
+    type: UDP
+    expression: PayloadSize == 0
+    severity: medium
+    mitre: ["T1498.001"]
+    tags: ["dos", "flood"]
+    enabled: true
+    group_by: ["DstIP"]
+    threshold: 10000
+    threshold_window: 10
+    dedupe_by: ["DstIP"]
+    dedupe_window: 3600
+    count_suppressed: true

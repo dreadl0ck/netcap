@@ -10,7 +10,7 @@ rules:
     # tuned-v0.16.13: large A/AAAA answer sets from big CDN/SaaS names are normal
     description: Detect unusually large DNS responses that may indicate data exfiltration
     type: DNS
-    expression: (len(Answers) > 10) && len(Questions) > 0 && !MatchesPattern(Questions[0].Name, "(?i)(\\.|^)(microsoftonline\\.com|live\\.com|microsoft\\.com|office\\.com|bing\\.com|google\\.com|google-analytics\\.com|gstatic\\.com|googleapis\\.com|hotmail\\.com|outlook\\.com|akamaiedge\\.net|cloudfront\\.net)$")
+    expression: (len(Answers) > 10) && len(Questions) > 0 && !MatchesPattern(Questions[0].Name, "(?i)(\\.|^)(microsoftonline\\.com|live\\.com|microsoft\\.com|office\\.com|bing\\.com|google\\.com|google-analytics\\.com|gstatic\\.com|googleapis\\.com|hotmail\\.com|ubuntu\\.com|outlook\\.com|akamaiedge\\.net|cloudfront\\.net)$")
     severity: low
     mitre: ["T1048.003"]
     tags: ["exfiltration"]

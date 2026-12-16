@@ -127,7 +127,7 @@ rules:
   - name: PROFINET RTM Detected
     description: PROFINET RT multicast detected - multicast anomalies can indicate misconfig or attack
     type: UDP
-    expression: DstPort == 34963
+    expression: DstPort == 34963 && SrcPort >= 1024
     severity: critical
     mitre: ["T0855"]
     tags: ["automation"]
@@ -136,7 +136,7 @@ rules:
   - name: PROFINET CM Detected
     description: PROFINET context manager / RPC detected - control-plane functions
     type: UDP
-    expression: DstPort == 34964
+    expression: DstPort == 34964 && SrcPort >= 1024
     severity: critical
     mitre: ["T0855"]
     tags: ["automation"]

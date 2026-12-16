@@ -247,7 +247,7 @@ rules:
     # tuned-v0.16.13: unpaired response records have Method=="" and UserAgent=="" and matched before
     description: Detect missing or empty user agent string (suspicious for legitimate browsers)
     type: HTTP
-    expression: (UserAgent == "") && Method != ""
+    expression: (UserAgent == "") && Method != "" && !MatchesPattern(Host, "(?i)^(connectivity-check\\.ubuntu\\.com|nmcheck\\.gnome\\.org|detectportal\\.firefox\\.com)(:\\d+)?$")
     severity: low
     mitre: ["T1071.001"]
     tags: ["suspicious-ua", "anomaly"]
