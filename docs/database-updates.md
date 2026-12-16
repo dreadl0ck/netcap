@@ -11,6 +11,35 @@ net util -update-dbs
 
 Use the same `NC_CONFIG_ROOT` when you install and when you capture. The databases live in `~/.config/netcap/dbs`, or in `$NC_CONFIG_ROOT/dbs` if the variable is set. To replace an existing installation, run `net util -download-dbs -force`.
 
+## Dataset capture
+
+Use the v0.17.0 `nodpi` binary and a dedicated, private configuration root. Install once before launching workers. Freeze that directory for every split and record the binary checksum, `net --version` and the SHA-256 of `dbs/RELEASE_MANIFEST.json`. Stop if any worker sees a different digest or lacks a required file. Check `/ready` and `/freshness` separately: an approved rollback can be downloadable while upstream data is stale. Record that limitation and exclude data newer than the prediction cutoff from causal features.
+
+```sh
+set -eu
+export NC_CONFIG_ROOT=/absolute/private/path/netcap-config
+net util -download-dbs
+for f in RELEASE_MANIFEST.json netcap.sqlite service-names-port-numbers.csv regexes.yaml hasshdb.json dbip-city-lite.mmdb dbip-asn-lite.mmdb; do
+  test -s "$NC_CONFIG_ROOT/dbs/$f" || exit 1
+done
+shasum -a 256 "$NC_CONFIG_ROOT/dbs/RELEASE_MANIFEST.json"
+```
+
+Run the following with `PCAP` and a new private `OUT` per input. Run a known public-address HTTPS fixture first and verify nonempty `ServerPortName`, GeoIP and ASN values in `net dump -read "$OUT/Connection.ncap.gz" -json`. Private-only traffic need not resolve. DHCP fingerprints and extended service signatures require separate reviewed catalogues; retain `enrichment-status.json` and `service-signatures-status.json`.
+
+```sh
+net capture -read "$PCAP" -out "$OUT" -http '' -quiet -dpi=false \
+  -geoDB=true -geoProviders dbip -serviceDB=true -reverse-dns=false -local-dns=false \
+  -entropy=true -dns-resolution-context -reassemble-connections=true \
+  -protocol-evidence -http-exchange-ids -incremental-http \
+  -connection-snapshot-packets 10000 -connection-prefix 30 -connection-statistics \
+  -device-profile-snapshots -capture-evidence=true -payload=false -fileStorage ''
+jq -es '.[0].status=="done" and .[0].queueDrops==0 and .[0].runId==.[1].runId and .[0].runId==.[2].runId and .[0].auditStagesGeneration==.[2].generation and (.[2].stages|length>0) and all(.[2].stages[]; .state=="sealed" and .coverage=="complete")' \
+  "$OUT/capture-manifest.json" "$OUT/audit-output-ready.json" "$OUT/audit-output-stages.json"
+```
+
+Quarantine failed or partial runs. Keep one schedule per experiment; `-connection-snapshot-interval 2s` replaces the packet schedule. Use [protocol availability](flow-analysis.md#protocol-evidence) and [device checkpoints](device-profiles.md#timing-and-limits) for joins. Only link proven parents within one run; exclude final-only evidence from earlier histories. For enriched MAC inventory run a separate pass without `-device-profile-snapshots`. The numerical profile disables stream reassembly and omits GeoIP. Treat full audits as sensitive even with payload export off.
+
 ## How an update works
 
 The updater downloads into a staging area and verifies every file before it replaces anything. If an update fails, your previous installation stays in place. Data that has not changed is not downloaded again.
