@@ -38,6 +38,8 @@ The ordinal is zero-based within the record file. Instead of an ordinal you can 
 
 `net investigate related -read analysis -coverage` applies the same-connection rule to every record and counts, per type, records inside exactly one observation (`verified`), several (`ambiguous`, not linked), none (`unmatched`) or without a Community ID (`unjoinable`). Types without a Community ID field are listed as `unsupported`. On the 2017-09-19 exercise capture, all 1,143 DNS, HTTP, TLS, NBNS and File records were verified. A reused tuple is split by its new SYN, and a fixture test checks that each HTTP exchange links to its own generation. When both generations reuse the same client ISN, reassembly emits only the first exchange.
 
+`-summaries` aggregates the DNS, HTTP, TLS and SSH records each observation owns under the same rule. It reports DNS query, response, NXDOMAIN and RTT counts, HTTP methods, status classes and declared sizes, TLS hello counts, versions and handshake progress, and SSH banner and weak-algorithm counts. `available` lists the protocols that contributed. Records in several or no observations are counted in `unattributed`, never assigned. SMB, MQTT and industrial protocols are not summarized yet.
+
 A DNS answer shortly before a connection is a candidate link. Network-detection alerts are not linked as rule alerts. Packet records and records without a usable Community ID can't all be linked.
 
 | Scope state | Meaning                                                   |

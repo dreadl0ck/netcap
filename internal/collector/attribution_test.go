@@ -19,6 +19,11 @@ func TestAttributionNeverVerifiesTheWrongObservation(t *testing.T) {
 	for i, path := range []string{"/gen0", "/gen1"} {
 		reusedTuple(b, uint32(1000+100000*i), "GET "+path+" HTTP/1.1\r\nHost: lab.invalid\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
 	}
+	query := []byte{0, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 'l', 'a', 'b', 7, 'i', 'n', 'v', 'a', 'l', 'i', 'd', 0, 0, 1, 0, 1}
+	b.udp("192.0.2.10", "198.51.100.53", 48000, 53, query)
+	response := append(append([]byte(nil), query...), 0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 20)
+	response[2], response[3], response[7] = 0x81, 0x80, 1
+	b.udp("198.51.100.53", "192.0.2.10", 53, 48000, response)
 	for _, workers := range []int{1, 4} {
 		t.Run(fmt.Sprint(workers), func(t *testing.T) {
 			out := runBookCase(t, input, workers, false)
@@ -53,6 +58,29 @@ func TestAttributionNeverVerifiesTheWrongObservation(t *testing.T) {
 				if result.Session == nil || result.Session.ObservationID != want {
 					t.Fatalf("%s linked to %+v, want %s", h.URL, result.Session, want)
 				}
+			}
+			report, err := index.Summaries(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owned := map[string]*evidencelink.ProtocolSummary{}
+			for _, s := range report.Observations {
+				owned[s.ObservationID] = s
+			}
+			for _, g := range generations {
+				h := owned[g.ObservationID]
+				if h == nil || h.HTTP == nil || h.HTTP.Transactions != 1 || h.HTTP.Methods["GET"] != 1 || h.HTTP.StatusClasses["2xx"] != 1 || h.HTTP.ResponseBytes != 2 {
+					t.Fatalf("generation summary %+v", h)
+				}
+			}
+			var dns *evidencelink.DNSSummary
+			for _, s := range report.Observations {
+				if s.DNS != nil {
+					dns = s.DNS
+				}
+			}
+			if dns == nil || dns.Queries != 1 || dns.Responses != 1 || len(report.Unattributed) != 0 {
+				t.Fatalf("DNS summary %+v unattributed %v", dns, report.Unattributed)
 			}
 			coverage := index.Coverage()
 			if c := coverage.Types["HTTP"]; c == nil || c.Verified != 2 || c.Ambiguous != 0 || c.Unmatched != 0 {
