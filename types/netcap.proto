@@ -1714,6 +1714,8 @@ message HTTP {
   uint32 TransportWrites = 75; // Successful WroteRequest callbacks observed by attempt emission, not receipts.
   repeated sint64 TransportWriteNS = 76; // Elapsed ns per callback, negative on failure; first 64.
   uint32 TransportWriteOverflow = 77;
+  string TransactionID = 78; // Logical transaction; an observed exchange is its own transaction.
+  uint32 TransactionSequence = 79; // 1-based order of transactions on the owning conversation.
   int64 Timestamp = 1;
   string Proto = 2;
   string Method = 3;
