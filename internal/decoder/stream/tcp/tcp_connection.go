@@ -76,6 +76,7 @@ type tcpConnection struct {
 	parentID                string
 	parentLost              bool
 	incrementalBoundary     uint64
+	completionOrdinal       uint64
 
 	incremental            core.IncrementalDecoder
 	incrementalDeclined    bool
@@ -554,6 +555,8 @@ func (t *tcpConnection) flipRoles() {
 	}
 }
 
+func (t *tcpConnection) SetCompletionOrdinal(n uint64) { t.completionOrdinal = n }
+
 // ReassemblyComplete is called when assembly decides there is
 // no more data for this stream, either because a FIN or RST packet
 // was seen, or because the stream has timed out without any new
@@ -715,22 +718,23 @@ func (t *tcpConnection) decode() {
 	sPort := utils.DecodePort(t.client.Transport().Dst().Raw())
 
 	conv := &core.ConversationInfo{
-		Source:               core.MergedSource{Client: clientSource, Server: serverSource},
-		StateBudget:          workingBudget,
-		Ident:                t.ident,
-		NetworkScope:         t.networkScope,
-		ParentObservationID:  t.parentID,
-		DatasetEvidence:      decoderconfig.Instance.ProtocolEvidence,
-		FirstClientPacket:    t.client.FirstPacket(),
-		FirstServerPacket:    t.server.FirstPacket(),
-		ClientIP:             cIP,
-		ServerIP:             sIP,
-		ClientPort:           cPort,
-		ServerPort:           sPort,
-		CommunityID:          streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)),
-		TCPHandshakeComplete: t.initStage == 3,
-		TCPRoleSource:        t.roleSource,
-		ClientMAC:            clientMAC, ServerMAC: serverMAC,
+		Source:                core.MergedSource{Client: clientSource, Server: serverSource},
+		StateBudget:           workingBudget,
+		Ident:                 t.ident,
+		NetworkScope:          t.networkScope,
+		ParentObservationID:   t.parentID,
+		DatasetEvidence:       decoderconfig.Instance.ProtocolEvidence,
+		EvidencePacketOrdinal: t.completionOrdinal,
+		FirstClientPacket:     t.client.FirstPacket(),
+		FirstServerPacket:     t.server.FirstPacket(),
+		ClientIP:              cIP,
+		ServerIP:              sIP,
+		ClientPort:            cPort,
+		ServerPort:            sPort,
+		CommunityID:           streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)),
+		TCPHandshakeComplete:  t.initStage == 3,
+		TCPRoleSource:         t.roleSource,
+		ClientMAC:             clientMAC, ServerMAC: serverMAC,
 	}
 	conv.ClientSource, _ = clientSource.(core.RangedFragmentSource)
 	if t.roleSource == "syn" || t.roleSource == "syn-ack" {

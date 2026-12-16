@@ -2886,6 +2886,7 @@ message SMTPCommand {
 
 // Simple Mail Transfer Protocol
 message SMTP {
+  ProtocolEvidence Evidence = 195;
 	string ServerGreeting = 13;
   int64 Timestamp = 1;
   bool IsEncrypted = 2;
@@ -2903,6 +2904,7 @@ message SMTP {
 
 // File Transfer Protocol
 message FTP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -3568,6 +3570,7 @@ message SyslogStructuredData {
 // RDP (Remote Desktop Protocol) captures remote desktop connection events.
 // Critical for detecting unauthorized remote access and lateral movement.
 message RDP {
+  ProtocolEvidence Evidence = 195;
   string NegotiationOutcome = 44; // accepted, rejected, not-observed, malformed
   string AuthenticationOutcome = 45; // unknown: negotiation is not authentication
   bool NegotiatedSecurityKnown = 46;
@@ -3777,6 +3780,7 @@ message BGPCapability {
 // used between components in process automation systems. Critical for
 // ICS/SCADA security monitoring.
 message DNP3 {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -4235,6 +4239,7 @@ message OPCUA {
 // on TCP port 102. This protocol is widely used in industrial automation and
 // SCADA systems.
 message S7Comm {
+  ProtocolEvidence Evidence = 195;
   string CommunityID = 52;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
@@ -4345,6 +4350,7 @@ message S7CommDataItem {
 // BACnet is a communications protocol for building automation and control systems.
 // BACnet/IP runs over UDP port 47808 (0xBAC0).
 message BACnetIP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
   string DstIP = 3;               // Destination IP address
@@ -4797,6 +4803,7 @@ message STUNAttribute {
 
 // Kerberos v5 authentication protocol
 message Kerberos {
+  ProtocolEvidence Evidence = 195;
   string CommunityID = 19;
   repeated int32 RequestedEncryptionTypes = 18;
   int64 Timestamp = 1;

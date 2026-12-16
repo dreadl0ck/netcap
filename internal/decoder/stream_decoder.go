@@ -119,6 +119,9 @@ func (sd *StreamDecoder) SetWriter(w netio.AuditRecordWriter) {
 	sd.Writer = w
 	if decoderconfig.Instance != nil {
 		sd.Writer = netio.ObserveWriter(w, decoderconfig.Instance.RecordObserver, decoderconfig.Instance.ProtocolRecordAccepted)
+		if decoderconfig.Instance.StreamProjection != nil && w != nil {
+			sd.Writer = &projectedStreamWriter{w, decoderconfig.Instance}
+		}
 	}
 }
 

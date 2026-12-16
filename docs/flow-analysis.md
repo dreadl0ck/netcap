@@ -68,7 +68,7 @@ Compare `Evidence.InputPacketOrdinal` with `Connection.Checkpoint.InputPacketOrd
 
 ## Numerical profile
 
-`net capture -read trace.pcap -include Connection,DNS,NTP,ENIP -observation-profile numerical -protocol-evidence` writes allowlisted numerical records. `Connection` is required; DNS and ENIP in this profile cover UDP only. [DeviceProfile snapshots](device-profiles.md#timing-and-limits) are also supported. IP addresses, Community IDs, observation IDs and network scope become `anon:` pseudonyms using a random per-run key. They link rows within one run. The profile turns off TCP reassembly, network detection, flow exports and `Hosts.json`, and rejects payloads, packet retention, metrics, Elastic and packet error dumps. Ports, timing and sizes can still identify a service.
+`Connection` is required. Select HTTP, SSH, Modbus, SMB or TLS hellos with [the numerical stream flags](database-updates.md#dataset-capture) to enable reassembly. IP addresses, Community IDs, observation IDs and network scope become `anon:` pseudonyms linked within one run. Ports, timing and sizes can still identify a service.
 
 ## Collect flow exports
 

@@ -124,9 +124,10 @@ type Config struct {
 	AggregateStore         *aggregate.Store  `json:"-" yaml:"-"`
 	MaxAggregateStateBytes int64
 	LinkProfilesPath       string
-	TLSSecrets             *tlsdecrypt.Secrets `json:"-" yaml:"-"`
-	RecordObserver         func(proto.Message) `json:"-" yaml:"-"`
-	ProtocolRecordAccepted func(proto.Message) `json:"-" yaml:"-"`
+	TLSSecrets             *tlsdecrypt.Secrets               `json:"-" yaml:"-"`
+	RecordObserver         func(proto.Message)               `json:"-" yaml:"-"`
+	ProtocolRecordAccepted func(proto.Message)               `json:"-" yaml:"-"`
+	StreamProjection       func(proto.Message) proto.Message `json:"-" yaml:"-"`
 	// Output path
 	Out string
 

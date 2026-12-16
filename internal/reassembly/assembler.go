@@ -114,6 +114,7 @@ type assemblerOptions struct {
 // traffic spikes can result in large memory usage which isn't garbage
 // collected when typical traffic levels return.
 type Assembler struct {
+	ingressOrdinal uint64
 	sync.Mutex
 	assemblerOptions
 	ret                  []byteContainer
@@ -214,6 +215,10 @@ type assemblerAction struct {
 //	zero or one call to ReassembledSG on a single stream
 //	zero or one call to ReassemblyComplete on the same stream
 func (a *Assembler) AssembleWithContext(netFlow gopacket.Flow, t *layers.TCP, ac AssemblerContext) {
+	if src, ok := ac.(interface{ InputOrdinal() uint64 }); ok {
+		a.ingressOrdinal = src.InputOrdinal()
+		defer func() { a.ingressOrdinal = 0 }()
+	}
 	defer func() { a.cacheLP = livePacket{} }()
 	var (
 		conn    *connection
@@ -1119,6 +1124,10 @@ func (a *Assembler) closeHalfConnection(conn *connection, half *halfconnection, 
 			conn.firstFlow = conn.s2c.flow
 		}
 
+		if s, ok := half.stream.(interface{ SetCompletionOrdinal(uint64) }); ok {
+			s.SetCompletionOrdinal(a.ingressOrdinal)
+			defer s.SetCompletionOrdinal(0)
+		}
 		if half.stream.ReassemblyComplete(&conn.ac, conn.firstFlow, reason) {
 			a.connPool.remove(conn)
 		}

@@ -203,6 +203,7 @@ func (h *smtpReader) Decode() {
 	// write record to disk
 	atomic.AddInt64(&Decoder.NumRecordsWritten, 1)
 
+	smtpMsg.Evidence = h.conversation.ProtocolEvidence()
 	err := Decoder.Writer.Write(smtpMsg)
 	if err != nil {
 		decoderutils.ErrorMap.Inc(err.Error())

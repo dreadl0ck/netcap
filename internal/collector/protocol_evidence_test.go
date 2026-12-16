@@ -163,9 +163,48 @@ func TestProtocolEvidenceSeparatesReusedHTTPConnection(t *testing.T) {
 				want = 1
 			}
 			parent := r.GetEvidence().GetParentObservationID()
-			if gen, ok := parents[parent]; !ok || gen != want || r.ParentObservationID != parent || r.GetEvidence().GetAvailability() != "capture-final" {
-				t.Fatalf("exchange %q: parent %q generation %d, want %d", r.URL, parent, gen, want)
+			if gen, ok := parents[parent]; !ok || gen != want || r.ParentObservationID != parent {
+				t.Fatalf("exchange %q: %v generation %d, want %d", r.URL, r.Evidence, gen, want)
 			}
+			if want == 0 && (r.Evidence.Availability != "stream-packet" || r.Evidence.InputPacketOrdinal != 9) || want == 1 && (r.Evidence.Availability != "capture-final" || r.Evidence.InputPacketOrdinal != 0) {
+				t.Fatalf("expected first exchange at tuple reuse and second at EOF: %v", r.Evidence)
+			}
+		}
+	}
+}
+
+func TestNumericalStreamEvidence(t *testing.T) {
+	wire, path := newBookCapture(t)
+	wire.conversation("192.0.2.10", "198.51.100.20", 48001, 80, false,
+		bookMessage{false, "GET /private-test HTTP/1.1\r\nHost: private-test.invalid\r\n\r\n"},
+		bookMessage{true, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"})
+	wire.conversation("192.0.2.10", "198.51.100.20", 48002, 22, false,
+		bookMessage{false, "SSH-2.0-private-test\r\n"}, bookMessage{true, "SSH-2.0-private-test\r\n"})
+	cfg := ultimateCaptureConfig(t.TempDir(), 4, 0)
+	d := cfg.DecoderConfig
+	d.IncludeDecoders = "Connection,HTTP,SSH,Modbus,SMB,TLSClientHello,TLSServerHello"
+	d.ProtocolEvidence, d.HTTPExchangeIDs, d.ObservationProfile = true, true, "numerical"
+	if err := New(cfg).CollectPcap(path); err != nil {
+		t.Fatal(err)
+	}
+	conns := bookRecords(t, d.Out, "Connection", func() *types.Connection { return new(types.Connection) })
+	parents := map[string]string{}
+	for _, c := range conns {
+		parents[c.ObservationID] = c.CommunityID
+	}
+	h := bookRecords(t, d.Out, "HTTP", func() *types.HTTP { return new(types.HTTP) })
+	s := bookRecords(t, d.Out, "SSH", func() *types.SSH { return new(types.SSH) })
+	if len(h) != 1 || len(s) != 2 || h[0].StatusCode != 200 || h[0].ParentObservationID != h[0].GetEvidence().GetParentObservationID() {
+		t.Fatal("missing numerical stream data")
+	}
+	for _, row := range []interface {
+		String() string
+		GetEvidence() *types.ProtocolEvidence
+		GetCommunityID() string
+	}{h[0], s[0], s[1]} {
+		id := row.GetEvidence().GetParentObservationID()
+		if !strings.HasPrefix(id, "anon:") || parents[id] != row.GetCommunityID() || strings.Contains(row.String(), "private-test") || strings.Contains(row.String(), "192.0.2.") {
+			t.Fatal("unlinked or unredacted numerical stream record")
 		}
 	}
 }

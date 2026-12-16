@@ -85,7 +85,10 @@ func (ad *AbstractDecoder) GetName() string {
 func (ad *AbstractDecoder) SetWriter(w netio.AuditRecordWriter) {
 	ad.Writer = w
 	if decoderconfig.Instance != nil {
-		ad.Writer = netio.ObserveWriter(w, decoderconfig.Instance.RecordObserver)
+		ad.Writer = netio.ObserveWriter(w, decoderconfig.Instance.RecordObserver, decoderconfig.Instance.ProtocolRecordAccepted)
+		if decoderconfig.Instance.StreamProjection != nil && w != nil {
+			ad.Writer = &projectedStreamWriter{w, decoderconfig.Instance}
+		}
 	}
 }
 

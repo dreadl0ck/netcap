@@ -9,6 +9,10 @@ import (
 	"github.com/gogo/protobuf/proto"
 )
 
+func NumericalProjection(key []byte) func(proto.Message) proto.Message {
+	return func(m proto.Message) proto.Message { return numericalPacketRecord(m, key) }
+}
+
 func numericalPacketRecord(m proto.Message, key []byte) proto.Message {
 	anon := func(ip string) string { return pseudonym(key, "ip", ip) }
 	cid := func(id string) string { return pseudonym(key, "community", id) }
@@ -23,6 +27,18 @@ func numericalPacketRecord(m proto.Message, key []byte) proto.Message {
 		}
 	}
 	switch r := m.(type) {
+	case *types.HTTP:
+		return &types.HTTP{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), ParentObservationID: pseudonym(key, "observation", r.ParentObservationID), ExchangeID: pseudonym(key, "exchange", r.ExchangeID), NetworkScope: pseudonym(key, "scope", r.NetworkScope), CaptureSequence: r.CaptureSequence, CommitSequence: r.CommitSequence, StatusCode: r.StatusCode, ReqContentLength: r.ReqContentLength, ResContentLength: r.ResContentLength, HTTP2StreamID: r.HTTP2StreamID}
+	case *types.SSH:
+		return &types.SSH{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), IsClient: r.IsClient, HasWeakCipher: r.HasWeakCipher, HasWeakKex: r.HasWeakKex, HasWeakMAC: r.HasWeakMAC}
+	case *types.SMB:
+		return &types.SMB{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), Version: r.Version, Command: r.Command, Status: r.Status, IsResponse: r.IsResponse, IsSigned: r.IsSigned, IsEncrypted: r.IsEncrypted, BytesTransferred: r.BytesTransferred}
+	case *types.Modbus:
+		return &types.Modbus{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), Length: r.Length, FunctionCode: r.FunctionCode, Exception: r.Exception, ExceptionCode: r.ExceptionCode}
+	case *types.TLSClientHello:
+		return &types.TLSClientHello{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), Version: r.Version, HandshakeVersion: r.HandshakeVersion, HandshakeLen: r.HandshakeLen, ExtensionCount: r.ExtensionCount}
+	case *types.TLSServerHello:
+		return &types.TLSServerHello{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), Version: r.Version, SupportedVersion: r.SupportedVersion, CipherSuite: r.CipherSuite, SelectedGroup: r.SelectedGroup}
 	case *types.DNS:
 		return &types.DNS{Timestamp: r.Timestamp, SrcIP: anon(r.SrcIP), DstIP: anon(r.DstIP), SrcPort: r.SrcPort, DstPort: r.DstPort, CommunityID: cid(r.CommunityID), Evidence: evidence(r.Evidence), QR: r.QR, OpCode: r.OpCode, ResponseCode: r.ResponseCode, QDCount: r.QDCount, ANCount: r.ANCount, NSCount: r.NSCount, ARCount: r.ARCount, PacketSize: r.PacketSize, RTT: r.RTT, QueryTransmissions: r.QueryTransmissions}
 	case *types.NTP:

@@ -225,6 +225,7 @@ func (b *bacnetipReader) Decode() {
 			msg.SrcIP, msg.DstIP, msg.SrcPort, msg.DstPort = b.conversation.Endpoints(data)
 			msg.Timestamp = core.FragmentTime(data)
 			msg.CommunityID = b.conversation.CommunityID
+			msg.Evidence = b.conversation.ProtocolEvidence()
 
 			err := Decoder.Writer.Write(msg)
 			if err != nil {

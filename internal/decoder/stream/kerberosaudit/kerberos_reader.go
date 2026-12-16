@@ -69,6 +69,7 @@ func (k *kerberosReader) Decode() {
 		rec.SrcIP, rec.DstIP, rec.SrcPort, rec.DstPort = k.conversation.Endpoints(d)
 		rec.Flow = k.conversation.Ident
 		rec.CommunityID = k.conversation.CommunityID
+		rec.Evidence = k.conversation.ProtocolEvidence()
 		rec.Timestamp = core.FragmentTime(d)
 
 		err := Decoder.Writer.Write(rec)

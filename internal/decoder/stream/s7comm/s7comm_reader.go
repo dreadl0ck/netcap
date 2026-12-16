@@ -64,6 +64,7 @@ func (s *s7commReader) Decode() {
 		if msg != nil {
 			msg.SrcIP, msg.DstIP, msg.SrcPort, msg.DstPort = s.conversation.EndpointsAt(index, offset)
 			msg.CommunityID = s.conversation.CommunityID
+			msg.Evidence = s.conversation.ProtocolEvidence()
 			msg.Timestamp, _ = index.At(offset)
 
 			err := Decoder.Writer.Write(msg)

@@ -8,6 +8,20 @@ func AttachProtocolEvidence(record proto.Message, evidence *ProtocolEvidence) {
 		return
 	}
 	switch r := record.(type) {
+	case *RDP:
+		r.Evidence = evidence
+	case *FTP:
+		r.Evidence = evidence
+	case *SMTP:
+		r.Evidence = evidence
+	case *Kerberos:
+		r.Evidence = evidence
+	case *DNP3:
+		r.Evidence = evidence
+	case *S7Comm:
+		r.Evidence = evidence
+	case *BACnetIP:
+		r.Evidence = evidence
 	case *TCP:
 		r.Evidence = evidence
 	case *UDP:

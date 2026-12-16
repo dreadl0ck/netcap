@@ -65,6 +65,10 @@ var Decoder = &decoder.StreamDecoder{
 	Name:        serviceModbus,
 	Description: "Modbus is a serial communications protocol for ICS/SCADA PLCs and industrial devices",
 	PostInit: func(d *decoder.StreamDecoder) error {
+		if decoderconfig.Instance.StreamProjection != nil {
+			modbusLog = zap.NewNop()
+			return nil
+		}
 		var err error
 		modbusLog, _, err = logging.InitZapLogger(
 			decoderconfig.Instance.Out,

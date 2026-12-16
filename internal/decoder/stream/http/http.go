@@ -55,6 +55,10 @@ var Decoder = &decoder.StreamDecoder{
 	Name:        "HTTP",
 	Description: "The Hypertext Transfer Protocol is powering the world wide web",
 	PostInit: func(sd *decoder.StreamDecoder) error {
+		if decoderconfig.Instance.StreamProjection != nil {
+			httpLog = zap.NewNop()
+			return nil
+		}
 		var err error
 		httpLog, _, err = logging.InitZapLogger(
 			decoderconfig.Instance.Out,

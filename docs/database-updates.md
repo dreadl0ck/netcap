@@ -13,6 +13,18 @@ Use the same `NC_CONFIG_ROOT` when you install and when you capture. The databas
 
 ## Dataset capture
 
+For numerical stream features in v0.17.1 use a separate capture:
+
+```sh
+net capture -read "$PCAP" -out "$OUT" -http '' -fileStorage '' -payload=false \
+  -observation-profile numerical -protocol-evidence -reassemble-connections=true \
+  -include Connection,DeviceProfile,DNS,NTP,HTTP,SSH,Modbus,SMB,TLSClientHello,TLSServerHello \
+  -incremental-http -http-exchange-ids -connection-prefix 30 -connection-statistics \
+  -connection-snapshot-packets 10000 -device-profile-snapshots
+```
+
+Use the protobuf records only for export. Keep the input, logs, manifests and scratch private. The six stream outputs omit message content and names. TCP records marked `stream-packet` become eligible at the triggering input ordinal; `capture-final` rows remain ineligible for earlier snapshots. Never link an empty parent by time alone.
+
 Use the v0.17.0 `nodpi` binary and a dedicated, private configuration root. Install once before launching workers. Freeze that directory for every split and record the binary checksum, `net --version` and the SHA-256 of `dbs/RELEASE_MANIFEST.json`. Stop if any worker sees a different digest or lacks a required file. Check `/ready` and `/freshness` separately: an approved rollback can be downloadable while upstream data is stale. Record that limitation and exclude data newer than the prediction cutoff from causal features.
 
 ```sh
@@ -38,7 +50,7 @@ jq -es '.[0].status=="done" and .[0].queueDrops==0 and .[0].runId==.[1].runId an
   "$OUT/capture-manifest.json" "$OUT/audit-output-ready.json" "$OUT/audit-output-stages.json"
 ```
 
-Quarantine failed or partial runs. Keep one schedule per experiment; `-connection-snapshot-interval 2s` replaces the packet schedule. Use [protocol availability](flow-analysis.md#protocol-evidence) and [device checkpoints](device-profiles.md#timing-and-limits) for joins. Only link proven parents within one run; exclude final-only evidence from earlier histories. For enriched MAC inventory run a separate pass without `-device-profile-snapshots`. The numerical profile disables stream reassembly and omits GeoIP. Treat full audits as sensitive even with payload export off.
+Quarantine failed or partial runs. Keep one schedule per experiment; `-connection-snapshot-interval 2s` replaces the packet schedule. Use [protocol availability](flow-analysis.md#protocol-evidence) and [device checkpoints](device-profiles.md#timing-and-limits) for joins. For enriched MAC inventory run a separate pass without `-device-profile-snapshots`. Numerical output omits GeoIP. Treat full audits as sensitive even with payload export off.
 
 ## How an update works
 

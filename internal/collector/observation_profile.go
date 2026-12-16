@@ -21,12 +21,14 @@ func (c *Collector) validateObservationProfile() error {
 		return fmt.Errorf("unknown observation profile %q", d.ObservationProfile)
 	}
 	var conflicts []string
-	hasConnection, onlyAllowed := false, true
+	hasConnection, onlyAllowed, streams := false, true, false
 	for name := range strings.SplitSeq(d.IncludeDecoders, ",") {
 		switch strings.ToLower(strings.TrimSpace(name)) {
 		case "connection":
 			hasConnection = true
 		case "dns", "ntp", "enip":
+		case "http", "ssh", "modbus", "tlsclienthello", "tlsserverhello", "smb":
+			streams = true
 		case "deviceprofile":
 			onlyAllowed = onlyAllowed && d.DeviceProfileSnapshots
 		default:
@@ -34,7 +36,8 @@ func (c *Collector) validateObservationProfile() error {
 		}
 	}
 	for name, set := range map[string]bool{
-		"-include (Connection required; supports DNS, NTP, ENIP and DeviceProfile snapshots)": !hasConnection || !onlyAllowed,
+		"-include (Connection and allowlisted numerical decoders only)":             !hasConnection || !onlyAllowed,
+		"stream exports require offline protobuf, reassembly and protocol evidence": streams && (c.captureKind != "file" || !d.ProtocolEvidence || !c.config.ReassembleConnections || !d.Proto || d.JSON || d.CSV || d.Debug || d.SaveConns || d.HexDump || d.FileStorage != ""),
 		"-payload":             d.IncludePayloads,
 		"-retain-packets":      c.config.RetainPackets,
 		"-metrics":             d.ExportMetrics,
@@ -50,8 +53,11 @@ func (c *Collector) validateObservationProfile() error {
 		return fmt.Errorf("numerical profile conflicts with %s", strings.Join(conflicts, ", "))
 	}
 	// These write endpoints and names; Connection records do not need them.
-	c.config.NetworkDetection, c.config.FlowExports, c.config.ReassembleConnections = false, false, false
+	c.config.NetworkDetection, c.config.FlowExports, c.config.ReassembleConnections = false, false, streams
 	d.PseudonymKey = make([]byte, 32)
 	_, err := rand.Read(d.PseudonymKey)
+	if streams && err == nil {
+		d.StreamProjection = packet.NumericalProjection(d.PseudonymKey)
+	}
 	return err
 }

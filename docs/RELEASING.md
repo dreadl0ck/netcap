@@ -52,7 +52,7 @@ in each, then set the digests and `"go"` in `images.lock.json` and the
 3. Export `YARA_X_PREFIX`. Run `zeus release-preflight`, `zeus licenses`,
    `zeus remove-dist`, `zeus gen-version`, then `zeus version-bump`.
 4. Build the four Linux candidates from the pushed tag and record their digests
-   plus both YARA-X builder digests in `NETCAP_RELEASE_IMAGES`. Run
+   plus all four `builders` pins from `docker/builders/images.lock.json` (`images` there) in `NETCAP_RELEASE_IMAGES`. DPI and no-DPI YARA-X bytes differ. Run
    `zeus release-resume` with Homebrew LLVM on `PATH`.
 
 | Phase | Steps | On failure |

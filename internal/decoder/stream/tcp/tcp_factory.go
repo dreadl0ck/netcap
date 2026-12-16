@@ -234,6 +234,8 @@ func (c *context) GetLinkFlow() gopacket.Flow { return c.link }
 
 func (c *context) ObservationParent() (string, string) { return c.parentID, c.scope }
 
+func (c *context) InputOrdinal() uint64 { return c.inputOrdinal }
+
 // GetCaptureInfo returns the gopacket.CaptureInfo from the context.
 func (c *context) GetCaptureInfo() gopacket.CaptureInfo {
 	return c.CaptureInfo

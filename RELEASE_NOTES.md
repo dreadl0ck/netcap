@@ -1,3 +1,11 @@
+## v0.17.1 — stream evidence and numerical protocol exports
+
+`-protocol-evidence` adds Connection parents to RDP, FTP, SMTP, Kerberos, DNP3, S7Comm and BACnetIP. A TCP decoder that completes during packet admission records the triggering input ordinal. EOF and deferred records remain `capture-final`.
+
+Numerical protobuf captures can include HTTP, SSH, Modbus, TLSClientHello, TLSServerHello and SMB. See [dataset configuration](docs/database-updates.md#dataset-capture).
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.17.0...v0.17.1
+
 ## v0.17.0 — connection lifecycle, timing, HTTP exchange identity and shareable numerical records
 
 | Area | Change |

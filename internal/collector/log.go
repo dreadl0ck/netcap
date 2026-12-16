@@ -21,6 +21,7 @@ package collector
 
 import (
 	"fmt"
+	"go.uber.org/zap"
 	"os"
 	"path/filepath"
 
@@ -114,6 +115,9 @@ func (c *Collector) initLogging() error {
 		return err
 	}
 
+	if c.config.DecoderConfig.ObservationProfile == "numerical" {
+		lReassembly = zap.NewNop()
+	}
 	streamutils.SetLogger(lReassembly)
 	tcp.SetLogger(lReassembly)
 
