@@ -120,13 +120,18 @@ type connection struct {
 	tcpSynSeen           bool
 	tcpSynSequence       uint32
 	finClient, finServer bool
+	synAckSequence       uint32
+	seqEnd               [2]uint32 // Highest sequence end per side: client, server
+	seqSeen              [2]bool
 
-	// JA4L timing fields (tracked at runtime, calculated at flush)
-	synTimestamp         int64 // Timestamp when SYN was first seen
-	synAckTimestamp      int64 // Timestamp when SYN-ACK was first seen
-	synTTL               uint8 // TTL from the SYN packet
-	clientHelloTimestamp int64 // Timestamp when TLS ClientHello was first seen
-	serverHelloTimestamp int64 // Timestamp when TLS ServerHello was first seen
+	// Handshake timestamps; only ja4plus builds derive JA4L from them.
+	synTimestamp          int64 // Timestamp when SYN was first seen
+	synAckTimestamp       int64 // Timestamp when SYN-ACK was first seen
+	synTTL                uint8 // TTL from the SYN packet
+	handshakeACKTimestamp int64
+	resetTimestamp        int64
+	clientHelloTimestamp  int64 // Timestamp when TLS ClientHello was first seen
+	serverHelloTimestamp  int64 // Timestamp when TLS ServerHello was first seen
 
 	// TLS SNI (Server Name Indication)
 	sni string // SNI hostname from TLS ClientHello
@@ -217,7 +222,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		// The writer serializes records anyway; writing in key order keeps the
 		// output identical between runs, as the aggregate-store path does.
 		for i, ident := range idents {
-			if err := writeConnectionRecord(decoder, conns.Items[ident]); err != nil {
+			if err := writeConnectionRecord(decoder, conns.Items[ident], true); err != nil {
 				return err
 			}
 			if !decoderconfig.Instance.Quiet {
@@ -258,7 +263,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 			conn.Lock()
 			if !conn.flushed {
 				// Write the connection record directly without going through the worker pool
-				if err := writeConnectionRecord(decoder, conn); err != nil {
+				if err := writeConnectionRecord(decoder, conn, false); err != nil {
 					conn.Unlock()
 					decoder.recordFlushError(err)
 					return numFlushed
@@ -377,44 +382,15 @@ retry:
 
 func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
 	conn.flushed = false
-	// check if received packet from the same connection
-	// was captured BEFORE the connections FIRST seen timestamp
+	if conn.Lifecycle == nil {
+		newObservationEvidence(conn.Connection, conn.TimestampFirst)
+	}
+	prevLast := conn.TimestampLast
+	// An earlier packet decides the direction only while no handshake has.
 	if p.Metadata().Timestamp.Before(time.Unix(0, conn.TimestampFirst).UTC()) {
-
-		// rewrite timestamp
 		conn.TimestampFirst = p.Metadata().Timestamp.UnixNano()
-
-		// rewrite source and destination parameters
-		// since the first packet decides about the connection direction
-		if ll != nil {
-			if len(ll.LinkFlow().Src().Raw()) > 0 {
-				conn.SrcMAC = ll.LinkFlow().Src().String()
-			}
-			if len(ll.LinkFlow().Dst().Raw()) > 0 {
-				conn.DstMAC = ll.LinkFlow().Dst().String()
-			}
-		}
-
-		if nl != nil {
-			if len(nl.NetworkFlow().Src().Raw()) > 0 {
-				conn.SrcIP = nl.NetworkFlow().Src().String()
-			}
-			if len(nl.NetworkFlow().Dst().Raw()) > 0 {
-				conn.DstIP = nl.NetworkFlow().Dst().String()
-			}
-		}
-
-		if tl != nil {
-			// TODO: change field type to int and use binary.LittleEndian.Uint16(...Src().Raw())
-			// Check if the endpoint has valid data before converting to string
-			conn.SrcPort = connectionPort(tl.TransportFlow().Src())
-			conn.DstPort = connectionPort(tl.TransportFlow().Dst())
-		}
-		if conn.clientIP != conn.SrcIP || conn.clientPort != conn.SrcPort {
-			conn.clientIP, conn.clientPort = conn.SrcIP, conn.SrcPort
-			conn.BytesClientToServer, conn.BytesServerToClient = conn.BytesServerToClient, conn.BytesClientToServer
-			conn.packetsClientToServer, conn.packetsServerToClient = conn.packetsServerToClient, conn.packetsClientToServer
-			conn.finClient, conn.finServer = conn.finServer, conn.finClient
+		if conn.Lifecycle.DirectionSource == directionFirstPacket && nl != nil && !fromClient(conn, p) {
+			reorient(conn, directionFirstPacket)
 		}
 	}
 
@@ -431,8 +407,9 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	if context := packetview.FromCapture(p.Metadata().CaptureInfo); context != nil && context.Reassembled {
 		conn.ReassembledDatagrams++
 	}
+	trackObservation(conn, p, prevLast, false)
 	if nl != nil {
-		if conn.clientIP == nl.NetworkFlow().Src().String() && (tl == nil || conn.clientPort == connectionPort(tl.TransportFlow().Src())) {
+		if fromClient(conn, p) {
 			conn.BytesClientToServer += wireBytes
 			conn.packetsClientToServer += packetCount
 		} else {
@@ -444,8 +421,6 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	conn.NumPackets = connectionLegacyCounter(conn.NumPackets64, conn.Connection)
 	conn.AppPayloadSize = connectionLegacyCounter(conn.AppPayloadSize64, conn.Connection)
 	trackTCPStats(conn, p)
-	trackConnectionLifecycle(conn, p)
-	trackJA4LTiming(conn, p)
 	conn.TotalSize64 += wireBytes
 	conn.TotalSize = connectionLegacyCounter(conn.TotalSize64, conn.Connection)
 
@@ -568,10 +543,9 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 		startedAt:             p.Metadata().Timestamp.UnixNano(),
 		generation:            generation,
 	}
+	newObservationEvidence(co, newConn.startedAt)
 	trackTCPStats(newConn, p)
-	trackConnectionLifecycle(newConn, p)
-	// Track JA4L timing for the first packet
-	trackJA4LTiming(newConn, p)
+	trackObservation(newConn, p, newConn.startedAt, true)
 	if _, ok := apps["TOR"]; ok {
 		seedConnectionTor(newConn)
 	}
@@ -601,31 +575,6 @@ func connectionNewSYN(conn *connection, p gopacket.Packet) bool {
 	tcp, ok := p.TransportLayer().(*layers.TCP)
 	return ok && tcp.SYN && !tcp.ACK && p.Metadata().Timestamp.UnixNano() >= conn.TimestampLast &&
 		(conn.tcpClosed || !conn.tcpSynSeen || tcp.Seq != conn.tcpSynSequence)
-}
-
-func trackConnectionLifecycle(conn *connection, p gopacket.Packet) {
-	tcp, ok := p.TransportLayer().(*layers.TCP)
-	if !ok {
-		return
-	}
-	if tcp.SYN && !tcp.ACK && !conn.tcpSynSeen {
-		conn.tcpSynSeen = true
-		conn.tcpSynSequence = tcp.Seq
-		if network := p.NetworkLayer(); network != nil {
-			conn.TCPInitiatorObserved = network.NetworkFlow().Src().String() == conn.SrcIP && connectionPort(tcp.TransportFlow().Src()) == conn.SrcPort
-		}
-	}
-	if tcp.FIN {
-		client := p.NetworkLayer() != nil && p.NetworkLayer().NetworkFlow().Src().String() == conn.clientIP && connectionPort(p.TransportLayer().TransportFlow().Src()) == conn.clientPort
-		if client {
-			conn.finClient = true
-		} else {
-			conn.finServer = true
-		}
-	}
-	if tcp.RST || (conn.finClient && conn.finServer) {
-		conn.tcpClosed = true
-	}
 }
 
 func trackTCPStats(conn *connection, p gopacket.Packet) {
@@ -826,13 +775,14 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 }
 
 // writeConnectionRecord writes a connection's current state.
-func writeConnectionRecord(decoder *Decoder, conn *connection) error {
+func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error {
 	if decoder.Checkpoint != nil {
 		checkpoint := *decoder.Checkpoint
 		checkpoint.ObservationGeneration = conn.generation
 		conn.Checkpoint = &checkpoint
 		defer func() { conn.Checkpoint = nil }()
 	}
+	finishObservation(conn, final || decoder.Checkpoint != nil && decoder.Checkpoint.Final)
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)

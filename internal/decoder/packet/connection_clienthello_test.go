@@ -19,7 +19,7 @@ import (
 type helloSegment struct {
 	src, dst           string
 	sport, dport       layers.TCPPort
-	seq                uint32
+	seq, ackn          uint32
 	syn, ack, fin, rst bool
 	payload            []byte
 }
@@ -32,7 +32,7 @@ func helloSegmentPackets(t *testing.T, segments []helloSegment) []gopacket.Packe
 	t.Helper()
 	packets := make([]gopacket.Packet, len(segments))
 	for i, s := range segments {
-		tcp := &layers.TCP{SrcPort: s.sport, DstPort: s.dport, Seq: s.seq, SYN: s.syn, FIN: s.fin, RST: s.rst, ACK: !s.syn || s.ack, PSH: len(s.payload) > 0, Window: 65535}
+		tcp := &layers.TCP{SrcPort: s.sport, DstPort: s.dport, Seq: s.seq, Ack: s.ackn, SYN: s.syn, FIN: s.fin, RST: s.rst, ACK: !s.syn || s.ack, PSH: len(s.payload) > 0, Window: 65535}
 		eth := &layers.Ethernet{SrcMAC: net.HardwareAddr{0x02, 0, 0, 0, 0, 1}, DstMAC: net.HardwareAddr{0x02, 0, 0, 0, 0, 2}}
 		var network gopacket.SerializableLayer
 		if src := net.ParseIP(s.src); src.To4() != nil {

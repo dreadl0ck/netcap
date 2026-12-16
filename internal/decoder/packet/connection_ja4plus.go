@@ -2,41 +2,9 @@
 
 package packet
 
-import (
-	"github.com/dreadl0ck/tlsx"
-	"github.com/gopacket/gopacket"
-	"github.com/gopacket/gopacket/layers"
+import "github.com/dreadl0ck/netcap/internal/ja4plusadapter"
 
-	"github.com/dreadl0ck/netcap/internal/ja4plusadapter"
-)
-
-func trackJA4LTiming(conn *connection, packet gopacket.Packet) {
-	timestamp := packet.Metadata().Timestamp.UnixNano()
-	if tcp, ok := packet.TransportLayer().(*layers.TCP); ok {
-		if tcp.SYN && !tcp.ACK && conn.synTimestamp == 0 {
-			conn.synTimestamp = timestamp
-			if ipv4, ok := packet.NetworkLayer().(*layers.IPv4); ok {
-				conn.synTTL = ipv4.TTL
-			} else if ipv6, ok := packet.NetworkLayer().(*layers.IPv6); ok {
-				conn.synTTL = ipv6.HopLimit
-			}
-		}
-		if tcp.SYN && tcp.ACK && conn.synAckTimestamp == 0 {
-			conn.synAckTimestamp = timestamp
-		}
-	}
-
-	// JA4L measures from the hello's first segment, as the FoxIO reference does.
-	if started, ok := trackClientHello(conn, packet); ok {
-		conn.clientHelloTimestamp = started
-	}
-	if conn.serverHelloTimestamp == 0 {
-		if tlsx.GetServerHello(packet) != nil {
-			conn.serverHelloTimestamp = timestamp
-		}
-	}
-}
-
+// Timestamps are tracked in connection_observation.go; only the JA4L method is opt-in.
 func calculateJA4L(conn *connection) {
 	conn.Connection.SynTimestamp = conn.synTimestamp
 	conn.Connection.SynAckTimestamp = conn.synAckTimestamp

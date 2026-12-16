@@ -34,6 +34,22 @@ The first timestamp anchors the intervals. A packet at or beyond a boundary ente
 
 `Connection.Checkpoint` records the input ordinal, tuple generation, reason and final flag. Use `SnapshotAtNS` and `WatermarkNS` only when `HasWatermark` is true. `Final` marks teardown; check capture health separately for partial input. Reconcile by `ObservationID` and `SnapshotSequence` before summing bytes.
 
+## Lifecycle, timing and duration
+
+`Established` only means both sides sent packets and the flow carried payload. Read the handshake from `Connection.Lifecycle`. Every snapshot names `SrcIP` as the client. `DirectionSource` says whether a SYN, a SYN-ACK or only the first packet decided this. `DirectionChanges` counts endpoint swaps, so compare it between snapshots before computing directional deltas.
+
+| Field | Meaning |
+| --- | --- |
+| `SYNObserved`, `SYNACKObserved`, `HandshakeACKObserved`, `HandshakeComplete` | Handshake packets; complete needs all three in capture-time order |
+| `Midstream` | TCP without an observed SYN or SYN-ACK |
+| `ClientFIN`, `ServerFIN`, `ClientRST`, `ServerRST` | Close evidence per side |
+| `SequenceRegressions`, `SequenceGapBytes` | Retransmission or reordering, and bytes skipped; the two causes are not separated |
+| `LatePackets` | Packets admitted after a later capture time |
+
+`Connection.Timing` is in every build. The JA4L fields stay empty without the `ja4plus` tag. Each interval has a state: `measured`, `pending`, `missing-peer` (the observation closed unanswered), `midstream`, `unobserved`, `not-tcp`, `invalid-clock` or, for `MaxIdle` with late packets, `approximate`. A zero value is a measurement only when the state is `measured`. The ServerHello time is the first segment starting with a TLS handshake record of type 2.
+
+`Duration` runs from the first to the last packet. `Activity.ProductiveDurationNS` follows `zeek-closed-v1`: packets after both FINs, or over 5 s after the first RST, are excluded. Zeek 9.0.2 matched it within 1 µs on 237 of 238, 208 of 211 and 70 of 93 TCP connections in three test captures. In 22 of the 27 mismatches, Zeek had split an observation that Netcap keeps whole, after its reset or attempt timeouts. `TerminationReason` is `rst`, `fin`, `half-closed`, `new-syn` or `open`.
+
 ## Collect flow exports
 
 ```sh

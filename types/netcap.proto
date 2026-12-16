@@ -506,6 +506,58 @@ message Connection {
   string Ja4 = 75; // BSD-licensed TLS client JA4, scoped to this observation.
   string TorEvidence = 76; // dpi, certificate, or client-ja4-sni correlation.
   ConnectionCheckpoint Checkpoint = 80; // Present only for scheduled offline observations.
+  ConnectionLifecycle Lifecycle = 81;
+  ConnectionTiming Timing = 82;
+  ConnectionActivity Activity = 83;
+}
+
+// Client and server are SrcIP:SrcPort and DstIP:DstPort of the same record.
+message ConnectionLifecycle {
+  bool SYNObserved = 1;          // SYN without ACK from the client
+  bool SYNACKObserved = 2;       // SYN with ACK from the server
+  bool HandshakeACKObserved = 3; // Client ACK of the SYN-ACK sequence number
+  bool HandshakeComplete = 4;    // All three, in capture-time order
+  bool Midstream = 5;            // TCP without an observed SYN or SYN-ACK
+  bool ClientFIN = 6;
+  bool ServerFIN = 7;
+  bool ClientRST = 8;
+  bool ServerRST = 9;
+  string DirectionSource = 10;   // syn, syn-ack or first-packet
+  uint32 DirectionChanges = 11;  // Endpoint swaps so far; compare before directional deltas.
+  uint64 SequenceRegressions = 12; // Payload segments starting below the highest end seen: retransmission or reordering.
+  uint64 SequenceGapBytes = 13;    // Bytes skipped ahead of the highest end seen; later fills are not subtracted.
+  uint64 LatePackets = 14;         // Admitted with a capture time before the latest already seen.
+}
+
+// Each state is measured, pending, missing-peer, midstream, unobserved,
+// not-tcp, approximate or invalid-clock. Only measured and approximate carry a value.
+message ConnectionTiming {
+  int64 SYNToSYNACKNS = 1;
+  string SYNToSYNACK = 2;
+  int64 SYNACKToACKNS = 3;
+  string SYNACKToACK = 4;
+  int64 ClientHelloToServerHelloNS = 5;
+  string ClientHelloToServerHello = 6;
+  int64 FirstPayloadToResponseNS = 7; // First payload on either side to the first on the other.
+  string FirstPayloadToResponse = 8;
+  int64 MaxIdleNS = 9;                // Largest gap between packets in admission order.
+  string MaxIdle = 10;
+}
+
+message ConnectionActivity {
+  uint64 FirstPacketOrdinal = 1; // Input ordinals; zero when the collector supplies none.
+  uint64 LastPacketOrdinal = 2;
+  bool HasClientPayload = 3;
+  int64 FirstClientPayloadNS = 4;
+  int64 LastClientPayloadNS = 5;
+  bool HasServerPayload = 6;
+  int64 FirstServerPayloadNS = 7;
+  int64 LastServerPayloadNS = 8;
+  int64 LastProductiveNS = 9;
+  int64 ProductiveDurationNS = 10;
+  string ProductiveDurationDefinition = 11; // zeek-closed-v1: excludes packets after both FINs or over 5 s after the first RST.
+  string TerminationReason = 12; // rst, fin, half-closed, new-syn or open
+  uint64 TimestampsUnavailable = 13;
 }
 
 message ConnectionCheckpoint {
