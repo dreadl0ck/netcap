@@ -48,6 +48,9 @@ func (e *Engine) ruleDedupe(rule *Rule, record types.AuditRecord, scope string) 
 		} else if ok {
 			key = strconv.Quote(flow.NetworkScope) + ":" + key
 		}
+	} else if isFlow && ok && slices.Equal(rule.DedupeBy, packetServiceKey) {
+		// Windowed service rules key the client/server pair per network scope.
+		key = strconv.Quote(flow.NetworkScope) + ":" + key
 	}
 	if scope != "" {
 		key = strconv.Quote(scope) + ":" + key

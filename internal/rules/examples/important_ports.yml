@@ -33,7 +33,11 @@ rules:
     mitre: ["T1071.002", "T1078"]
     tags: ["cleartext", "legacy"]
     enabled: true
+    # E7 (v0.17.2 recheck): a brute force opens one control connection per attempt; one held alert per
+    # client/server pair and hour (Count = suppressed connections) instead of one alert per connection
     dedupe_by: [SrcIP, DstIP, DstPort]
+    dedupe_window: 3600
+    count_suppressed: true
 
   # Port 22: SSH
   - name: SSH Connection Detected

@@ -40,7 +40,14 @@ var legacyV01622JSON []byte
 //go:embed legacy_v01623.json
 var legacyV01623JSON []byte
 
-var legacyDigestSets = []map[string]string{legacyDigests(legacyV01622JSON), legacyDigests(legacyV01623JSON)}
+// v0.17.2 defaults changed by the v0.17.2 recheck fixes: the three HTTP
+// anomaly rules without dedupe_optional (V172-1) and the per-connection FTP
+// Control Channel rule (E7).
+//
+//go:embed legacy_v0172.json
+var legacyV0172JSON []byte
+
+var legacyDigestSets = []map[string]string{legacyDigests(legacyV01622JSON), legacyDigests(legacyV01623JSON), legacyDigests(legacyV0172JSON)}
 
 func legacyDigests(data []byte) map[string]string {
 	var hashes map[string]string

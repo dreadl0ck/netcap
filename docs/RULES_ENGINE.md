@@ -215,7 +215,7 @@ Tags for organizing rules, for example `["ssh", "bruteforce", "authentication"]`
 
 #### `threshold` / `threshold_window` (optional)
 
-`Connection.Established` requires packets in both directions and transport payload. The bundled port rulesets use `connection_port_gates: true` to load TCP service predicates ending in `&& ACK && PayloadSize > 0` and keyed by `[SrcIP, DstIP, DstPort]` as Connection rules. They alert once per observation, or by scoped tuple and first timestamp when replaying older records. Scan and fan-out rules still inspect packet evidence.
+`Connection.Established` requires packets in both directions and transport payload. The bundled port rulesets use `connection_port_gates: true` to load TCP service predicates ending in `&& ACK && PayloadSize > 0` and keyed by `[SrcIP, DstIP, DstPort]` as Connection rules. They alert once per observation, or by scoped tuple and first timestamp when replaying older records. A converted rule that sets `dedupe_window` keeps its `[SrcIP, DstIP, DstPort]` key (scoped by network) and alerts once per client/server pair and window instead; the stock FTP Control Channel rule does this with a 3600 s window and `count_suppressed`, so a brute force that opens one control connection per attempt raises one counted alert. Scan and fan-out rules still inspect packet evidence.
 
 An HTTP record whose request was not captured has empty request fields and `ParseQualifications` containing `response-without-request`; an unanswered request carries `request-without-response`. Request-side rules check `Method != ""`.
 
