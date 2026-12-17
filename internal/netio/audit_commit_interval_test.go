@@ -73,14 +73,26 @@ func TestAuditFlushCommitInterval(t *testing.T) {
 		t.Fatal("flush after the interval did not publish the whole prefix", third, names)
 	}
 	write("192.0.2.4")
-	if _, size := w.Close(4); size == 0 {
+	if !w.dirty {
+		t.Fatal("a skipped flush must leave the writer dirty")
+	}
+	w.lastDurable = time.Now().Add(-2 * time.Hour)
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	fourth, names := readCommittedDNS(t, path)
+	if fourth.Records != 4 || len(names) != 4 {
+		t.Fatal("a due flush without new writes must publish skipped records", fourth, names)
+	}
+	write("192.0.2.5")
+	if _, size := w.Close(5); size == 0 {
 		t.Fatal("close discarded the audit")
 	}
 	if err := w.Error(); err != nil {
 		t.Fatal(err)
 	}
 	final, names := readCommittedDNS(t, path)
-	if !final.Closed || final.Records != 4 || len(names) != 4 || names[3] != "192.0.2.4" {
+	if !final.Closed || final.Records != 5 || len(names) != 5 || names[4] != "192.0.2.5" {
 		t.Fatal("close must publish every record", final, names)
 	}
 }

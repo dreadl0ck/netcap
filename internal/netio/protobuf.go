@@ -229,6 +229,13 @@ func (w *protoWriter) Flush() (resultErr error) {
 	if err := w.writePendingHeader(); err != nil {
 		return err
 	}
+	// Between commit intervals keep records buffered and the gzip member open: closing a
+	// member, syncing and publishing per capture-time snapshot dominates offline reads.
+	// dirty stays set, so the next due Flush or Close commits everything written so far.
+	now := time.Now()
+	if !durableDue(w.lastDurable, now) {
+		return nil
+	}
 
 	// Flush the buffered writer
 	if w.wc.Buffer && w.bWriter != nil {
@@ -248,8 +255,8 @@ func (w *protoWriter) Flush() (resultErr error) {
 		}
 	}
 
-	// Sync file to disk and publish the prefix, at most once per commit interval.
-	if now := time.Now(); w.file != nil && durableDue(w.lastDurable, now) {
+	// Sync file to disk and publish the prefix.
+	if w.file != nil {
 		if err := w.file.Sync(); err != nil {
 			return err
 		}
