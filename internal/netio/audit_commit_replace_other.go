@@ -1,9 +1,14 @@
-
 //go:build !windows
 
 package netio
 
-// On Unix rename over an open file always succeeds.
-func replaceFileRetry(oldname, newname string, rename func(string, string) error) error {
-	return rename(oldname, newname)
+import (
+	"errors"
+	"syscall"
+)
+
+// On native Unix file systems rename over an open file succeeds; these errors
+// come from Windows drives mounted by WSL or from network file systems.
+func transientReplaceError(err error) bool {
+	return errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EBUSY)
 }

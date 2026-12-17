@@ -1,4 +1,3 @@
-
 package netio
 
 import (
@@ -83,4 +82,3 @@ func TestAuditCommitReplaceWhileMarkerIsRead(t *testing.T) {
 		t.Fatalf("temporary marker files left: %v", left)
 	}
 }
-
