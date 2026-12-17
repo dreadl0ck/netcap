@@ -51,7 +51,7 @@ func (c *AuditCommit) publish(file *os.File, records int64, closed bool) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), file.Name()+auditCommitSuffix)
+	return replaceAuditCommit(tmp.Name(), file.Name()+auditCommitSuffix)
 }
 
 // ReadAuditCommit returns nil for a file that has never published a live prefix.
