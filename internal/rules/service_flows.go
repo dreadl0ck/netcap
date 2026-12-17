@@ -31,17 +31,32 @@ func (c *Config) useServiceFlows() {
 		} else if predicate, ok := strings.CutSuffix(r.Expression, packetServiceGate); r.Type == "TCP" && ok && servicePort.MatchString(predicate) {
 			r.Type = "Connection"
 			r.Expression = servicePort.ReplaceAllString(predicate, "ParsePort(DstPort)") + flowServiceGate
-			r.DedupeBy = slices.Clone(flowServiceKey)
+			// A dedupe_window keeps the client/server pair key: one alert per pair
+			// and window instead of one per connection (FTP brute force, E7).
+			if r.DedupeWindow == 0 {
+				r.DedupeBy = slices.Clone(flowServiceKey)
+			}
 		}
 	}
 }
 
+// isWindowedServiceRule reports a converted packet service rule that kept its
+// client/server pair key because it has a dedupe_window.
+func isWindowedServiceRule(r *Rule) bool {
+	return r.Type == "Connection" && r.DedupeWindow > 0 && slices.Equal(r.DedupeBy, packetServiceKey) && strings.HasSuffix(r.Expression, flowServiceGate)
+}
+
 func isSavedPacketServiceRule(base, saved *Rule) bool {
-	if base.Type != "Connection" || !slices.Equal(base.DedupeBy, flowServiceKey) {
+	windowed := isWindowedServiceRule(base)
+	if base.Type != "Connection" || !slices.Equal(base.DedupeBy, flowServiceKey) && !windowed {
 		return false
 	}
 	old := *base
 	old.DedupeBy = packetServiceKey
+	if windowed {
+		// Saved packet-form copies predate the window and held alerts.
+		old.DedupeWindow, old.CountSuppressed = 0, false
+	}
 	if saved.Type == "Connection" && strings.HasPrefix(base.Expression, initiatedServiceGate) {
 		return bytes.Equal(legacyComparable(&old), legacyComparable(saved))
 	}

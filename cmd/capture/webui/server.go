@@ -1824,7 +1824,10 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		ScatterDuration:      5 * time.Minute,
 		DecoderConfig: &config.Config{
 			ProtoSearchPaths: protoSettings.Paths, ProtoMessageTypes: protoSettings.Mappings, ProtoShowAlternatives: protoSettings.Alternatives,
+			// As liveReassemblyArgs: a payload budget degrades affected flows
+			// unless incremental HTTP, which has no loss mode, is on.
 			MaxRetainedTCPBytes:        maxRetainedTCPBytes,
+			LocalRetainedPayloadLoss:   maxRetainedTCPBytes > 0 && !incrementalHTTP,
 			MaxRetainedReassemblyBytes: maxRetainedReassemblyBytes,
 			IncrementalHTTP:            incrementalHTTP,
 			MaxRetainedTCPStateBytes:   maxRetainedTCPStateBytes,

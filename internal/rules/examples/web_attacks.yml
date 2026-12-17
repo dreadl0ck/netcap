@@ -252,6 +252,7 @@ rules:
     mitre: ["T1071.001"]
     tags: ["suspicious-ua", "anomaly"]
     dedupe_by: [SrcIP, DstIP, DstPort, Host]
+    dedupe_optional: [Host]
     dedupe_window: 3600
     count_suppressed: true
     enabled: true
@@ -266,6 +267,7 @@ rules:
     mitre: ["T1071.001"]
     tags: ["suspicious-ua", "anomaly"]
     dedupe_by: [SrcIP, DstIP, DstPort, Host, UserAgent]
+    dedupe_optional: [Host]
     dedupe_window: 3600
     count_suppressed: true
     enabled: true
@@ -330,6 +332,7 @@ rules:
     mitre: ["T1071.001"]
     tags: ["anomaly", "legacy"]
     dedupe_by: [SrcIP, DstIP, DstPort, Host]
+    dedupe_optional: [Host]
     dedupe_window: 3600
     count_suppressed: true
     enabled: true

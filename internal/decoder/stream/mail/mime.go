@@ -102,7 +102,12 @@ func parseMIMEMessage(buf []byte) (map[string]string, []*types.MailPart, []mimeA
 			}
 			var rr func()
 			var decodeErr error
-			content, rr, decodeErr = file.ReadBodyLimit(decoded, file.GetMaxFileSize()-used)
+			// Decoded content is never larger than its encoded wire form.
+			hint := int64(len(wire))
+			if encoding == "base64" {
+				hint = int64(base64.StdEncoding.DecodedLen(len(wire)))
+			}
+			content, rr, decodeErr = file.ReadBodyLimitHint(decoded, file.GetMaxFileSize()-used, hint)
 			releases = append(releases, rr)
 			used += int64(len(content))
 			if e == nil {

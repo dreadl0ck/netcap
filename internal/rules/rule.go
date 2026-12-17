@@ -86,6 +86,10 @@ type Rule struct {
 	// 0 for the whole run) re-arms it. Grouped thresholds dedupe after a hit.
 	DedupeBy     []string `yaml:"dedupe_by,omitempty"`
 	DedupeWindow int      `yaml:"dedupe_window,omitempty"`
+	// DedupeOptional lists dedupe_by fields that may be empty: an empty value
+	// becomes part of the key instead of disabling deduplication, so HTTP
+	// requests without a Host header still group per client and server.
+	DedupeOptional []string `yaml:"dedupe_optional,omitempty"`
 
 	// CountSuppressed holds each dedupe_by alert during post-capture replay
 	// until its window closes and records the matches it suppressed in Count,
@@ -371,6 +375,14 @@ func CompileRules(config *Config) error {
 					return fmt.Errorf("rule %s: dedupe_by: %w", rule.Name, err)
 				}
 			}
+		}
+		for _, field := range rule.DedupeOptional {
+			if !slices.Contains(rule.DedupeBy, field) {
+				return fmt.Errorf("rule %s: dedupe_optional field %q is not in dedupe_by", rule.Name, field)
+			}
+		}
+		if len(rule.DedupeOptional) > 0 && len(rule.DedupeOptional) == len(rule.DedupeBy) {
+			return fmt.Errorf("rule %s: dedupe_optional must leave at least one required dedupe_by field", rule.Name)
 		}
 		if rule.CountSuppressed && len(rule.DedupeBy) == 0 {
 			return fmt.Errorf("rule %s: count_suppressed needs dedupe_by", rule.Name)
