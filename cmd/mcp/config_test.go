@@ -74,7 +74,7 @@ func TestCaptureBudgetPrecedenceAndZero(t *testing.T) {
 		args []string
 		want int64
 	}{
-		{"default", "", nil, 0},
+		{"default", "", nil, 1 << 30}, // E8: bounded by default (defaults.MaxRetainedTCPBytes)
 		{"environment-bytes", "12345", nil, 12345},
 		{"unlimited-environment", "0", nil, 0},
 		{"explicit-zero", "12345", []string{"--max-retained-tcp-mb=0"}, 0},

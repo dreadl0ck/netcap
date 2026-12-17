@@ -383,6 +383,27 @@ func Run() {
 	}
 }
 
+// defaultPayloadBudgetPolicy keeps the implicit TCP payload budget
+// (defaults.MaxRetainedTCPBytes) from ever aborting a capture: direct -read and
+// -iface captures degrade the affected flows instead (exit 2, as
+// -local-retained-payload-loss), and incremental HTTP, which has no loss mode,
+// keeps the previous unlimited behavior. An explicit -max-retained-tcp-bytes
+// or -local-retained-payload-loss keeps its documented meaning. It returns the
+// effective payload-loss setting and may clear flagMaxRetainedTCPBytes.
+func defaultPayloadBudgetPolicy(budgetSet, lossSet, loss bool) bool {
+	direct := !flagService && (flagInput != "" || flagInterface != "")
+	if budgetSet || flagMaxRetainedTCPBytes <= 0 || !direct {
+		return loss
+	}
+	if flagIncrementalHTTP {
+		if !loss {
+			flagMaxRetainedTCPBytes = 0
+		}
+		return loss
+	}
+	return loss || !lossSet
+}
+
 // validateLocalLoss admits page and payload loss for direct offline and live
 // captures; completion-state loss stays offline only.
 func validateLocalLoss(pageLoss, payloadLoss, completionLoss bool) error {
@@ -405,7 +426,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	// Populate global variables from CLI context
 	setFlagsFromContext(c)
 	localReassemblyPageLoss := c.Bool("local-reassembly-page-loss")
-	localRetainedPayloadLoss := c.Bool("local-retained-payload-loss")
+	localRetainedPayloadLoss := defaultPayloadBudgetPolicy(c.IsSet("max-retained-tcp-bytes"), c.IsSet("local-retained-payload-loss"), c.Bool("local-retained-payload-loss"))
 	localCompletionStateLoss := c.Bool("local-completion-state-loss")
 	if err := validateLocalLoss(localReassemblyPageLoss, localRetainedPayloadLoss, localCompletionStateLoss); err != nil {
 		return err

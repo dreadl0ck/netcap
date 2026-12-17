@@ -669,7 +669,7 @@ func GetFlags() []cli.Flag {
 		&cli.Int64Flag{
 			Name:    "max-retained-tcp-bytes",
 			Value:   defaults.MaxRetainedTCPBytes,
-			Usage:   "maximum copied TCP reader payload across all workers (bytes, 0 = unlimited); exhaustion aborts capture",
+			Usage:   "maximum copied TCP reader payload across all workers (bytes, default 1 GiB, 0 = unlimited); an explicit value aborts capture on exhaustion unless -local-retained-payload-loss, the default degrades affected flows (exit 2) for -read/-iface and is off with -incremental-http",
 			Sources: cli.EnvVars("NC_MAX_RETAINED_TCP_BYTES"),
 			Action: func(_ context.Context, _ *cli.Command, value int64) error {
 				if value < 0 {

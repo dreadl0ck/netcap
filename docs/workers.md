@@ -14,7 +14,7 @@ More workers do not always give more throughput. Disk, parsing, native analyzers
 | Writer buffer: 64 KiB                       | Per decoder writer; not total process memory                                                                                               |
 | Reassembly maximum buffered size: 10 MiB    | Per stream direction; zero means unlimited                                                                                                 |
 | Out-of-order page pressure thresholds: zero | Per worker/connection; unlimited unless set                                                                                                |
-| Retained TCP payload: 64 MiB                 | `-max-retained-tcp-bytes` limits resident reader payload, including backing-store materialization, across all workers; zero is unlimited. |
+| Retained TCP payload: 64 MiB                 | `-max-retained-tcp-bytes` limits resident reader payload, including backing-store materialization, across all workers; zero is unlimited; the capture default is 1 GiB, which degrades affected flows (exit 2) instead of aborting. |
 | Retained reassembly pages: 32 MiB            | `-max-retained-reassembly-bytes` limits allocated TCP page payload and metadata across all workers; zero is unlimited. |
 | TCP state: 64 MiB                           | `-max-retained-tcp-state-bytes` counts parser storage, backing-reader materialization and pool/connection credits; zero is unlimited. |
 | Encoded capture state: 96 MiB             | `-max-aggregate-state-bytes` bounds the resident Connection/Host/DeviceProfile/Service/Software/UDP/network cache and vulnerability/exploit deduplication keys, with excess state on disk; zero selects the in-memory implementation. |
