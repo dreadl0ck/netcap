@@ -188,6 +188,132 @@ func ResetConnections() {
 	conns.Items = make(map[string]*connection)
 	conns.History = make(map[string][]*connection)
 	conns.Unlock()
+	initialSnapshots.Lock()
+	initialSnapshots.pending, initialSnapshots.index = nil, nil
+	initialSnapshots.Unlock()
+}
+
+// initialSnapshot is a scheduled observation's state after its first packet.
+// It is written with Checkpoint.Reason "initial" at the next barrier, before
+// that barrier's periodic rows, so a connection's first contribution is not
+// merged into the first interval.
+type initialSnapshot struct {
+	record     *types.Connection
+	apps       map[string]struct{}
+	clientIP   string
+	clientPort string
+	sni        string
+	pktsC2S    int64
+	pktsS2C    int64
+	ordinal    uint64
+	at         int64
+	generation uint64
+	timestamps bool
+	// changed is set once a later packet updates the live connection.
+	changed bool
+}
+
+var initialSnapshots struct {
+	sync.Mutex
+	enabled bool
+	pending []initialSnapshot
+	index   map[string]int
+}
+
+// initialEnabled lets the packet path skip the lock while snapshots are off.
+var initialEnabled atomic.Bool
+
+// EnableInitialSnapshots makes each new observation queue an initial snapshot.
+// Offline Connection schedules enable it; it also drops pending snapshots.
+func EnableInitialSnapshots(on bool) {
+	initialSnapshots.Lock()
+	initialSnapshots.enabled, initialSnapshots.pending, initialSnapshots.index = on, nil, nil
+	initialEnabled.Store(on)
+	initialSnapshots.Unlock()
+}
+
+// touchConnection records an update to the live state. The first update after
+// a written row also marks a pending initial snapshot as superseded, so it does
+// not borrow protocol counts read at the later boundary.
+func touchConnection(c *connection) {
+	if c.flushed && initialEnabled.Load() {
+		initialSnapshots.Lock()
+		if i, ok := initialSnapshots.index[c.ObservationID]; ok {
+			initialSnapshots.pending[i].changed = true
+		}
+		initialSnapshots.Unlock()
+	}
+	c.flushed = false
+}
+
+// queueInitialSnapshot freezes the state of a connection created by its first
+// packet. The live state continues at SnapshotSequence 1 and counts as written,
+// so an unchanged connection gets no periodic row at the next boundary.
+func queueInitialSnapshot(c *connection) {
+	initialSnapshots.Lock()
+	defer initialSnapshots.Unlock()
+	if !initialSnapshots.enabled {
+		return
+	}
+	finishObservation(c, false)
+	calculateJA4L(c)
+	s := initialSnapshot{record: proto.Clone(c.Connection).(*types.Connection), clientIP: c.clientIP, clientPort: c.clientPort, sni: c.sni,
+		pktsC2S: c.packetsClientToServer, pktsS2C: c.packetsServerToClient, at: c.startedAt, generation: c.generation, timestamps: true}
+	if len(c.applications) > 0 {
+		s.apps = make(map[string]struct{}, len(c.applications))
+		for app := range c.applications {
+			s.apps[app] = struct{}{}
+		}
+	}
+	if a := c.Activity; a != nil {
+		s.ordinal, s.timestamps = a.FirstPacketOrdinal, a.TimestampsUnavailable == 0
+	}
+	initialSnapshots.pending = append(initialSnapshots.pending, s)
+	if initialSnapshots.index == nil {
+		initialSnapshots.index = map[string]int{}
+	}
+	initialSnapshots.index[s.record.ObservationID] = len(initialSnapshots.pending) - 1
+	c.SnapshotSequence = 1
+	c.flushed = true
+}
+
+// writeInitialSnapshots writes the pending initial snapshots in input order.
+func writeInitialSnapshots(decoder *Decoder) (int64, error) {
+	if decoder.Checkpoint == nil {
+		return 0, nil
+	}
+	initialSnapshots.Lock()
+	pending := initialSnapshots.pending
+	initialSnapshots.pending, initialSnapshots.index = nil, nil
+	initialSnapshots.Unlock()
+	sort.SliceStable(pending, func(i, j int) bool {
+		if pending[i].ordinal != pending[j].ordinal {
+			return pending[i].ordinal < pending[j].ordinal
+		}
+		return pending[i].record.ObservationID < pending[j].record.ObservationID
+	})
+	var n int64
+	for _, s := range pending {
+		mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
+		if s.timestamps {
+			mark.HasWatermark, mark.WatermarkNS, mark.SnapshotAtNS = true, s.at, s.at
+		}
+		s.record.Checkpoint = mark
+		// Counts read at this boundary describe the first packet only while the
+		// connection is unchanged; a superseded initial row carries none.
+		if !s.changed && decoder.ReadProtocolCounts != nil {
+			counts, err := decoder.ReadProtocolCounts(s.record.ObservationID, false)
+			if err != nil {
+				return n, err
+			}
+			s.record.ProtocolCounts = counts
+		}
+		if err := decoder.writeConn(s.record, s.clientIP, s.clientPort, s.apps, s.pktsC2S, s.pktsS2C, s.sni); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 var connectionDecoder = newAccumulatingPacketDecoder(
@@ -201,6 +327,9 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 	func(decoder *Decoder) error {
 		conns.operations.Lock()
 		defer conns.operations.Unlock()
+		if _, err := writeInitialSnapshots(decoder); err != nil {
+			return err
+		}
 		if conf != nil && conf.AggregateStore != nil {
 			_, err := flushStoredConnections(decoder, false)
 			return err
@@ -237,12 +366,17 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 	func(decoder *Decoder) int64 {
 		conns.operations.RLock()
 		defer conns.operations.RUnlock()
+		numInitial, err := writeInitialSnapshots(decoder)
+		if err != nil {
+			decoder.recordFlushError(err)
+			return numInitial
+		}
 		if conf != nil && conf.AggregateStore != nil {
 			count, err := flushStoredConnections(decoder, true)
 			decoder.recordFlushError(err)
-			return count
+			return numInitial + count
 		}
-		var numFlushed int64
+		numFlushed := numInitial
 
 		// Take a snapshot of items under lock to avoid race conditions
 		conns.Lock()
@@ -392,7 +526,7 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	if view, ok := p.(*ObservedPacket); ok {
 		view.ObservationID = conn.ObservationID
 	}
-	conn.flushed = false
+	touchConnection(conn)
 	if conn.Lifecycle == nil {
 		newObservationEvidence(conn.Connection, conn.TimestampFirst)
 	}
@@ -563,6 +697,7 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	if _, ok := apps["TOR"]; ok {
 		seedConnectionTor(newConn)
 	}
+	queueInitialSnapshot(newConn)
 	return newConn
 }
 
@@ -788,6 +923,8 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	var err error
 	if conf.ExchangeRun != nil {
 		err = conf.ExchangeRun.WriteConnection(conn, d.Writer.Write)
+	} else if conf.ConnectionRun != nil {
+		err = conf.ConnectionRun.WriteConnectionReplay(conn, d.Writer.Write)
 	} else {
 		err = d.Writer.Write(conn)
 	}

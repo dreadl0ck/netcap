@@ -40,9 +40,12 @@ func TestOfflineDeviceSnapshotsSeparateRoutedEndpoints(t *testing.T) {
 			}
 			rows := bookRecords(t, out, "DeviceProfile", func() *types.DeviceProfile { return new(types.DeviceProfile) })
 			connections := bookRecords(t, out, "Connection", func() *types.Connection { return new(types.Connection) })
-			marks := map[uint64]*types.ConnectionCheckpoint{}
+			marks, initial := map[uint64]*types.ConnectionCheckpoint{}, map[uint64]*types.ConnectionCheckpoint{}
 			for _, c := range connections {
-				if !c.Checkpoint.Final {
+				// Initial rows are Connection-only; device rows follow the barriers.
+				if c.Checkpoint.Reason == "initial" {
+					initial[c.Checkpoint.InputPacketOrdinal] = c.Checkpoint
+				} else if !c.Checkpoint.Final {
 					marks[c.Checkpoint.InputPacketOrdinal] = c.Checkpoint
 				}
 			}
@@ -58,6 +61,9 @@ func TestOfflineDeviceSnapshotsSeparateRoutedEndpoints(t *testing.T) {
 				}
 				if !checkpoint.Final {
 					c := marks[checkpoint.InputPacketOrdinal]
+					if first := initial[checkpoint.InputPacketOrdinal]; c == nil && first != nil && first.WatermarkNS == checkpoint.WatermarkNS {
+						c = checkpoint // an unchanged connection's only row at this barrier is its initial row
+					}
 					if c == nil || c.SnapshotAtNS != checkpoint.SnapshotAtNS || c.WatermarkNS != checkpoint.WatermarkNS || c.Reason != checkpoint.Reason {
 						t.Fatalf("device and connection boundary differ: %v and %v", checkpoint, c)
 					}

@@ -364,4 +364,29 @@ func finishObservation(conn *connection, final bool) {
 	default:
 		a.TerminationReason = "open"
 	}
+	setObservationQuality(conn, badClock)
+}
+
+// setObservationQuality marks an observation incomplete when part of it is
+// known to be missing: an unobserved TCP start, skipped sequence space,
+// unusable timestamps or an interrupted capture.
+func setObservationQuality(conn *connection, badClock bool) {
+	co := conn.Connection
+	var reasons []string
+	if co.Lifecycle != nil && co.Lifecycle.Midstream {
+		reasons = append(reasons, "midstream")
+	}
+	if co.Lifecycle != nil && co.Lifecycle.SequenceGapBytes > 0 {
+		reasons = append(reasons, "sequence-gap")
+	}
+	if badClock {
+		reasons = append(reasons, "timestamps-unavailable")
+	}
+	if co.Checkpoint != nil && co.Checkpoint.Reason == "stopped" {
+		reasons = append(reasons, "capture-stopped")
+	}
+	co.ObservationQuality, co.ObservationQualityReasons = "complete", reasons
+	if len(reasons) > 0 {
+		co.ObservationQuality = "incomplete"
+	}
 }

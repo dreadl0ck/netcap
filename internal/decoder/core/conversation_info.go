@@ -20,6 +20,7 @@
 package core
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/dreadl0ck/netcap/types"
@@ -44,8 +45,10 @@ type ConversationInfo struct {
 	ServerData DataFragments
 	Ident      string
 	// Immutable packetview scope shared by every packet in this conversation.
-	NetworkScope          string
-	ParentObservationID   string
+	NetworkScope        string
+	ParentObservationID string
+	// Transactions is shared by copies made after it is allocated.
+	Transactions          *atomic.Uint32 `json:"-"`
 	DatasetEvidence       bool
 	EvidencePacketOrdinal uint64
 	FirstClientPacket     time.Time
@@ -88,4 +91,12 @@ func (c *ConversationInfo) ProtocolEvidence() *types.ProtocolEvidence {
 		availability = "stream-packet"
 	}
 	return &types.ProtocolEvidence{ParentObservationID: c.ParentObservationID, NetworkScope: c.NetworkScope, TransportProtocol: transport, Availability: availability, InputPacketOrdinal: c.EvidencePacketOrdinal}
+}
+
+// NextTransaction numbers the transactions observed on this conversation from 1.
+func (c *ConversationInfo) NextTransaction() uint32 {
+	if c.Transactions == nil {
+		c.Transactions = new(atomic.Uint32)
+	}
+	return c.Transactions.Add(1)
 }

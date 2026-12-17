@@ -524,6 +524,8 @@ message Connection {
   ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
   ConnectionStatistics Statistics = 85; // Opt-in with -connection-statistics.
   ConnectionProtocolCounts ProtocolCounts = 86; // Accepted protocol records at this checkpoint.
+  string ObservationQuality = 87; // complete or incomplete (a known gap in what was observed); empty on legacy records.
+  repeated string ObservationQualityReasons = 88; // midstream, sequence-gap, timestamps-unavailable or capture-stopped.
 }
 
 message ConnectionProtocolCounts {
@@ -642,13 +644,14 @@ message ConnectionActivity {
 }
 
 message ConnectionCheckpoint {
-  uint64 InputPacketOrdinal = 1; // Last admitted source record at the barrier.
+  uint64 InputPacketOrdinal = 1; // Last source record represented: the barrier's last admitted record, or the first packet for an initial snapshot.
   uint64 ObservationGeneration = 2;
-  string Reason = 3; // interval, packets, eof or stopped
+  string Reason = 3; // initial (state after the observation's first packet), interval, packets, eof or stopped
   int64 WatermarkNS = 4;
   bool HasWatermark = 5;
   int64 SnapshotAtNS = 6;
   bool Final = 7;
+  uint64 AvailableInputPacketOrdinal = 8; // Source record whose admission made the row available: the packet past an interval boundary, the Nth packet, the first packet for an initial snapshot, the last record at EOF.
 }
 
 //
@@ -1711,6 +1714,8 @@ message HTTP {
   uint32 TransportWrites = 75; // Successful WroteRequest callbacks observed by attempt emission, not receipts.
   repeated sint64 TransportWriteNS = 76; // Elapsed ns per callback, negative on failure; first 64.
   uint32 TransportWriteOverflow = 77;
+  string TransactionID = 78; // Logical transaction; an observed exchange is its own transaction.
+  uint32 TransactionSequence = 79; // 1-based order of transactions on the owning conversation.
   int64 Timestamp = 1;
   string Proto = 2;
   string Method = 3;

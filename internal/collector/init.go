@@ -33,6 +33,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/dnscontext"
 	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/dreadl0ck/netcap/internal/exchange"
+	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/tlsdecrypt"
@@ -110,6 +111,13 @@ func (c *Collector) initialize(producer bool) (err error) {
 	if c.config.DecoderConfig.LocalCompletionStateLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPStateBytes <= 0) {
 		return fmt.Errorf("local TCP completion state loss requires offline capture with a positive state budget and incremental HTTP disabled")
 	}
+	// Offline reads flush on every capture-time snapshot; bound the per-flush sync and
+	// commit marker replace by wall-clock time. Live capture keeps publishing every flush.
+	if c.captureKind == "file" {
+		netio.SetCommitInterval(time.Second)
+	} else {
+		netio.SetCommitInterval(0)
+	}
 	c.contextLocked()
 	c.streamStateBudget, err = core.NewStateBudget(c.config.DecoderConfig.MaxRetainedTCPStateBytes, c.runCancel)
 	if err != nil {
@@ -140,6 +148,11 @@ func (c *Collector) initialize(producer bool) (err error) {
 	c.config.DecoderConfig.ExchangeRun = nil
 	if c.config.DecoderConfig.HTTPExchangeIDs {
 		c.config.DecoderConfig.ExchangeRun = exchange.New("capture-http")
+	}
+	// Snapshot schedules record capture chronology even without HTTP exchange IDs.
+	c.config.DecoderConfig.ConnectionRun = nil
+	if c.config.DecoderConfig.ExchangeRun == nil && (c.config.ConnectionSnapshotInterval > 0 || c.config.ConnectionSnapshotPackets > 0) {
+		c.config.DecoderConfig.ConnectionRun = exchange.New("capture-connection")
 	}
 	c.config.DecoderConfig.TorCertificates = new(torobserve.Index)
 	previousPacket := packet.SetConfig(dc)

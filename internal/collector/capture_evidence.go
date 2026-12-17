@@ -51,6 +51,7 @@ func (c *Collector) initCaptureEvidence() error {
 		ProtocolEvidence:           c.config.DecoderConfig.ProtocolEvidence,
 		DeviceProfileSnapshots:     c.config.DecoderConfig.DeviceProfileSnapshots,
 		ObservationProfile:         c.config.DecoderConfig.ObservationProfile,
+		HTTPExchangeIDs:            c.config.DecoderConfig.HTTPExchangeIDs,
 		DefragIPv4:                 c.config.DecoderConfig.DefragIPv4,
 		MergePCAPNGSections:        c.config.MergePCAPNGSections,
 		Enrichment:                 c.enrichmentSnapshot,

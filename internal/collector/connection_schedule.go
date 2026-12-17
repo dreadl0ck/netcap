@@ -13,6 +13,7 @@ type connectionSchedule struct {
 	decoder        *packet.Decoder
 	devices        *packet.Decoder
 	ordinal        uint64
+	available      uint64
 	watermark      time.Time
 	next           time.Time
 	protocolCounts *aggregate.Store
@@ -42,6 +43,7 @@ func (c *Collector) validateConnectionSchedule() error {
 }
 
 func (c *Collector) bindConnectionSchedule() error {
+	packet.EnableInitialSnapshots(c.config.ConnectionSnapshotInterval > 0 || c.config.ConnectionSnapshotPackets > 0)
 	if c.config.ConnectionSnapshotInterval == 0 && c.config.ConnectionSnapshotPackets == 0 && !c.config.DecoderConfig.ProtocolEvidence {
 		return nil
 	}
@@ -80,7 +82,7 @@ func (c *Collector) bindConnectionSchedule() error {
 }
 
 // dispatchMu keeps future packets out until every worker has drained this prefix.
-func (c *Collector) snapshotConnections(reason string, at time.Time) bool {
+func (c *Collector) snapshotConnections(reason string, at time.Time, available uint64) bool {
 	acks := make([]chan struct{}, len(c.workers))
 	for i, w := range c.workers {
 		acks[i] = make(chan struct{})
@@ -97,7 +99,7 @@ func (c *Collector) snapshotConnections(reason string, at time.Time) bool {
 			return false
 		}
 	}
-	c.setConnectionCheckpoint(reason, at, false)
+	c.setConnectionCheckpoint(reason, at, false, available)
 	for _, d := range []*packet.Decoder{c.snapshots.decoder, c.snapshots.devices} {
 		if d == nil {
 			continue
@@ -111,9 +113,10 @@ func (c *Collector) snapshotConnections(reason string, at time.Time) bool {
 	return true
 }
 
-func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final bool) {
+// available is the source record whose admission made the boundary visible.
+func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final bool, available uint64) {
 	s := &c.snapshots
-	mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, Reason: reason, Final: final}
+	mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: available, Reason: reason, Final: final}
 	if !s.watermark.IsZero() {
 		mark.HasWatermark = true
 		mark.WatermarkNS = s.watermark.UnixNano()
@@ -134,7 +137,7 @@ func (c *Collector) beforeSnapshotPacket(at time.Time, known bool) bool {
 		if s.next.IsZero() {
 			s.next = at.Add(interval)
 		} else if !at.Before(s.next) {
-			if !c.snapshotConnections("interval", s.next) {
+			if !c.snapshotConnections("interval", s.next, s.available) {
 				return false
 			}
 			// Skip empty ticks without walking long capture gaps.

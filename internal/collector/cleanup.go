@@ -308,7 +308,7 @@ func (c *Collector) teardown() {
 		if c.captureComplete {
 			reason = "eof"
 		}
-		c.setConnectionCheckpoint(reason, c.snapshots.watermark, true)
+		c.setConnectionCheckpoint(reason, c.snapshots.watermark, true, c.snapshots.ordinal)
 	}
 
 	var decoders []core.DecoderAPI

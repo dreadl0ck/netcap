@@ -351,6 +351,16 @@ func (h *httpReader) emitHTTP(record *types.HTTP) {
 		record.ExchangeRole, record.LinkStatus = "observed", "unknown"
 		record.NetworkScope = h.conversation.NetworkScope
 		record.ParentObservationID = h.conversation.ParentObservationID
+		if record.ParentObservationID != "" {
+			// Packet-level ownership: the stream kept one observation and scope
+			// throughout, otherwise reassembly clears the parent.
+			record.LinkStatus, record.LinkSource = "verified", "net-capture"
+		}
+		if record.ExchangeID != "" {
+			// A passively observed exchange is one transaction.
+			record.TransactionID = record.ExchangeID
+			record.TransactionSequence = h.conversation.NextTransaction()
+		}
 	}
 	if h.conversation.TCPInitiatorIP != "" {
 		record.TCPRole = "responder"
