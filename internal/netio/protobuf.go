@@ -57,6 +57,8 @@ type protoWriter struct {
 	records int64
 	dirty   bool
 	commit  *AuditCommit
+	// lastDurable is the wall-clock time of the last intermediate sync and publish.
+	lastDurable time.Time
 }
 
 // newProtoWriter initializes and configures a new protoWriter instance.
@@ -246,8 +248,8 @@ func (w *protoWriter) Flush() (resultErr error) {
 		}
 	}
 
-	// Sync file to disk
-	if w.file != nil {
+	// Sync file to disk and publish the prefix, at most once per commit interval.
+	if now := time.Now(); w.file != nil && durableDue(w.lastDurable, now) {
 		if err := w.file.Sync(); err != nil {
 			return err
 		}
@@ -257,6 +259,7 @@ func (w *protoWriter) Flush() (resultErr error) {
 		if err := w.commit.publish(w.file, w.records, false); err != nil {
 			return err
 		}
+		w.lastDurable = now
 	}
 	w.dirty = false
 
