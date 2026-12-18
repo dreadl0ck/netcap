@@ -249,6 +249,9 @@ func TestConnectionPrefixFollowsCaptureOrder(t *testing.T) {
 		if !slices.Equal(x.GapNS, []int64{0, -ms(1), ms(2)}) || x.LatePackets != 1 {
 			t.Fatalf("gaps %v late %d", x.GapNS, x.LatePackets)
 		}
+		if len(x.EntryMeasured) != 3 || types.HasMeasured(uint64(x.EntryMeasured[0]), types.MeasuredPrefixGapNS) || !types.HasMeasured(uint64(x.EntryMeasured[0]), types.MeasuredPrefixPayloadBytes) || !types.HasMeasured(uint64(x.EntryMeasured[1]), types.MeasuredPrefixGapNS) {
+			t.Fatalf("prefix presence %v payload %v", x.EntryMeasured, x.PayloadBytes)
+		}
 		if !slices.Equal(x.TCPFlags, []uint32{2 | 16, 2, 8 | 16}) || !slices.Equal(x.PayloadBytes, []uint32{0, 0, 3}) {
 			t.Fatalf("flags %v payload %v", x.TCPFlags, x.PayloadBytes)
 		}

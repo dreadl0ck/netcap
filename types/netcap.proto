@@ -287,6 +287,8 @@ message TLSRecord {
   uint32 AlertDescription = 22;
   string AlertState = 23; // plaintext, encrypted_or_unknown, malformed; empty for non-alert records
   string TCPObservation = 24; // Post-close wire evidence; endpoint delivery unconfirmed
+  string ParentObservationID = 25; // Empty if the producer could not prove an owner.
+  uint64 AvailableInputPacketOrdinal = 26; // Packet that made this record available; zero when unknown.
 }
 
 message PKTAP {
@@ -526,6 +528,9 @@ message Connection {
   ConnectionProtocolCounts ProtocolCounts = 86; // Accepted protocol records at this checkpoint.
   string ObservationQuality = 87; // complete or incomplete (a known gap in what was observed); empty on legacy records.
   repeated string ObservationQualityReasons = 88; // midstream, sequence-gap, timestamps-unavailable or capture-stopped.
+  string SrcDeviceID = 89; // Source device key from identity known at or before AvailableInputPacketOrdinal.
+  string DstDeviceID = 90; // Destination device key from identity known at or before AvailableInputPacketOrdinal.
+  int64 AvailablePacketNS = 91; // Capture timestamp of the packet named by Checkpoint.AvailableInputPacketOrdinal. AvailableAtNS stays writer wall time.
 }
 
 message ConnectionProtocolCounts {
@@ -562,6 +567,7 @@ message ConnectionStatistics {
   int64 IdleNS = 10;
   int64 LastNS = 11;
   uint64 LatePackets = 12;       // Excluded from gaps and idle periods.
+  uint64 Measured = 13;          // Bit N is set when field N was measured, including a measured zero.
 }
 
 message ConnectionDirectionStatistics {
@@ -578,6 +584,7 @@ message ConnectionDirectionStatistics {
   double MeanGapNS = 11;
   double M2GapNS = 12;
   int64 LastNS = 13;
+  uint64 Measured = 14; // Bit N is set when field N was measured, including a measured zero.
 }
 
 // The first packets of an observation in admission order. Parallel arrays hold
@@ -592,6 +599,9 @@ message ConnectionPrefix {
   repeated uint32 TCPFlags = 7; // FIN 1, SYN 2, RST 4, PSH 8, ACK 16, URG 32, ECE 64, CWR 128, NS 256. Empty for other transports.
   repeated uint64 Ordinals = 8; // Input ordinal of the first datagram; zero when unavailable.
   uint32 LatePackets = 9;
+  // One value per prefix entry. Bit N is set when column N was measured, including a measured zero.
+  // GapNS (bit 6) stays unset until a previous prefix packet exists. PayloadBytes (bit 5) is set for every observed entry, including a 0-byte payload.
+  repeated uint32 EntryMeasured = 10;
 }
 
 // Client and server are SrcIP:SrcPort and DstIP:DstPort of the same record.

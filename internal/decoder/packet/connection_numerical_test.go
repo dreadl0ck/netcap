@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	numericalPseudonyms = map[string]bool{"SrcIP": true, "DstIP": true, "CommunityID": true, "ObservationID": true, "NetworkScope": true}
+	numericalPseudonyms = map[string]bool{"SrcIP": true, "DstIP": true, "CommunityID": true, "ObservationID": true, "NetworkScope": true, "SrcDeviceID": true, "DstDeviceID": true}
 	numericalExcluded   = map[string]bool{
 		"SrcMAC": true, "DstMAC": true, "Sni": true, "SrcGeoLocation": true, "DstGeoLocation": true, "SrcASN": true, "DstASN": true,
 		"DNSResolvedName": true, "DNSResolvedAt": true, "DNSResolutionState": true, "Encapsulations": true,

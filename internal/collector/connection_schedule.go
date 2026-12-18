@@ -10,13 +10,14 @@ import (
 )
 
 type connectionSchedule struct {
-	decoder        *packet.Decoder
-	devices        *packet.Decoder
-	ordinal        uint64
-	available      uint64
-	watermark      time.Time
-	next           time.Time
-	protocolCounts *aggregate.Store
+	decoder           *packet.Decoder
+	devices           *packet.Decoder
+	ordinal           uint64
+	available         uint64
+	availablePacketNS int64
+	watermark         time.Time
+	next              time.Time
+	protocolCounts    *aggregate.Store
 	// seeded is set from the first admitted packet so a checkpoint never
 	// observes a zero watermark.
 	seeded         bool
@@ -177,6 +178,7 @@ func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final b
 		mark.WatermarkNS = mark.SnapshotAtNS
 	}
 	s.decoder.Checkpoint = mark
+	s.decoder.AvailablePacketNS = s.availablePacketNS
 	if s.devices != nil {
 		s.devices.Checkpoint = mark
 	}
