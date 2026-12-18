@@ -266,9 +266,7 @@ export default function AnalyzePage() {
         )}{/* BPF Filter Display */}{bpfData && bpfData.currentFilter && (
           <Card sx={{ mb: 3 }}><CardContent><Box display="flex" alignItems="center" gap={1} mb={1}><FilterAltIcon color="primary" /><Typography variant="h6">
                   {i18nText("ui:m_f0b8356b25ff613b547e")}
-                </Typography></Box><Alert severity="info" sx={{ mb: 2 }}>
-                {i18nText("ui:m_98a5b0cb97c3a667fa8b")}
-              </Alert><BPFExpressionBlock expression={bpfData.currentFilter} /><Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}><NetcapLink href="/bpf" style={{ color: 'inherit', textDecoration: 'none' }}><Button data-learn={i18nText("ui:m_0f5d15eaec93903dd183")}
+                </Typography></Box><BPFExpressionBlock expression={bpfData.currentFilter} /><Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}><NetcapLink href="/bpf" style={{ color: 'inherit', textDecoration: 'none' }}><Button
                     variant="outlined" 
                     size="small">
                     {i18nText("ui:m_29f2bacbcd9d1d769779")}
@@ -313,14 +311,14 @@ export default function AnalyzePage() {
                       <TableRow key={session.sessionId}><TableCell><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{session.inputFilename}</Typography></TableCell><TableCell><Typography variant="body2" color="text.secondary">{new Date(session.uploadTimestamp).toLocaleString(getUILocale())}</Typography></TableCell><TableCell><Typography variant="body2">{formatBytes(session.inputFileSize)}</Typography></TableCell><TableCell><Chip label={session.status}
                             color={getStatusColor(session.status)}
                             size="small" /></TableCell><TableCell align="right"><Box display="flex" justifyContent="flex-end" gap={1}>{session.resultsReady && (
-                              <><Tooltip title={i18nText("ui:m_a1fc31c82b49b57f045e")}><IconButton data-learn={i18nText("ui:m_9c0257bfed90a02fcaeb")}
+                              <><Tooltip title={i18nText("ui:m_a1fc31c82b49b57f045e")}><IconButton
                                     size="small"
                                     color="primary"
-                                    onClick={() => handleViewSession(session.sessionId)}><VisibilityIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_a338251f0ba68c52c8ea")}><IconButton data-learn={i18nText("ui:m_fa851e28a3d34d45b07d")}
+                                    onClick={() => handleViewSession(session.sessionId)}><VisibilityIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_a338251f0ba68c52c8ea")}><IconButton
                                     size="small"
                                     color="default"
                                     onClick={() => handleViewLogs(session.sessionId)}><DescriptionIcon /></IconButton></Tooltip></>
-                            )}<Tooltip title={copiedSessionId === session.sessionId ? i18nText("ui:m_b37111d1a8bc99f7c4d4") : i18nText("ui:m_0f4d7665ea73a8d4649a")}><IconButton data-learn={i18nText("ui:m_4bad5bc9cee8c44fe743")}
+                            )}<Tooltip title={copiedSessionId === session.sessionId ? i18nText("ui:m_b37111d1a8bc99f7c4d4") : i18nText("ui:m_0f4d7665ea73a8d4649a")}><IconButton data-learn={i18nText("ui:m_1a53d5e545906f30da88")}
                                 size="small"
                                 color={copiedSessionId === session.sessionId ? "success" : "default"}
                                 onClick={() => handleCopySessionLink(session.shareUrl, session.sessionId)}>{copiedSessionId === session.sessionId ? <CheckCircleIcon /> : <ShareIcon />}</IconButton></Tooltip></Box></TableCell></TableRow>
@@ -328,10 +326,10 @@ export default function AnalyzePage() {
                       <TableRow key={file.path} sx={{ backgroundColor: activeInputFile === file.path ? 'action.selected' : 'inherit' }}><TableCell><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{file.name}</Typography></TableCell><TableCell><Typography variant="body2" color="text.secondary">{formatTimestamp(file.modifiedTime, 'seconds')}</Typography></TableCell><TableCell><Typography variant="body2">{formatBytes(file.size)}</Typography></TableCell><TableCell><Chip label={activeInputFile === file.path ? i18nText("ui:m_32854ec0180ee3fbf4f7") : i18nText("ui:m_9ebf1338819dd094cfb2")}
                             color={activeInputFile === file.path ? 'success' : 'default'}
                             size="small" /></TableCell><TableCell align="right"><Box display="flex" justifyContent="flex-end" gap={1}>{file.isCompleted && (
-                              <><Tooltip title={i18nText("ui:m_a1fc31c82b49b57f045e")}><IconButton data-learn={i18nText("ui:m_3258a12eb37b66945924")}
+                              <><Tooltip title={i18nText("ui:m_a1fc31c82b49b57f045e")}><IconButton
                                     size="small"
                                     color="primary"
-                                    onClick={() => handleViewFile(file.path)}><VisibilityIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_a338251f0ba68c52c8ea")}><IconButton data-learn={i18nText("ui:m_431cef26a676aea1b0c6")}
+                                    onClick={() => handleViewFile(file.path)}><VisibilityIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_a338251f0ba68c52c8ea")}><IconButton
                                     size="small"
                                     color="default"
                                     onClick={() => handleViewFileLogs(file.path)}><DescriptionIcon /></IconButton></Tooltip></>

@@ -218,7 +218,9 @@ test('ui-mocked: alert details preserve string-valued group and nanosecond audit
   await page.getByRole('row').filter({ hasText: 'HTTPS fixture' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Details', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText('2 matching records · rule fixture')).toBeVisible();
+  // Group evaluation and the matched record sit in the collapsed raw section.
+  await dialog.getByRole('button', { name: 'Raw record' }).click();
+  await expect(dialog.getByText(/2 matching records · rule fixture/)).toBeVisible();
   const pre = dialog.locator('pre').filter({ hasText: 'event-fixture' });
   expect(JSON.parse(await pre.innerText())).toEqual(metadata);
   await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);

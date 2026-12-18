@@ -61,10 +61,12 @@ import {
   Cable as CableIcon,
   FilterAlt as FilterAltIcon,
 } from '@mui/icons-material';
+import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
 import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import HostIdentity, { type HostIdentityData } from '../components/HostIdentity';
 import ResponsiveDataView from '../components/ResponsiveDataView';
+import RecordDetail, { ChipList, DetailGrid, MoreDetails } from '../components/RecordDetail';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
@@ -353,7 +355,28 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_21be31af050e9ab11ee9")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
+  );
+
+  const renderHostDetail = (host: HostSummary) => (
+    <RecordDetail actions={<><Button variant="outlined" size="small" startIcon={<CableIcon />} onClick={(e) => { e.stopPropagation(); router.push(`/connections?search=${encodeURIComponent(host.addr)}`); }}>{i18nText("ui:m_1d63dcd4ff17dbd7a873")}</Button><Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(e) => { e.stopPropagation(); handleDownloadPCAP(host); }}>{i18nText("ui:m_866ab5d39a9b8045fa5c")}</Button><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(host.addr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button>{rowActions && rowActions(host)}</>}
+      fields={[
+        { label: i18nText("ui:m_08d4ba388531361e2cf4"), value: formatTimestamp(host.timestampFirst, 'nanoseconds') },
+        { label: i18nText("ui:m_722664b53e3f3855f7bb"), value: formatTimestamp(host.timestampLast, 'nanoseconds') },
+        { label: i18nText("ui:m_1d8ac19cda6dcf0bb752"), value: host.geolocation },
+        { label: i18nText("ui:m_9c49bc7f7791bccb4f01"), value: host.protocolsCount },
+        { label: i18nText("ui:m_3e627d7662ab1456e763"), value: host.contactedPortsCount },
+        { label: i18nText("ui:m_1da8748555554fad7baa"), value: host.snisCount },
+        { label: i18nText("ui:m_639756a3e2b9ef0e6613"), wide: true, value: (host.topProtocols || []).length > 0 && <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.topProtocols || []).map((proto) => <Tooltip key={proto.name} title={i18nText("ui:m_cd25af6528329eae6eb8", { arg0: proto.packets, arg1: proto.category })}><Chip label={proto.name} size="small" variant="outlined" sx={{ fontSize: '0.75rem' }} /></Tooltip>)}</Box> },
+        { label: i18nText("ui:m_90b6702d8d32f866ac9e"), wide: true, value: (host.topContactedPorts || []).length > 0 && <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.topContactedPorts || []).map((port) => <Tooltip key={`${port.port}-${port.packets}`} title={i18nText("ui:m_9f84c73616966f0f5554", { arg0: port.packets, arg1: formatBytes(port.bytes) })}><Chip label={`${port.port}/${port.protocol}`} size="small" variant="outlined" color="primary" sx={{ fontSize: '0.75rem' }} /></Tooltip>)}</Box> },
+      ]}><HostIdentity identity={hostsData?.identity} ip={host.addr} /><MoreDetails><DetailGrid columns={2} fields={[
+        { label: i18nText("ui:m_2d90b60ef8e9e19dbc25"), value: host.srcPortsCount },
+        { label: i18nText("ui:m_c5049bf6441cd2fa28e1"), value: host.dstPortsCount },
+        { label: i18nRichText("ui:m_2527df7a85b633a1ff20", { arg0: (host.dnsNames || []).length }), wide: true, value: (host.dnsNames || []).length > 0 && <ChipList items={host.dnsNames || []} limit={200} mono={false} /> },
+        { label: i18nRichText("ui:m_1e513bd0c1ce7dbe8342", { arg0: (host.applications || []).length }), wide: true, value: (host.applications || []).length > 0 && <ChipList items={host.applications || []} limit={200} mono={false} /> },
+        { label: rawCode('JA3'), wide: true, value: (host.ja3FingerprintMatches || []).length > 0 && <ChipList items={host.ja3FingerprintMatches || []} limit={50} /> },
+        { label: rawCode('JA3S'), wide: true, value: (host.ja3sFingerprintMatches || []).length > 0 && <ChipList items={host.ja3sFingerprintMatches || []} limit={50} /> },
+      ]} /></MoreDetails><BehaviorAssetContext asset={host.addr} /></RecordDetail>
   );
 
   if (error) {
@@ -370,8 +393,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                 setViewMode(newValue);
               }
             }}
-            size="small"
-            data-learn={i18nText("ui:m_4f46daf2537ea500313b")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
@@ -388,7 +410,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
             isActive={filterType === 'internal'}
             activeColor="success"
             activeText={translate("ui:m_f548bf230e66fd5ff76d")}
-            learnHint={translate("ui:m_635567d2033ff19874e4")} /><StatBox icon={<LanguageIcon color="warning" />}
+            learnHint={translate("ui:m_faef01c37c0fd63c0640")} /><StatBox icon={<LanguageIcon color="warning" />}
             label={i18nText("ui:m_127e72570f838af976a7")}
             value={hosts.filter(h => !h.isInternal).length}
             onClick={() => {
@@ -398,7 +420,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
             isActive={filterType === 'external'}
             activeColor="warning"
             activeText={translate("ui:m_f548bf230e66fd5ff76d")}
-            learnHint={translate("ui:m_b9da3193234b134c912d")} /><StatBox icon={<TrendingUpIcon color="info" />}
+            learnHint={translate("ui:m_b4b63121df03c4660278")} /><StatBox icon={<TrendingUpIcon color="info" />}
             label={i18nText("ui:m_5d5e198526c29a315aa1")}
             value={formatBytes(hosts.reduce((sum, h) => sum + h.bytes, 0))} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
@@ -448,7 +470,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                   setPage(0);
                 }}
                 placeholder={i18nText("ui:m_544180d1cfcaab7f1db1")}
-                learnHint={translate("ui:m_701aac13656e76525243")} /><FormControl size="small" fullWidth><Select data-learn={i18nText("ui:m_2d795686fe60f607dfb3")}
+                learnHint={translate("ui:m_b3abea2319d2df00116d")} /><FormControl size="small" fullWidth><Select
                   value={filterType}
                   onChange={(e) => {
                     setFilterType(e.target.value as 'all' | 'internal' | 'external');
@@ -461,12 +483,12 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
               setPage(0);
             }}
             placeholder={i18nText("ui:m_544180d1cfcaab7f1db1")}
-            learnHint={translate("ui:m_701aac13656e76525243")} /><FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_2d795686fe60f607dfb3")}
+            learnHint={translate("ui:m_b3abea2319d2df00116d")} /><FormControl size="small" sx={{ minWidth: 150 }}><Select
               value={filterType}
               onChange={(e) => {
                 setFilterType(e.target.value as 'all' | 'internal' | 'external');
                 setPage(0);
-              }}><MenuItem value="all">{i18nText("ui:m_81c588908b4b314d3b8b")}</MenuItem><MenuItem value="internal">{i18nText("ui:m_9f9a664b128f44d3b09d")}</MenuItem><MenuItem value="external">{i18nText("ui:m_c7657cb5faaa4a68e3ba")}</MenuItem></Select></FormControl><Button data-learn={i18nText("ui:m_7d366c424bb6c20e8ca3")}
+              }}><MenuItem value="all">{i18nText("ui:m_81c588908b4b314d3b8b")}</MenuItem><MenuItem value="internal">{i18nText("ui:m_9f9a664b128f44d3b09d")}</MenuItem><MenuItem value="external">{i18nText("ui:m_c7657cb5faaa4a68e3ba")}</MenuItem></Select></FormControl><Button
             variant="outlined"
             startIcon={<RefreshIcon />}
             onClick={handleRefresh}
@@ -494,6 +516,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
             onRowsPerPageChange={handleChangeRowsPerPage}
             rowsPerPageOptions={[10, 25, 50, 100]}
             onCardClick={(host) => handleRowClick(host.addr)}
+            renderCardDetail={(host) => expandedRow === host.addr ? renderHostDetail(host) : null}
             renderCard={(host) => (
               <Card variant="outlined"><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}><Typography variant="subtitle2" sx={{ fontFamily: 'monospace' }}>{host.addr}</Typography><Box display="flex" gap={2} mt={0.5} flexWrap="wrap"><Typography variant="caption" color="text.secondary">{host.isInternal ? i18nText("ui:m_7da5b7a2192404a9e9c2") : i18nText("ui:m_c711a1ab4dd36a7ab798")}</Typography><Typography variant="caption" color="text.secondary">
                       {i18nRichText("ui:m_9a343c2d3b0d6ef0ef21", { arg0: host.numPackets?.toLocaleString(getUILocale()) })}
@@ -525,7 +548,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                         hover
                         onClick={() => handleRowClick(host.addr)}
                         sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                        data-learn={i18nText("ui:m_d0fcb9142842eb46c497")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{
+                        data-learn={i18nText("ui:m_ddedeb75625057bff835")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{
                                 transform: expandedRow === host.addr ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.3s'
                               }} /></IconButton></TableCell><TableCell><Typography sx={{
@@ -559,110 +582,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8}><Collapse in={expandedRow === host.addr} timeout="auto" unmountOnExit><BehaviorAssetContext asset={host.addr} /><Box sx={{ py: 2 }}>{/* Action Buttons */}<Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(host.addr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button><Button data-learn={i18nText("ui:m_fc2ff0ed2d430c91380c")}
-                                  variant="outlined"
-                                  size="small"
-                                  startIcon={<CableIcon />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    router.push(`/connections?search=${encodeURIComponent(host.addr)}`);
-                                  }}>
-                                  {i18nText("ui:m_1d63dcd4ff17dbd7a873")}
-                                </Button><Button data-learn={i18nText("ui:m_64b1fb954822e1cbdb7b")}
-                                  variant="outlined"
-                                  size="small"
-                                  startIcon={<DownloadIcon />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDownloadPCAP(host);
-                                  }}>
-                                  {i18nText("ui:m_c2c52203522b7dc5d8e4")}
-                                </Button>{/* Custom row actions from parent */}{rowActions && rowActions(host)}</Box><HostIdentity identity={hostsData?.identity} ip={host.addr} /><Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                    {i18nText("ui:m_4d5b7908dabae92d8fae")}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_15d5e1f7d677437722bf", { arg0: formatTimestamp(host.timestampFirst, 'nanoseconds') })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_0f8d6be8cc3baa6c1c17", { arg0: formatTimestamp(host.timestampLast, 'nanoseconds') })}
-                                  </Typography></Grid>{/* Statistics */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                    {i18nText("ui:m_893be24c31571dda650e")}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_02dfdc04186663dd97ec", { arg0: host.protocolsCount })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_22cb68fcbcb3138e692a", { arg0: host.srcPortsCount })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_70fd97dde33ead23b7d7", { arg0: host.dstPortsCount })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_be573b7ba1a7ee00e602", { arg0: host.contactedPortsCount })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_b91947fc569cbe1cb7e5", { arg0: host.snisCount })}
-                                  </Typography></Grid>{/* Top Protocols */}{(host.topProtocols || []).length > 0 && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_639756a3e2b9ef0e6613")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.topProtocols || []).map((proto) => (
-                                        <Tooltip key={proto.name}
-                                          title={i18nText("ui:m_cd25af6528329eae6eb8", { arg0: proto.packets, arg1: proto.category })}><Chip label={proto.name}
-                                            size="small"
-                                            variant="outlined"
-                                            sx={{ fontSize: '0.75rem' }} /></Tooltip>
-                                      ))}</Box></Grid>
-                                )}{/* Top Contacted Ports */}{(host.topContactedPorts || []).length > 0 && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_90b6702d8d32f866ac9e")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.topContactedPorts || []).map((port) => (
-                                        <Tooltip key={`${port.port}-${port.packets}`}
-                                          title={i18nText("ui:m_9f84c73616966f0f5554", { arg0: port.packets, arg1: formatBytes(port.bytes) })}><Chip label={`${port.port}/${port.protocol}`}
-                                            size="small"
-                                            variant="outlined"
-                                            color="primary"
-                                            sx={{ fontSize: '0.75rem' }} /></Tooltip>
-                                      ))}</Box></Grid>
-                                )}{/* All DNS Names */}{(host.dnsNames || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_2527df7a85b633a1ff20", { arg0: (host.dnsNames || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.dnsNames || []).map((name) => (
-                                        <Chip key={name}
-                                          label={name}
-                                          size="small"
-                                          variant="outlined"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* All Applications */}{(host.applications || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_1e513bd0c1ce7dbe8342", { arg0: (host.applications || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.applications || []).map((app) => (
-                                        <Chip key={app}
-                                          label={app}
-                                          size="small"
-                                          color="info"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* JA3 Fingerprints */}{((host.ja3FingerprintMatches || []).length > 0 || (host.ja3sFingerprintMatches || []).length > 0) && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_f24ee8e5d3f110cc4258")}
-                                    </Typography>{(host.ja3FingerprintMatches || []).length > 0 && (
-                                      <Box sx={{ mb: 1 }}><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                          {i18nText("ui:m_2b05480af0603a5fd210")}
-                                        </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.ja3FingerprintMatches || []).map((match) => (
-                                            <Chip key={match}
-                                              label={match}
-                                              size="small"
-                                              variant="outlined"
-                                              color="secondary"
-                                              sx={{ fontSize: '0.7rem' }} />
-                                          ))}</Box></Box>
-                                    )}{(host.ja3sFingerprintMatches || []).length > 0 && (
-                                      <Box><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                          {i18nText("ui:m_ba6dd8db7b2c083da956")}
-                                        </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(host.ja3sFingerprintMatches || []).map((match) => (
-                                            <Chip key={match}
-                                              label={match}
-                                              size="small"
-                                              variant="outlined"
-                                              color="secondary"
-                                              sx={{ fontSize: '0.7rem' }} />
-                                          ))}</Box></Box>
-                                    )}</Grid>
-                                )}</Grid></Box></Collapse></TableCell></TableRow></>
+                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8}><Collapse in={expandedRow === host.addr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHostDetail(host)}</Box></Collapse></TableCell></TableRow></>
                   ))}</TableBody></Table></TableContainer>} />
         )}</>
         )}</Box></Layout>

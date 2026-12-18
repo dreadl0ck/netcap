@@ -58,6 +58,7 @@ import {
 import Layout from '../components/Layout';
 import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import ResponsiveDataView from '../components/ResponsiveDataView';
+import RecordDetail, { ChipList, DetailGrid, MoreDetails } from '../components/RecordDetail';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
@@ -273,7 +274,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_f1863b3c3bacda3ec758")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   if (error) {
@@ -281,6 +282,26 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
       <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_fe54b159bf70335806ad", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
+
+  const renderDeviceDetail = (device: DeviceProfileSummary) => (
+    <RecordDetail actions={<Box data-testid="device-actions" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(device.macAddr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button>{/* Custom row actions from parent */}{rowActions && rowActions(device)}</Box>}
+      fields={[
+        { label: i18nText("ui:m_08d4ba388531361e2cf4"), value: formatTimestamp(device.timestamp, 'nanoseconds') },
+        { label: i18nText("ui:m_77701993fd2ad409fed9"), value: device.deviceManufacturer },
+        { label: i18nText("ui:m_c3bb5b758d2559cabbb7"), value: device.os, mono: true },
+        { label: i18nText("ui:m_ebe2f7ca86cd1049725b"), value: device.numPackets },
+        { label: i18nText("ui:m_dc58fb07f5e14e63a67b"), value: formatBytes(device.bytes) },
+        { label: i18nText("ui:m_37b96a6801cf532b1a0a"), value: device.numContacts },
+        { label: i18nText("ui:m_4951faf85a01bba7ee2c"), value: (device.hostnames || []).length > 0 && <ChipList items={device.hostnames || []} limit={50} /> },
+        { label: i18nText("ui:m_7b43c8abc127253b7ad8"), value: (device.roles || []).length > 0 && <ChipList items={device.roles || []} mono={false} /> },
+        { label: i18nText("ui:m_98d2883b95964c26e45e"), value: (device.deviceTypes || []).length > 0 && <ChipList items={device.deviceTypes || []} mono={false} /> },
+        { label: i18nText("ui:m_bc7600feda24f1c91107"), value: (device.devices || []).length > 0 && <ChipList items={device.devices || []} mono={false} /> },
+      ]}>{((device.deviceIPs || []).length > 0 || (device.applications || []).length > 0 || (device.contacts || []).length > 0) && <MoreDetails><DetailGrid columns={1} fields={[
+        { label: i18nRichText("ui:m_5a89d0200c968fbac147", { arg0: (device.deviceIPs || []).length }), value: (device.deviceIPs || []).length > 0 && <ChipList items={device.deviceIPs || []} limit={200} /> },
+        { label: i18nRichText("ui:m_1e513bd0c1ce7dbe8342", { arg0: (device.applications || []).length }), value: (device.applications || []).length > 0 && <ChipList items={device.applications || []} limit={200} mono={false} /> },
+        { label: i18nRichText("ui:m_fb6907c8bb15fba8fbe8", { arg0: (device.contacts || []).length }), value: (device.contacts || []).length > 0 && <ChipList items={device.contacts || []} limit={20} /> },
+      ]} /></MoreDetails>}<BehaviorAssetContext asset={device.macAddr} /></RecordDetail>
+  );
 
   return (
     <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
@@ -290,8 +311,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
                 setViewMode(newValue);
               }
             }}
-            size="small"
-            data-learn={i18nText("ui:m_4f46daf2537ea500313b")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
@@ -349,7 +369,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
               setPage(0);
             }}
             placeholder={i18nText("ui:m_b9173ff2687da4055991")}
-            learnHint={translate("ui:m_8851ac395a83baf2fc57")} /><Button data-learn={i18nText("ui:m_50d5b84bd067aff6f67d")}
+            learnHint={translate("ui:m_b3b1bde7d93d41cdcf33")} /><Button
             variant="outlined" 
             startIcon={<RefreshIcon />} 
             onClick={handleRefresh}
@@ -376,6 +396,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
             onRowsPerPageChange={handleChangeRowsPerPage}
             rowsPerPageOptions={[10, 25, 50, 100]}
             onCardClick={(device) => handleRowClick(device.macAddr)}
+            renderCardDetail={(device) => expandedRow === device.macAddr ? renderDeviceDetail(device) : null}
             renderCard={(device) => (
               <Card variant="outlined"><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}><Typography variant="subtitle2" sx={{ fontFamily: 'monospace' }}>{device.macAddr}</Typography>{device.deviceManufacturer && (
                     <Typography variant="caption" color="text.secondary" display="block">{device.deviceManufacturer}</Typography>
@@ -423,7 +444,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
                         hover
                         onClick={() => handleRowClick(device.macAddr)}
                         sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                        data-learn={i18nText("ui:m_d18c94c80840477f0ca0")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{ 
+                        data-learn={i18nText("ui:m_ddedeb75625057bff835")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{ 
                                 transform: expandedRow === device.macAddr ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.3s'
                               }} /></IconButton></TableCell><TableCell><Typography sx={{ 
@@ -461,100 +482,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><BehaviorAssetContext asset={device.macAddr} /><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-testid="device-actions"><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(device.macAddr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button>{/* Custom row actions from parent */}{rowActions && rowActions(device)}</Box><Box sx={{ py: 2 }}><Grid container spacing={2}>{/* Time Info */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                    {i18nText("ui:m_e7368473dd089d37c0a2")}
-                                  </Typography><Typography variant="body2" color="text.secondary">{formatTimestamp(device.timestamp, 'nanoseconds')}</Typography></Grid>{/* Statistics */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                    {i18nText("ui:m_893be24c31571dda650e")}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_94ab2e0e70b26bb01a5b", { arg0: device.numPackets.toLocaleString(getUILocale()) })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_1386c34f5f9ed210a2f5", { arg0: formatBytes(device.bytes) })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_e3958a7aece74413b671", { arg0: device.numDeviceIPs })}
-                                  </Typography><Typography variant="body2" color="text.secondary">
-                                    {i18nRichText("ui:m_bc89f08dd19c1280e87a", { arg0: device.numContacts })}
-                                  </Typography></Grid>{/* Network Discovery: Hostnames */}{(device.hostnames || []).length > 0 && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_4951faf85a01bba7ee2c")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.hostnames || []).map((h) => (
-                                        <Chip key={h}
-                                          label={h}
-                                          size="small"
-                                          color="primary"
-                                          variant="outlined"
-                                          sx={{ fontSize: '0.75rem', fontFamily: 'monospace' }} />
-                                      ))}</Box></Grid>
-                                )}{/* Network Discovery: OS */}{device.os && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_c3bb5b758d2559cabbb7")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{device.os}</Typography></Grid>
-                                )}{/* Network Discovery: Device Types */}{(device.deviceTypes || []).length > 0 && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_39fd739eaae2d0c0ddd6")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.deviceTypes || []).map((dt) => (
-                                        <Chip key={dt}
-                                          label={dt}
-                                          size="small"
-                                          color="warning"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* Network Discovery: Roles */}{(device.roles || []).length > 0 && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_7b43c8abc127253b7ad8")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.roles || []).map((r) => (
-                                        <Chip key={r}
-                                          label={r}
-                                          size="small"
-                                          color="secondary"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* All Device IPs */}{(device.deviceIPs || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_5a89d0200c968fbac147", { arg0: (device.deviceIPs || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.deviceIPs || []).map((ip) => (
-                                        <Chip key={ip}
-                                          label={ip}
-                                          size="small"
-                                          variant="outlined"
-                                          sx={{ fontSize: '0.75rem', fontFamily: 'monospace' }} />
-                                      ))}</Box></Grid>
-                                )}{/* All Device Types */}{(device.devices || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_895a92afe836d497a26e", { arg0: (device.devices || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.devices || []).map((dev) => (
-                                        <Chip key={dev}
-                                          label={dev}
-                                          size="small"
-                                          variant="outlined"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* All Applications */}{(device.applications || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_1e513bd0c1ce7dbe8342", { arg0: (device.applications || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.applications || []).map((app) => (
-                                        <Chip key={app}
-                                          label={app}
-                                          size="small"
-                                          color="info"
-                                          sx={{ fontSize: '0.75rem' }} />
-                                      ))}</Box></Grid>
-                                )}{/* Contacted IPs (top 20) */}{(device.contacts || []).length > 0 && (
-                                  <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nRichText("ui:m_fb6907c8bb15fba8fbe8", { arg0: (device.contacts || []).length })}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(device.contacts || []).slice(0, 20).map((contact) => (
-                                        <Chip key={contact}
-                                          label={contact}
-                                          size="small"
-                                          variant="outlined"
-                                          color="secondary"
-                                          sx={{ fontSize: '0.7rem', fontFamily: 'monospace' }} />
-                                      ))}{(device.contacts || []).length > 20 && (
-                                        <Chip label={i18nText("ui:m_5000f686d6d8f94a73f9", { arg0: (device.contacts || []).length - 20 })}
-                                          size="small"
-                                          variant="outlined"
-                                          sx={{ fontSize: '0.7rem' }} />
-                                      )}</Box></Grid>
-                                )}</Grid></Box></Collapse></TableCell></TableRow></>
+                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderDeviceDetail(device)}</Box></Collapse></TableCell></TableRow></>
                   ))}</TableBody></Table></TableContainer>} />
         )}</>
         )}</Box></Layout>

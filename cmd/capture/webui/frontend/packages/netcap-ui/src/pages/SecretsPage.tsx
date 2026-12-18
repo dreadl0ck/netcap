@@ -57,8 +57,10 @@ import {
   Error as ErrorIcon,
   Tag as TagIcon,
 } from '@mui/icons-material';
+import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
+import RecordDetail, { DetailSection } from '../components/RecordDetail';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
@@ -462,7 +464,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_597e81cf106eb3efe528")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   // Memoize summary statistics to avoid recalculation on every render
@@ -484,244 +486,22 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
     );
   }
 
-  return (
-    <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
-            exclusive
-            onChange={(_e, newValue: string | null) => {
-              if (newValue !== null) {
-                setViewMode(newValue);
-              }
-            }}
-            size="small"
-            data-learn={i18nText("ui:m_89886482976cfe48af47")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
-              {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
-            </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
-              {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
-            </ToggleButton><ToggleButton value="auth"><SyncAltIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
-              {i18nRichText("ui:m_349e840204ecfe088a51", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
-            </ToggleButton></ToggleButtonGroup></Box>{/* Summary Cards - Row 1: Filters - Only show in table mode */}{viewMode === 'table' && (
-        <StatBoxGrid><StatBox icon={<VpnKeyIcon color="primary" />}
-            label={i18nText("ui:m_d10e657e170429a9a6a4")}
-            value={totalCount}
-            onClick={() => { setFilterType('all'); setPage(0); }}
-            isActive={filterType === 'all'}
-            activeColor="primary"
-            learnHint={translate("ui:m_af10a983a77375c21ba0")} /><StatBox icon={<ErrorIcon color="error" />}
-            label={i18nText("ui:m_e5ae94910dcfe8f8696c")}
-            value={stats.failedCount}
-            onClick={() => { setFilterType('failed'); setPage(0); }}
-            isActive={filterType === 'failed'}
-            activeColor="error"
-            learnHint={translate("ui:m_55398ea8ead7a7354ca8")} /><StatBox icon={<CheckCircleIcon color="success" />}
-            label={i18nText("ui:m_85050d6e930921186c12")}
-            value={stats.successfulCount}
-            onClick={() => { setFilterType('successful'); setPage(0); }}
-            isActive={filterType === 'successful'}
-            activeColor="success"
-            learnHint={translate("ui:m_575bb947238c2b1ef99c")} /><StatBox icon={<TagIcon color="warning" />}
-            label={i18nText("ui:m_a3fcf9b29352e0ce77dd")}
-            value={stats.hashedCount}
-            onClick={() => { setFilterType('hashed'); setPage(0); }}
-            isActive={filterType === 'hashed'}
-            activeColor="warning"
-            learnHint={translate("ui:m_942a1f80db9198581e5c")} /></StatBoxGrid>
-        )}{/* Summary Cards - Row 2: Statistics - Only show in table mode */}{viewMode === 'table' && (
-        <StatBoxGrid><StatBox icon={<SecurityIcon color="success" />}
-            label={i18nText("ui:m_40cc75471da545d83df8")}
-            value={stats.uniqueServices}
-            learnHint={translate("ui:m_c729979894051206df70")} /><StatBox icon={<PersonIcon color="warning" />}
-            label={i18nText("ui:m_d86cbb9f9c140eb56b24")}
-            value={stats.uniqueUsers}
-            learnHint={translate("ui:m_9276bd31f8df61cc41ed")} /><StatBox icon={<LockIcon color="info" />}
-            label={i18nText("ui:m_9eb0cf3b8ebb344f0db7")}
-            value={stats.uniquePasswords}
-            learnHint={translate("ui:m_74f7049b7ed8d0fb8fde")} /></StatBoxGrid>
-        )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_81ef54fdba4a85009b2b")}
-                  key={`by-service-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/secrets/by-service`}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    border: 'none',
-                  }}
-                  title={i18nText("ui:m_03c73e04165bbe093af2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_caf08ae461e5de298ebe")}
-                  key={`timeline-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/secrets/timeline`}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    border: 'none',
-                  }}
-                  title={i18nText("ui:m_b393ac6dbc3103aa6ea5")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_66a2e1c70cb6992473d8")}
-                  key={`usernames-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/secrets/usernames`}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    border: 'none',
-                  }}
-                  title={i18nText("ui:m_f2f37656215e54f573f4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_e6ea340e453ac398e328")}
-                  key={`flows-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/secrets/flows?showLegend=false`}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    border: 'none',
-                  }}
-                  title={i18nText("ui:m_02acf1cbb307aef0d96d")} /></CardContent></Card></Grid></Grid>
-        )}{/* Filters and Actions - Only show in table mode */}{viewMode === 'table' && (
-        <><Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><SearchInput value={searchQuery}
-            onChange={(value) => {
-              setSearchQuery(value);
-              setPage(0);
-            }}
-            placeholder={i18nText("ui:m_a61d07cd2ca1d28f77c7")}
-            learnHint={translate("ui:m_2ca9a56128b5c0ab76b0")} /><Button data-learn={i18nText("ui:m_eed2d0c969ee5ca700c9")}
-            variant="outlined" 
-            startIcon={<RefreshIcon />} 
-            onClick={handleRefresh}
-            size="small">
-            {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
-          </Button>{(searchQuery || filterType !== 'all') ? (
-            <Typography variant="body2" color="text.secondary" data-learn={i18nText("ui:m_749195289cc91c23beaf")}>
-              {i18nRichText("ui:m_28f72b2932d2788365ba", { arg0: filteredCredentials.length, arg1: totalCount })}
-            </Typography>
-          ) : null}</Box>{/* Credentials Table */}{!credentialsData && !error ? (
-          <Box display="flex" justifyContent="center" py={4}><CircularProgress /></Box>
-        ) : totalCount === 0 ? (
-          <Paper sx={{ p: 4, textAlign: 'center' }} data-learn={i18nText("ui:m_2b168d47785850a6eca5")}><VpnKeyIcon sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} /><Typography variant="h6" color="text.secondary" gutterBottom>
-              {i18nText("ui:m_e379ab149e8e0d38178a")}
-            </Typography><Typography variant="body2" color="text.secondary">
-              {i18nText("ui:m_c4779a3daca179f82694")}
-            </Typography></Paper>
-        ) : (
-          <ResponsiveDataView data={paginatedCredentials}
-            totalCount={filteredCredentials.length}
-            page={page}
-            rowsPerPage={rowsPerPage}
-            onPageChange={handleChangePage}
-            onRowsPerPageChange={handleChangeRowsPerPage}
-            rowsPerPageOptions={[10, 25, 50, 100]}
-            renderCard={(cred) => (
-              <Card variant="outlined"><CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}><Chip label={cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")}
-                      size="small"
-                      color={getServiceInfo(cred.service).color}
-                      sx={{ fontSize: '0.7rem' }} /><Typography variant="caption" color="text.secondary">{formatTimestamp(cred.timestamp, 'nanoseconds')}</Typography></Box>{cred.flow && (
-                    <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', mb: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cred.flow}</Typography>
-                  )}<Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{getServiceInfo(cred.service).userLabel}: {truncateString(cred.user, 30)}</Typography>{getServiceInfo(cred.service).passLabel && cred.password && (
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.85rem', color: 'error.main' }}>{getServiceInfo(cred.service).passLabel}: {truncateString(cred.password, 30)}</Typography>
-                  )}{cred.value && (
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{cred.kind ?? i18nText("ui:m_eecbe8b9f8021c232dd0")}({cred.parameter}): {cred.value}</Typography>
-                  )}</CardContent></Card>
-            )}
-            desktopTable={<TableContainer component={Paper}><Table size="small" data-learn={i18nText("ui:m_a1ef693aa0958064fe56")}><TableHead><TableRow><TableCell width={40}></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}><TableSortLabel data-learn={i18nText("ui:m_1617938c89a86027d744")}
-                        active={sortField === 'timestamp'}
-                        direction={sortField === 'timestamp' ? sortOrder : 'asc'}
-                        onClick={() => handleSort('timestamp')}>
-                        {i18nText("ui:m_b62418ba3d29bf760ea0")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_1614ee8ca950b01f97ea")}
-                        active={sortField === 'service'}
-                        direction={sortField === 'service' ? sortOrder : 'asc'}
-                        onClick={() => handleSort('service')}>
-                        {i18nText("ui:m_e1d47e59dd85d4abaa0f")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_baf7f8cc8527f334cbb3")}
-                        active={sortField === 'user'}
-                        direction={sortField === 'user' ? sortOrder : 'asc'}
-                        onClick={() => handleSort('user')}>
-                        {i18nText("ui:m_4bae04cf82819470ec10")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_d96a3e828fd9a6becbfb")}
-                        active={sortField === 'password'}
-                        direction={sortField === 'password' ? sortOrder : 'asc'}
-                        onClick={() => handleSort('password')}>
-                        {i18nText("ui:m_a74fa671e45574b2cd22")}
-                      </TableSortLabel></TableCell><TableCell data-learn={i18nText("ui:m_2a9262a483933e6ec9b8")}>
-                      {i18nText("ui:m_445f5c7623fff323a4b0")}
-                    </TableCell></TableRow></TableHead><TableBody>{paginatedCredentials.map((cred, idx) => {
-                    const rowKey = `${cred.timestamp}-${cred.service}-${cred.user}-${idx}`;
-                    return (
-                      <><TableRow key={rowKey}
-                          data-row-key={rowKey}
-                          hover
-                          onClick={() => handleRowClick(rowKey)}
-                          sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                          data-learn={i18nText("ui:m_ff33aaefe886296124ae")}><TableCell><IconButton size="small" data-learn={i18nText("ui:m_e00c7c7d37c5e04842aa")}><ExpandMoreIcon sx={{
-                                  transform: expandedRow === rowKey ? 'rotate(180deg)' : 'rotate(0deg)',
-                                  transition: 'transform 0.3s'
-                                }} /></IconButton></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}><Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }} data-learn={i18nText("ui:m_3ddf5cc392aeb839e026")}>{formatTimestamp(cred.timestamp, 'nanoseconds')}</Typography></TableCell><TableCell><Chip data-learn={i18nText("ui:m_b1b3451c60cac852e7de")}
-                              label={cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")}
-                              size="small"
-                              color={getServiceInfo(cred.service).color}
-                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell><Typography variant="body2"
-                              sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}
-                              data-learn={i18nText("ui:m_debfc7068dac655469dd")}
-                              title={cred.user.length > 25 ? cred.user : undefined}>{truncateString(cred.user, 25)}</Typography></TableCell><TableCell><Typography variant="body2"
-                              sx={{
-                                fontFamily: 'monospace',
-                                fontSize: '0.875rem',
-                              }}
-                              data-learn={i18nText("ui:m_75c8c868fffd728d18f5")}
-                              title={cred.value || (cred.password.length > 25 ? cred.password : undefined)}>{cred.value ? `${cred.kind ?? 'token'} (${cred.parameter ?? ''}): ${truncateString(cred.value, 25)}` : truncateString(cred.password, 25)}</Typography></TableCell><TableCell>{cred.flow ? renderColorizedFlow(cred.flow) : (
-                              <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.8rem' }}>-
-                              </Typography>
-                            )}</TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_1c488bb6fd0b3e83a8ac")}><Grid container spacing={2}>{/* Timestamp */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_3a1ee9e50b08fc369dd6")}>
-                                      {i18nText("ui:m_b21c719bd4af49bbafd2")}
-                                    </Typography><Typography variant="body2" color="text.secondary">{formatTimestamp(cred.timestamp, 'nanoseconds')}</Typography></Grid>{/* Service */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_3af4c04a2e940a058d54")}>
-                                      {i18nText("ui:m_e001a12fcde245530a15")}
-                                    </Typography><Typography variant="body2" color="text.secondary">{cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")}</Typography></Grid>{/* Username/Primary Data */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_44e19fc32c852df7f305", { arg0: getServiceInfo(cred.service).userLabel })}>{getServiceInfo(cred.service).userLabel}</Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{cred.user}</Typography></Grid>{/* Password/Secondary Data - only show if service has password field */}{getServiceInfo(cred.service).passLabel && (
-                                  <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_036a95f44ca22834aec6", { arg0: getServiceInfo(cred.service).passLabel })}>{getServiceInfo(cred.service).passLabel}</Typography><Typography variant="body2"
-                                      sx={{
-                                        fontFamily: 'monospace',
-                                        color: getServiceInfo(cred.service).category === 'discovery' ? 'text.secondary' : 'error.main',
-                                        fontWeight: getServiceInfo(cred.service).category === 'discovery' ? 'normal' : 'bold',
-                                        wordBreak: 'break-all',
-                                      }}>{cred.password}</Typography></Grid>
-                                  )}{/* Flow */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_367dadc27b609d546678")}>
-                                      {i18nText("ui:m_e6732e1d9743a2d694d2")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all', mb: 2 }}>{cred.flow || i18nText("ui:m_8dc598ebf1e055830140")}</Typography>{cred.flow && (
-                                      <Button data-learn={i18nText("ui:m_b5b7a0c7dae96cb0b5e0")}
-                                        variant="outlined"
-                                        size="small"
-                                        startIcon={<SyncAltIcon />}
-                                        onClick={() => router.push(`/connections?search=${encodeURIComponent(cred.flow)}`)}
-                                        sx={{ mt: 1 }}>
-                                        {i18nText("ui:m_6c5d61871b4aa112fc63")}
-                                      </Button>
-                                    )}</Grid>{/* Community ID for Cross-Tool Correlation */}{cred.communityId && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_6520556565357b546291")}>
-                                        {i18nText("ui:m_05fb20693d84c7cd3199")}
-                                      </Typography><CommunityIDChip communityId={cred.communityId} mode="text" /></Grid>
-                                  )}{/* Notes */}{cred.notes && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_1ed60c0b1a70719998b0")}>
-                                        {i18nText("ui:m_906235396e574e3ca4d8")}
-                                      </Typography><Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{cred.notes}</Typography></Grid>
-                                  )}{/* Authentication Result */}{cred.authSuccessSet && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_4a1019b0f0d211fa4b11")}>
-                                        {i18nText("ui:m_d3b8b569a892d62ba379")}
-                                      </Typography><Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Chip label={cred.authSuccess ? i18nText("ui:m_2779356e27ca2f9e69a1") : i18nText("ui:m_9ec2da2237bac370177f")}
-                                          size="small"
-                                          color={cred.authSuccess ? 'success' : 'error'}
-                                          sx={{ fontWeight: 'bold' }} />{cred.authAttempts > 0 && (
-                                          <Typography variant="body2" color="text.secondary">
-                                            {i18nRichText("ui:m_a2cada26e72c70a006a9", { arg0: cred.authAttempts })}
-                                          </Typography>
-                                        )}</Box></Grid>
-                                  )}{/* Hash Information */}{(cred.hash || cred.hashType || cred.hashcatFormat) && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_91fbfbcd69b407f25364")}>
-                                        {i18nText("ui:m_661dad40bb98964a21c7")}
-                                      </Typography>{cred.hashType && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Typography variant="body2" color="text.secondary">{i18nText("ui:m_b493e7f4865edb6a6c13")}</Typography><Chip label={cred.hashType} size="small" color="warning" variant="outlined" sx={{ fontSize: '0.7rem' }} /></Box>
-                                      )}{cred.hash && (
-                                        <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all', mb: 0.5 }}>
-                                          {i18nRichText("ui:m_8a6acefe65674fac6b5c", { arg0: cred.hash })}
-                                        </Typography>
-                                      )}{cred.hashcatFormat && (
-                                        <Box sx={{ mt: 1 }}><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                            {i18nText("ui:m_3b245c11d499f1de1acf")}
-                                          </Typography><Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.7rem', wordBreak: 'break-all', bgcolor: 'background.paper', p: 1, borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>{cred.hashcatFormat}</Typography></Box>
-                                      )}</Grid>
-                                  )}{/* Domain/NTLM Information */}{(cred.domain || cred.realm || cred.workstation || cred.ntHash || cred.lmHash) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_11a4b4e2f445a45f94e5")}>
+  const renderCredentialDetail = (cred: SecretSummary) => {
+    const info = getServiceInfo(cred.service);
+    const hasProtocolDetails = !!(cred.domain || cred.realm || cred.workstation || cred.ntHash || cred.lmHash || cred.nonce || cred.uri || cred.qop || cred.macAddress || cred.framedAddress || cred.connectInfo || cred.replyMessage || cred.sipMethod || cred.sipCallId || cred.sipFrom || cred.sipTo || cred.socksVersion > 0 || cred.socksStatus);
+    return <RecordDetail chips={<><Chip label={cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")} size="small" color={info.color} />{cred.authSuccessSet && <Chip label={cred.authSuccess ? i18nText("ui:m_5ded52463028063bc6f3") : i18nText("ui:m_2dd707417c696c4aca82")} size="small" color={cred.authSuccess ? 'success' : 'error'} />}{cred.authAttempts > 0 && <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_a2cada26e72c70a006a9", { arg0: cred.authAttempts })}</Typography>}</>}
+      actions={<>{cred.flow && <Button variant="outlined" size="small" startIcon={<SyncAltIcon />} onClick={() => router.push(`/connections?search=${encodeURIComponent(cred.flow)}`)}>{i18nText("ui:m_6c5d61871b4aa112fc63")}</Button>}{rowActions && rowActions(cred)}</>}
+      fields={[
+        { label: i18nText("ui:m_b21c719bd4af49bbafd2"), value: formatTimestamp(cred.timestamp, 'nanoseconds') },
+        { label: info.userLabel, mono: true, value: cred.user, copy: cred.user || undefined },
+        { label: info.passLabel, mono: true, value: info.passLabel && <Box component="span" sx={info.category === 'discovery' ? undefined : { color: 'error.main', fontWeight: 'bold' }}>{cred.password}</Box>, copy: (info.passLabel && cred.password) || undefined },
+        { label: i18nText("ui:m_e6732e1d9743a2d694d2"), mono: true, value: cred.flow },
+        { label: i18nText("ui:m_05fb20693d84c7cd3199"), value: cred.communityId && <CommunityIDChip communityId={cred.communityId} mode="text" /> },
+        { label: i18nText("ui:m_e775d74dd862c124fdfe"), mono: true, wide: true, value: (cred.hash || cred.hashType) && `${cred.hashType ? `${cred.hashType} ` : ''}${cred.hash || ''}`, copy: cred.hash || undefined },
+        { label: rawCode('Hashcat'), mono: true, wide: true, value: cred.hashcatFormat, copy: cred.hashcatFormat || undefined },
+        { label: i18nText("ui:m_906235396e574e3ca4d8"), wide: true, value: cred.notes && <Box component="span" sx={{ whiteSpace: 'pre-wrap' }}>{cred.notes}</Box> },
+      ]}>{hasProtocolDetails && <DetailSection title={i18nText("ui:m_42871d1602bf31163784")}><Grid container spacing={2}>{/* Domain/NTLM Information */}{(cred.domain || cred.realm || cred.workstation || cred.ntHash || cred.lmHash) && (
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                         {i18nText("ui:m_24ef5af30d376e8b621b")}
                                       </Typography>{cred.domain && (
                                         <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_67b5f6fe46c371e1af31", { arg0: cred.domain })}</Typography>
@@ -741,7 +521,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                                         </Typography>
                                       )}</Grid>
                                   )}{/* HTTP Digest Info */}{(cred.nonce || cred.uri || cred.qop) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_1e8b6d56ab22cd70e553")}>
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                         {i18nText("ui:m_61904dc9d162d0270e09")}
                                       </Typography>{cred.method && (
                                         <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_403dc33196d2e4799a40", { arg0: cred.method })}</Typography>
@@ -755,7 +535,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                                         </Typography>
                                       )}</Grid>
                                   )}{/* RADIUS Info */}{(cred.macAddress || cred.framedAddress || cred.connectInfo || cred.replyMessage) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_6df3327b63aac6deda19")}>
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                         {i18nText("ui:m_caceb1c6a814ec0ba215")}
                                       </Typography>{cred.macAddress && (
                                         <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
@@ -771,7 +551,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                                         <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_98252fc2039fc6a545a9", { arg0: cred.replyMessage })}</Typography>
                                       )}</Grid>
                                   )}{/* SIP Info */}{(cred.sipMethod || cred.sipCallId || cred.sipFrom || cred.sipTo) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_d22f2023fed199d71c78")}>
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                         {i18nText("ui:m_1caabd9801be18a58e12")}
                                       </Typography>{cred.sipMethod && (
                                         <Chip label={cred.sipMethod} size="small" color="info" variant="outlined" sx={{ mb: 0.5, fontSize: '0.7rem' }} />
@@ -785,16 +565,192 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                                         </Typography>
                                       )}</Grid>
                                   )}{/* SOCKS Info */}{(cred.socksVersion > 0 || cred.socksStatus) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_da91b35dc6c06c65e8d0")}>
+                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                         {i18nText("ui:m_380566a2118d6bfd4f4d")}
                                       </Typography>{cred.socksVersion > 0 && (
                                         <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_243f110a3f1a816c749c", { arg0: cred.socksVersion })}</Typography>
                                       )}{cred.socksStatus && (
                                         <Typography variant="body2" color="text.secondary">{i18nRichText("ui:m_670fb8226810d80e9af7", { arg0: cred.socksStatus })}</Typography>
                                       )}</Grid>
-                                  )}{/* Custom row actions from parent */}{rowActions && (
-                                    <Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{rowActions(cred)}</Box></Grid>
-                                  )}</Grid></Box></Collapse></TableCell></TableRow></>
+                                  )}</Grid></DetailSection>}</RecordDetail>;
+  };
+
+  return (
+    <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+            exclusive
+            onChange={(_e, newValue: string | null) => {
+              if (newValue !== null) {
+                setViewMode(newValue);
+              }
+            }}
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+              {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
+            </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+              {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
+            </ToggleButton><ToggleButton value="auth"><SyncAltIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+              {i18nRichText("ui:m_349e840204ecfe088a51", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
+            </ToggleButton></ToggleButtonGroup></Box>{/* Summary Cards - Row 1: Filters - Only show in table mode */}{viewMode === 'table' && (
+        <StatBoxGrid><StatBox icon={<VpnKeyIcon color="primary" />}
+            label={i18nText("ui:m_d10e657e170429a9a6a4")}
+            value={totalCount}
+            onClick={() => { setFilterType('all'); setPage(0); }}
+            isActive={filterType === 'all'}
+            activeColor="primary" /><StatBox icon={<ErrorIcon color="error" />}
+            label={i18nText("ui:m_e5ae94910dcfe8f8696c")}
+            value={stats.failedCount}
+            onClick={() => { setFilterType('failed'); setPage(0); }}
+            isActive={filterType === 'failed'}
+            activeColor="error"
+            learnHint={translate("ui:m_def77186173b39e9814e")} /><StatBox icon={<CheckCircleIcon color="success" />}
+            label={i18nText("ui:m_85050d6e930921186c12")}
+            value={stats.successfulCount}
+            onClick={() => { setFilterType('successful'); setPage(0); }}
+            isActive={filterType === 'successful'}
+            activeColor="success"
+            learnHint={translate("ui:m_1ae7dabd9e7ebd87d118")} /><StatBox icon={<TagIcon color="warning" />}
+            label={i18nText("ui:m_a3fcf9b29352e0ce77dd")}
+            value={stats.hashedCount}
+            onClick={() => { setFilterType('hashed'); setPage(0); }}
+            isActive={filterType === 'hashed'}
+            activeColor="warning"
+            learnHint={translate("ui:m_c0e48ecb4a1881411b10")} /></StatBoxGrid>
+        )}{/* Summary Cards - Row 2: Statistics - Only show in table mode */}{viewMode === 'table' && (
+        <StatBoxGrid><StatBox icon={<SecurityIcon color="success" />}
+            label={i18nText("ui:m_40cc75471da545d83df8")}
+            value={stats.uniqueServices} /><StatBox icon={<PersonIcon color="warning" />}
+            label={i18nText("ui:m_d86cbb9f9c140eb56b24")}
+            value={stats.uniqueUsers} /><StatBox icon={<LockIcon color="info" />}
+            label={i18nText("ui:m_9eb0cf3b8ebb344f0db7")}
+            value={stats.uniquePasswords} /></StatBoxGrid>
+        )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
+                  key={`by-service-${chartRefreshKey}`}
+                  src={`${getBackendUrl()}/api/secrets/by-service`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: 'none',
+                  }}
+                  title={i18nText("ui:m_03c73e04165bbe093af2")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
+                  key={`timeline-${chartRefreshKey}`}
+                  src={`${getBackendUrl()}/api/secrets/timeline`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: 'none',
+                  }}
+                  title={i18nText("ui:m_b393ac6dbc3103aa6ea5")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
+                  key={`usernames-${chartRefreshKey}`}
+                  src={`${getBackendUrl()}/api/secrets/usernames`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: 'none',
+                  }}
+                  title={i18nText("ui:m_f2f37656215e54f573f4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
+                  key={`flows-${chartRefreshKey}`}
+                  src={`${getBackendUrl()}/api/secrets/flows?showLegend=false`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: 'none',
+                  }}
+                  title={i18nText("ui:m_02acf1cbb307aef0d96d")} /></CardContent></Card></Grid></Grid>
+        )}{/* Filters and Actions - Only show in table mode */}{viewMode === 'table' && (
+        <><Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><SearchInput value={searchQuery}
+            onChange={(value) => {
+              setSearchQuery(value);
+              setPage(0);
+            }}
+            placeholder={i18nText("ui:m_a61d07cd2ca1d28f77c7")}
+            learnHint={translate("ui:m_54684e158cc755412052")} /><Button
+            variant="outlined" 
+            startIcon={<RefreshIcon />} 
+            onClick={handleRefresh}
+            size="small">
+            {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
+          </Button>{(searchQuery || filterType !== 'all') ? (
+            <Typography variant="body2" color="text.secondary">
+              {i18nRichText("ui:m_28f72b2932d2788365ba", { arg0: filteredCredentials.length, arg1: totalCount })}
+            </Typography>
+          ) : null}</Box>{/* Credentials Table */}{!credentialsData && !error ? (
+          <Box display="flex" justifyContent="center" py={4}><CircularProgress /></Box>
+        ) : totalCount === 0 ? (
+          <Paper sx={{ p: 4, textAlign: 'center' }} data-learn={i18nText("ui:m_8f35ed1862d7058105df")}><VpnKeyIcon sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} /><Typography variant="h6" color="text.secondary" gutterBottom>
+              {i18nText("ui:m_e379ab149e8e0d38178a")}
+            </Typography><Typography variant="body2" color="text.secondary">
+              {i18nText("ui:m_c4779a3daca179f82694")}
+            </Typography></Paper>
+        ) : (
+          <ResponsiveDataView data={paginatedCredentials}
+            totalCount={filteredCredentials.length}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={handleChangePage}
+            onRowsPerPageChange={handleChangeRowsPerPage}
+            rowsPerPageOptions={[10, 25, 50, 100]}
+            onCardClick={(cred) => handleRowClick(`${cred.timestamp}-${cred.service}-${cred.user}-${paginatedCredentials.indexOf(cred)}`)}
+            renderCardDetail={(cred, idx) => expandedRow === `${cred.timestamp}-${cred.service}-${cred.user}-${idx}` ? renderCredentialDetail(cred) : null}
+            renderCard={(cred) => (
+              <Card variant="outlined"><CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}><Chip label={cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")}
+                      size="small"
+                      color={getServiceInfo(cred.service).color}
+                      sx={{ fontSize: '0.7rem' }} /><Typography variant="caption" color="text.secondary">{formatTimestamp(cred.timestamp, 'nanoseconds')}</Typography></Box>{cred.flow && (
+                    <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', mb: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cred.flow}</Typography>
+                  )}<Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{getServiceInfo(cred.service).userLabel}: {truncateString(cred.user, 30)}</Typography>{getServiceInfo(cred.service).passLabel && cred.password && (
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.85rem', color: 'error.main' }}>{getServiceInfo(cred.service).passLabel}: {truncateString(cred.password, 30)}</Typography>
+                  )}{cred.value && (
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{cred.kind ?? i18nText("ui:m_eecbe8b9f8021c232dd0")}({cred.parameter}): {cred.value}</Typography>
+                  )}</CardContent></Card>
+            )}
+            desktopTable={<TableContainer component={Paper}><Table size="small"><TableHead><TableRow><TableCell width={40}></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}><TableSortLabel
+                        active={sortField === 'timestamp'}
+                        direction={sortField === 'timestamp' ? sortOrder : 'asc'}
+                        onClick={() => handleSort('timestamp')}>
+                        {i18nText("ui:m_b62418ba3d29bf760ea0")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
+                        active={sortField === 'service'}
+                        direction={sortField === 'service' ? sortOrder : 'asc'}
+                        onClick={() => handleSort('service')}>
+                        {i18nText("ui:m_e1d47e59dd85d4abaa0f")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
+                        active={sortField === 'user'}
+                        direction={sortField === 'user' ? sortOrder : 'asc'}
+                        onClick={() => handleSort('user')}>
+                        {i18nText("ui:m_4bae04cf82819470ec10")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
+                        active={sortField === 'password'}
+                        direction={sortField === 'password' ? sortOrder : 'asc'}
+                        onClick={() => handleSort('password')}>
+                        {i18nText("ui:m_a74fa671e45574b2cd22")}
+                      </TableSortLabel></TableCell><TableCell>
+                      {i18nText("ui:m_445f5c7623fff323a4b0")}
+                    </TableCell></TableRow></TableHead><TableBody>{paginatedCredentials.map((cred, idx) => {
+                    const rowKey = `${cred.timestamp}-${cred.service}-${cred.user}-${idx}`;
+                    return (
+                      <><TableRow key={rowKey}
+                          data-row-key={rowKey}
+                          hover
+                          onClick={() => handleRowClick(rowKey)}
+                          sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
+                          data-learn={i18nText("ui:m_ddedeb75625057bff835")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{
+                                  transform: expandedRow === rowKey ? 'rotate(180deg)' : 'rotate(0deg)',
+                                  transition: 'transform 0.3s'
+                                }} /></IconButton></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}><Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>{formatTimestamp(cred.timestamp, 'nanoseconds')}</Typography></TableCell><TableCell><Chip data-learn={i18nText("ui:m_99a49c6f1e6e148ed240")}
+                              label={cred.service || i18nText("ui:m_2f1ac5f44673922d2bf2")}
+                              size="small"
+                              color={getServiceInfo(cred.service).color}
+                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell><Typography variant="body2"
+                              sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}
+                              title={cred.user.length > 25 ? cred.user : undefined}>{truncateString(cred.user, 25)}</Typography></TableCell><TableCell><Typography variant="body2"
+                              sx={{
+                                fontFamily: 'monospace',
+                                fontSize: '0.875rem',
+                              }}
+                              title={cred.value || (cred.password.length > 25 ? cred.password : undefined)}>{cred.value ? `${cred.kind ?? 'token'} (${cred.parameter ?? ''}): ${truncateString(cred.value, 25)}` : truncateString(cred.password, 25)}</Typography></TableCell><TableCell>{cred.flow ? renderColorizedFlow(cred.flow) : (
+                              <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.8rem' }}>-
+                              </Typography>
+                            )}</TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCredentialDetail(cred)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

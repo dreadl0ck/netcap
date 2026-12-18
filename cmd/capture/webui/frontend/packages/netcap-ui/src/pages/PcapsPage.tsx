@@ -563,7 +563,7 @@ export default function PCAPs() {
               setPage(0); // Reset to first page when search changes
             }}
             placeholder={i18nText("ui:m_4367aaf9784d294dffb8")}
-            learnHint={translate("ui:m_35a0e86cb2569ada8e20")}
+            learnHint={translate("ui:m_797541c9fcaea160befe")}
             sx={{ maxWidth: { xs: '100%', sm: 600 }, width: '100%' }} /></Box><Box display="flex" gap={{ xs: 1, sm: 2 }} alignItems="center" mb={2} flexWrap="wrap"><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_f321f4ba6e9740da7f60", { arg0: sortedFiles.length, arg1: files?.length || 0, arg2: searchQuery && i18nText("ui:m_13d214056478beb08303") })}
           </Typography><Chip label={isMultiFile || status?.isServiceMode ? i18nText("ui:m_756494c0998a5b13f26b") : i18nText("ui:m_5a0e67cc698690f0f4e2")}
@@ -572,7 +572,7 @@ export default function PCAPs() {
             variant="outlined" />{sortedFiles.length > 10 && (
             <Box display="flex" alignItems="center" gap={1} ml="auto"><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_95a1150c2dd17b35d3b2")}
-              </Typography><FormControl size="small" variant="outlined"><Select data-learn={i18nText("ui:m_b13f9f64981c29c84dfe")}
+              </Typography><FormControl size="small" variant="outlined"><Select
                   value={rowsPerPage}
                   onChange={handleChangeRowsPerPageSelect}
                   sx={{ minWidth: 80 }}><MenuItem value={10}>10</MenuItem><MenuItem value={25}>25</MenuItem><MenuItem value={50}>50</MenuItem><MenuItem value={100}>100</MenuItem><MenuItem value={sortedFiles.length}>{i18nText("ui:m_ed51cc5c39b7605ac39e")}</MenuItem></Select></FormControl></Box>
@@ -835,21 +835,15 @@ export default function PCAPs() {
                     wordBreak: 'break-word',
                     color: 'inherit',
                   }}>{renderText(errorLogContent) || rawCode("No error log content available")}</pre></Paper>
-            )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_009c8455105d1d26f623")} onClick={handleCloseErrorLog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Reanalyze Confirmation Dialog */}<Dialog open={reanalyzeFile !== null}
+            )}</DialogContent><DialogActions><Button onClick={handleCloseErrorLog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Reanalyze Confirmation Dialog */}<Dialog open={reanalyzeFile !== null}
           onClose={() => { if (!reanalyzing) handleCloseReanalyzeDialog(); }}
           maxWidth="sm"
           fullWidth
           fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center"><Box display="flex" alignItems="center" gap={1}><RefreshIcon color="secondary" /><Typography variant="h6">{i18nText("ui:m_8fbe48a3ce25e57c024b")}</Typography></Box>{isMobile && (
                 <IconButton onClick={handleCloseReanalyzeDialog} edge="end" disabled={Boolean(reanalyzing)}><CloseIcon /></IconButton>
-              )}</Box></DialogTitle><DialogContent><Typography variant="body1" paragraph>
-              {i18nText("ui:m_1df61ccfa1e3f799dc18")}
-            </Typography>{status?.childAnalysisVersion !== 1 && <Alert severity="warning">{i18nText("ui:m_2d215916eb512e6d0a7b")}</Alert>}{i18nRenderText(reanalysisError) && <Alert severity="error">{i18nRenderText(reanalysisError)}</Alert>}{reanalyzeFile && (
+              )}</Box></DialogTitle><DialogContent>{status?.childAnalysisVersion !== 1 && <Alert severity="warning">{i18nText("ui:m_2d215916eb512e6d0a7b")}</Alert>}{i18nRenderText(reanalysisError) && <Alert severity="error">{i18nRenderText(reanalysisError)}</Alert>}{reanalyzeFile && (
               <Paper sx={{ p: 2, bgcolor: 'background.default', mb: 2 }}><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{reanalyzeFile.name}</Typography></Paper>
-            )}<Typography variant="body2" paragraph>
-              {i18nText("ui:m_2b82d9a995fabe9128f4")}
-            </Typography><Typography variant="body2" color="text.secondary">
-              {i18nText("ui:m_7a67fb506fdb09965184")}
-            </Typography><TextField select label={i18nText("ui:m_48df810321c95f1bd645")} value={analysisScope} onChange={event => setAnalysisScope(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)}><MenuItem value="whole">{i18nText("ui:m_d44b571aa180fb43c1aa")}</MenuItem><MenuItem value="subset">{i18nText("ui:m_b3e85eab4acff471edaa")}</MenuItem></TextField>{analysisScope === 'subset' && <Box><TextField label={i18nText("ui:m_65ae9a83cea7f153bf7c")} value={selectionBPF} onChange={event => setSelectionBPF(event.target.value)} placeholder={rawCode("host 192.0.2.10 and tcp port 9243")} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_c592fa758234bd04c4b0")} value={selectionStart} onChange={event => setSelectionStart(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_e8c13deecbecd014e15e")} value={selectionEnd} onChange={event => setSelectionEnd(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><Typography variant="caption">{i18nText("ui:m_6381bfe3cacf17a4b662")}</Typography></Box>}</DialogContent><DialogActions><Button onClick={handleCloseReanalyzeDialog} disabled={Boolean(reanalyzing)}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button onClick={handleConfirmReanalyze}
+            )}<Typography variant="body2" color="text.secondary">{i18nText("ui:m_bb65d80a239012549000")}</Typography><TextField select label={i18nText("ui:m_48df810321c95f1bd645")} value={analysisScope} onChange={event => setAnalysisScope(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)}><MenuItem value="whole">{i18nText("ui:m_d44b571aa180fb43c1aa")}</MenuItem><MenuItem value="subset">{i18nText("ui:m_b3e85eab4acff471edaa")}</MenuItem></TextField>{analysisScope === 'subset' && <Box><TextField label={i18nText("ui:m_65ae9a83cea7f153bf7c")} value={selectionBPF} onChange={event => setSelectionBPF(event.target.value)} placeholder={rawCode("host 192.0.2.10 and tcp port 9243")} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_c592fa758234bd04c4b0")} value={selectionStart} onChange={event => setSelectionStart(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_e8c13deecbecd014e15e")} value={selectionEnd} onChange={event => setSelectionEnd(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><Typography variant="caption">{i18nText("ui:m_6381bfe3cacf17a4b662")}</Typography></Box>}</DialogContent><DialogActions><Button onClick={handleCloseReanalyzeDialog} disabled={Boolean(reanalyzing)}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button onClick={handleConfirmReanalyze}
               variant="contained"
               color="secondary"
               startIcon={reanalyzing ? <CircularProgress size={16} /> : <RefreshIcon />}

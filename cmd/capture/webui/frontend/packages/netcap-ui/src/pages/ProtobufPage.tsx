@@ -61,7 +61,8 @@ import { message as i18nMessage } from "../lib/i18n";
 
 
 
-export default function ProtobufPage() {
+/** Protobuf search paths, uploads, port mappings and loaded message types. */
+export function ProtobufPanel() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const isMobile = useIsMobile();
@@ -241,11 +242,11 @@ export default function ProtobufPage() {
   };
 
   return (
-    <Layout title={i18nText("ui:m_da874ae5c84c3206a7c3")}><Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{/* Feedback alerts */}{i18nRenderText(success) && <Alert severity="success" onClose={() => setSuccess(null)}>{i18nRenderText(success)}</Alert>}{i18nRenderText(error) && <Alert severity="error" onClose={() => setError(null)}>{i18nRenderText(error)}</Alert>}{/* Status Banner */}{status && (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>{/* Feedback alerts */}{i18nRenderText(success) && <Alert severity="success" onClose={() => setSuccess(null)}>{i18nRenderText(success)}</Alert>}{i18nRenderText(error) && <Alert severity="error" onClose={() => setError(null)}>{i18nRenderText(error)}</Alert>}{/* Status Banner */}{status && (
           <Alert severity={status.errors.length > 0 ? 'error' : status.loaded ? 'success' : 'info'}
             action={<Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={handleRecompile} disabled={saving}>
                 {i18nText("ui:m_17bedefbd26d989b6753")}
-              </Button>}>{status.loaded ? i18nText("ui:m_49df38594597586f51b7", { arg0: status.fileCount, arg1: status.messageCount }) : i18nText("ui:m_f7eef9bbb8b56f500629")}{status.errors.length > 0 && (
+              </Button>}>{status.loaded ? i18nText("ui:m_49df38594597586f51b7", { arg0: status.fileCount, arg1: status.messageCount }) : i18nText("ui:m_46ae43ebf7359d2816d5")}{status.errors.length > 0 && (
               <Box component="pre" sx={{ mt: 1, fontSize: '0.8rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap' }}>{status.errors.join('\n')}</Box>
             )}</Alert>
         )}{/* Search Paths */}<Accordion defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontSize: '1rem' }}>
@@ -282,7 +283,7 @@ export default function ProtobufPage() {
             )}</AccordionDetails></Accordion>{/* Preferences */}<Accordion><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontSize: '1rem' }}>{i18nText("ui:m_d376214d66d28123e9cd")}</Typography></AccordionSummary><AccordionDetails><FormControlLabel control={<Switch checked={status?.showAlternatives ?? false}
                   onChange={() => handleToggleAlternatives(status?.showAlternatives ?? false)}
                   disabled={saving} />}
-              label={i18nText("ui:m_a16c9e2e7e5c196016ee")} /></AccordionDetails></Accordion>{/* Port-to-Message Mappings */}<Accordion><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontSize: '1rem' }}>
+              label={i18nText("ui:m_3541eabb231691740f94")} /></AccordionDetails></Accordion>{/* Port-to-Message Mappings */}<Accordion><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontSize: '1rem' }}>
               {i18nRichText("ui:m_ee99e4a693dd93f72352", { arg0: status && status.portMappings.length > 0 && (
                 <Chip label={status.portMappings.length} size="small" sx={{ ml: 1 }} />
               ) })}
@@ -304,7 +305,7 @@ export default function ProtobufPage() {
                     ))}</TableBody></Table></TableContainer>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_7396cf3f7d8b167b9a63")}
+                {i18nText("ui:m_437c909870fa6c4869a8")}
               </Typography>
             )}</AccordionDetails></Accordion>{/* Message Type Browser */}<Accordion defaultExpanded={messages.length > 0}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontSize: '1rem' }}>
               {i18nRichText("ui:m_66c55288588caf9ef80e", { arg0: messages.length > 0 && <Chip label={messages.length} size="small" sx={{ ml: 1 }} /> })}
@@ -316,7 +317,7 @@ export default function ProtobufPage() {
                 onChange={(e) => setSearchTerm(e.target.value)}
                 sx={{ mb: 2 }} />
             )}{filteredMessages.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">{messages.length === 0 ? i18nText("ui:m_ed82c3ab88b21b0ae55a") : i18nText("ui:m_3cd7bf98446e726f2a1b")}</Typography>
+              <Typography variant="body2" color="text.secondary">{messages.length === 0 ? i18nText("ui:m_2517e3ddebf4395ad33d") : i18nText("ui:m_3cd7bf98446e726f2a1b")}</Typography>
             ) : (
               Array.from(packageGroups.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([pkg, msgs]) => (
                 <Accordion key={pkg} variant="outlined" sx={{ '&:before': { display: 'none' } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography sx={{ fontFamily: 'monospace', fontWeight: 'bold', fontSize: '0.9rem' }}>{pkg || i18nText('ui:protobuf.defaultPackage')}</Typography><Chip label={msgs.length} size="small" sx={{ ml: 1 }} /></AccordionSummary><AccordionDetails sx={{ p: 0 }}><List dense disablePadding>{msgs.sort((a, b) => a.name.localeCompare(b.name)).map((msg) => (
@@ -370,6 +371,10 @@ export default function ProtobufPage() {
               variant="contained"
               disabled={!mappingPort || !mappingType.trim() || saving}>
               {i18nRichText("ui:m_3f348cb4b7a04bb926c3", { arg0: saving ? <CircularProgress size={16} sx={{ mr: 1 }} /> : null })}
-            </Button></DialogActions></Dialog></Box></Layout>
+            </Button></DialogActions></Dialog></Box>
   );
+}
+
+export default function ProtobufPage() {
+  return <Layout title={i18nText("ui:m_da874ae5c84c3206a7c3")}><ProtobufPanel /></Layout>;
 }

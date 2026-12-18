@@ -22,8 +22,6 @@ import {
   Alert,
   Box,
   Button,
-  Card,
-  CardContent,
   Chip,
   CircularProgress,
   Collapse,
@@ -62,7 +60,6 @@ import {
   SaveAs as SaveAsIcon,
   Delete as DeleteIcon,
   GetApp as GetAppIcon,
-  OpenInNew as OpenInNewIcon,
   Code as CodeIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
@@ -179,7 +176,8 @@ const getDecoderGitHubUrl = (categoryKey: string, decoderName: string): string =
   }
 };
 
-export default function Decoders() {
+/** Decoder switches, presets and field reference. */
+export function DecodersPanel() {
   const __uiLocale = useUILocale();
   const mode = useTheme().palette.mode;
   const isMobile = useIsMobile();
@@ -507,15 +505,15 @@ export default function Decoders() {
 
   if (decodersError) {
     return (
-      <Layout title={i18nText("ui:m_307fc00184a143bc2caf")}><Alert severity="error">
+      <Alert severity="error">
           {i18nRichText("ui:m_6edb0988698f5e4e1b2c", { arg0: renderError(decodersError) })}
-        </Alert></Layout>
+        </Alert>
     );
   }
 
   if (!decodersData || !configData) {
     return (
-      <Layout title={i18nText("ui:m_307fc00184a143bc2caf")}><Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box></Layout>
+      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box>
     );
   }
 
@@ -562,53 +560,36 @@ export default function Decoders() {
   const enabledCount = Object.values(enabledDecoders).filter(Boolean).length;
 
   return (
-    <Layout title={i18nText("ui:m_307fc00184a143bc2caf")}>{i18nRenderText(saveSuccess) && (
+    <Box sx={{ minWidth: 0 }}>{i18nRenderText(saveSuccess) && (
         <Alert severity="success" sx={{ mb: 2 }}>{i18nRenderText(saveSuccess)}</Alert>
       )}{i18nRenderText(saveError) && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSaveError(null)}>{i18nRenderText(saveError)}</Alert>
       )}<Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={3} gap={2}><Typography variant="body2" color="text.secondary">
-          {i18nRichText("ui:m_328a60fd7a316c848623", { arg0: totalDecoders, arg1: enabledCount })}
-        </Typography><Box display="flex" gap={1}><Button data-learn={i18nText("ui:m_095864f179d5d4c56fad")}
+          {[i18nText("ui:m_c0649979a0b957a0d69c", { arg0: totalDecoders, arg1: enabledCount }), ...(versionInfo?.gopacketVersion ? [['gopacket', versionInfo.gopacketVersion].join(' ')] : [])].join(' · ')}
+        </Typography><Box display="flex" gap={1}><Button
             variant="outlined"
             startIcon={<FolderOpenIcon />}
             onClick={() => setLoadDialogOpen(true)}
             disabled={saving}>
             {i18nText("ui:m_1b14081bb43e75a26c36")}
-          </Button><Button data-learn={i18nText("ui:m_303953937a3ce9047517")}
+          </Button><Button
             variant="outlined"
             startIcon={<UploadIcon />}
             onClick={() => setUploadDialogOpen(true)}
             disabled={saving}>
             {i18nText("ui:m_7f177ccee7151e5c9275")}
-          </Button><Button data-learn={i18nText("ui:m_436ca25503e1113004af")}
+          </Button><Button
             variant="outlined"
             startIcon={<SaveAsIcon />}
             onClick={() => setSaveAsDialogOpen(true)}
             disabled={saving}>
             {i18nText("ui:m_6efb24337c3d7f4b7914")}
-          </Button><Button data-learn={i18nText("ui:m_ad41d631905dc649e00b")}
+          </Button><Button
             variant="contained"
             startIcon={<SaveIcon />}
             onClick={handleSave}
             disabled={saving}
-            sx={{ minWidth: '140px' }}>{saving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_72bba814ee286eb80909")}</Button></Box></Box>{/* Library Version Section */}<Card sx={{ mb: 3 }}><CardContent><Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {i18nText("ui:m_8a57d8b6a81b7461f02a")}
-          </Typography><Paper data-learn={i18nText("ui:m_41807e8f17fe32c9dfa0")}
-            elevation={0} 
-            sx={{ 
-              p: 2, 
-              bgcolor: 'background.default',
-              cursor: 'pointer',
-              transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
-              '&:hover': {
-                bgcolor: 'action.hover'
-              }
-            }}
-            onClick={() => window.open('https://github.com/gopacket/gopacket', '_blank', 'noopener,noreferrer')}><Box display="flex" justifyContent="space-between" alignItems="start"><Box flex={1}><Typography variant="body2" color="text.secondary" gutterBottom>
-                  {i18nText("ui:m_1285a9935ce275aaeb2e")}
-                </Typography><Typography variant="h6" sx={{ fontFamily: 'monospace' }}>{versionInfo?.gopacketVersion || i18nText("ui:m_2d645f98b7feb0dbe272")}</Typography><Typography variant="caption" color="text.secondary">
-                  {i18nText("ui:m_9cbc2f6c0a72a75a86c6")}
-                </Typography></Box><OpenInNewIcon fontSize="small" sx={{ color: 'text.secondary', ml: 1 }} /></Box></Paper></CardContent></Card><Box sx={{ mb: 3 }}><TextField data-learn={i18nText("ui:m_6af94f437dcc298c1965")}
+            sx={{ minWidth: '140px' }}>{saving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_72bba814ee286eb80909")}</Button></Box></Box><Box sx={{ mb: 3 }}><TextField
           fullWidth
           placeholder={i18nText("ui:m_13d6670e20a18464cbf5")}
           value={searchTerm}
@@ -638,7 +619,7 @@ export default function Decoders() {
                     }} /><Typography variant="h6" sx={{ fontWeight: 600, flex: 1 }}>{category.name}</Typography><Chip label={i18nText("ui:m_716c85f2bc88cffce5db", { arg0: enabledInCategory, arg1: totalInCategory })}
                     size="small"
                     color={allEnabled ? 'success' : noneEnabled ? 'default' : 'warning'}
-                    sx={{ mr: 2 }} /><Button data-learn={i18nText("ui:m_adc48e0927b90034a4eb")}
+                    sx={{ mr: 2 }} /><Button
                     size="small"
                     variant="outlined"
                     onClick={(e) => {
@@ -647,7 +628,7 @@ export default function Decoders() {
                     }}
                     sx={{ mr: 1 }}>
                     {i18nText("ui:m_594e264e620a748e7fb1")}
-                  </Button><Button data-learn={i18nText("ui:m_65235d94f93025474f60")}
+                  </Button><Button
                     size="small"
                     variant="outlined"
                     onClick={(e) => {
@@ -710,7 +691,7 @@ export default function Decoders() {
                                   e.stopPropagation();
                                   handleDecoderClick(decoder.name);
                                 }}
-                                sx={{ color: 'text.secondary' }}>{isExpanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}</IconButton><FormControlLabel data-learn={i18nText("ui:m_f64eef350f55d917f27d")}
+                                sx={{ color: 'text.secondary' }}>{isExpanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}</IconButton><FormControlLabel
                                 control={<Switch checked={isEnabled}
                                     onChange={(e) => {
                                       e.stopPropagation();
@@ -728,7 +709,7 @@ export default function Decoders() {
                                       ))}</TableBody></Table></TableContainer>
                               ) : (
                                 <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>
-                                  {i18nText("ui:m_3e587b569fa83f8c36e1")}
+                                  {i18nText("ui:m_2803690d83a6a5dfa2f4")}
                                 </Typography>
                               )}</Box></Collapse></Box>
                       );
@@ -766,7 +747,7 @@ export default function Decoders() {
                       onClick={() => handleDeleteConfig(config.name)}
                       disabled={saving}><DeleteIcon /></IconButton></ListItemSecondaryAction></ListItem>
               ))}</List>
-          )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_89f801ad2e2a00a917ed")} onClick={() => setLoadDialogOpen(false)}>{i18nText("ui:m_0095547326bed510a824")}</Button></DialogActions></Dialog>{/* Save As Dialog */}<Dialog open={saveAsDialogOpen} onClose={() => setSaveAsDialogOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center">
+          )}</DialogContent><DialogActions><Button onClick={() => setLoadDialogOpen(false)}>{i18nText("ui:m_0095547326bed510a824")}</Button></DialogActions></Dialog>{/* Save As Dialog */}<Dialog open={saveAsDialogOpen} onClose={() => setSaveAsDialogOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center">
             {i18nRichText("ui:m_5962bad8997b121bcff1", { arg0: isMobile && (
               <IconButton onClick={() => setSaveAsDialogOpen(false)} edge="end"><CloseIcon /></IconButton>
             ) })}
@@ -778,7 +759,7 @@ export default function Decoders() {
             value={configName}
             onChange={(e) => setConfigName(e.target.value)}
             placeholder={i18nText("ui:m_191bcc7d1924a018f41d")}
-            sx={{ mt: 1 }} /></DialogContent><DialogActions><Button data-learn={i18nText("ui:m_30b500389cb6f6b0f70c")} onClick={() => { setSaveAsDialogOpen(false); setConfigName(''); }}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button data-learn={i18nText("ui:m_c040f30b8e64174a1fa0")} onClick={handleSaveAs} variant="contained" disabled={saving || !configName.trim()}>{saving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_72bba814ee286eb80909")}</Button></DialogActions></Dialog>{/* Upload Configuration Dialog */}<Dialog open={uploadDialogOpen} onClose={() => setUploadDialogOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center">
+            sx={{ mt: 1 }} /></DialogContent><DialogActions><Button onClick={() => { setSaveAsDialogOpen(false); setConfigName(''); }}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button onClick={handleSaveAs} variant="contained" disabled={saving || !configName.trim()}>{saving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_72bba814ee286eb80909")}</Button></DialogActions></Dialog>{/* Upload Configuration Dialog */}<Dialog open={uploadDialogOpen} onClose={() => setUploadDialogOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center">
             {i18nRichText("ui:m_1c4456febeef5343862e", { arg0: isMobile && (
               <IconButton onClick={() => setUploadDialogOpen(false)} edge="end"><CloseIcon /></IconButton>
             ) })}
@@ -798,8 +779,12 @@ export default function Decoders() {
             placeholder={i18nText("ui:m_469007e71ebc99694de5")}
             sx={{ mb: 2 }} /><FormControlLabel control={<Switch checked={applyOnUpload}
                 onChange={(e) => setApplyOnUpload(e.target.checked)} />}
-            label={i18nText("ui:m_1a0b1241db323d277dc6")} /></DialogContent><DialogActions><Button data-learn={i18nText("ui:m_de72e79baaa1cf5feaa8")} onClick={() => { setUploadDialogOpen(false); setUploadFile(null); setConfigName(''); }}>
+            label={i18nText("ui:m_1a0b1241db323d277dc6")} /></DialogContent><DialogActions><Button onClick={() => { setUploadDialogOpen(false); setUploadFile(null); setConfigName(''); }}>
             {i18nText("ui:m_0095547326bed510a824")}
-          </Button><Button data-learn={i18nText("ui:m_3931a1780dc6ed72d7d0")} onClick={handleUpload} variant="contained" disabled={saving || !uploadFile}>{saving ? i18nText("ui:m_16b31c4d7a139eb0417b") : i18nText("ui:m_7f177ccee7151e5c9275")}</Button></DialogActions></Dialog></Layout>
+          </Button><Button onClick={handleUpload} variant="contained" disabled={saving || !uploadFile}>{saving ? i18nText("ui:m_16b31c4d7a139eb0417b") : i18nText("ui:m_7f177ccee7151e5c9275")}</Button></DialogActions></Dialog></Box>
   );
+}
+
+export default function DecodersPage() {
+  return <Layout title={i18nText("ui:m_307fc00184a143bc2caf")}><DecodersPanel /></Layout>;
 }

@@ -70,14 +70,14 @@ it('tabs out of the protocol filter and moves between passive record details', a
   const view = await screen.findByRole('button', { name: /view.*DNS/i });
   act(() => view.focus());
   await user.keyboard('{Enter}');
-  const first = await screen.findByText('Details: DNS #1');
+  const first = await screen.findByRole('article', { name: 'DNS #1' });
   const filter = screen.getByRole('combobox');
   act(() => filter.focus());
   await user.tab();
   expect(filter).not.toHaveFocus();
   act(() => first.focus());
   await user.tab();
-  expect(screen.getByText('Details: DNS #2')).toHaveFocus();
+  expect(screen.getByRole('article', { name: 'DNS #2' })).toHaveFocus();
   expect(screen.getByText(/beta\.invalid/)).toBeVisible();
   await user.keyboard('{Escape}');
   expect(view).toHaveFocus();

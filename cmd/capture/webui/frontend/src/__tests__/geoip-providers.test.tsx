@@ -49,7 +49,7 @@ describe('GeoIP providers', () => {
     await user.click(screen.getByRole('combobox', { name: 'Provider order' }));
     await user.click(screen.getByRole('option', { name: 'GeoLite2 only' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith('geolite2'));
-    expect(await screen.findByText(/Provider order saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/Saved\. Applies to new captures\./)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Provider order' })).toHaveTextContent('GeoLite2 only');
   });
 

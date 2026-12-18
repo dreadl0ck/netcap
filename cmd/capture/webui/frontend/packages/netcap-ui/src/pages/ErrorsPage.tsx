@@ -72,7 +72,8 @@ import { message as i18nParameterMessage } from "../lib/i18n";
 type SortField = 'errorCount' | 'inputFilename' | 'inputFileSize';
 type SortOrder = 'asc' | 'desc';
 
-export default function ErrorsPage() {
+/** Per-capture decoding error logs and their aggregate. */
+export function ErrorsPanel() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const isMobile = useIsMobile();
@@ -203,7 +204,7 @@ export default function ErrorsPage() {
   };
 
   return (
-    <Layout title={i18nText("ui:m_bf5fde1e287cc132b8e5")}><Box sx={{ minWidth: 0 }}><Box sx={{ 
+    <Box sx={{ minWidth: 0 }}><Box sx={{ 
           display: 'flex', 
           flexDirection: { xs: 'column', sm: 'row' },
           justifyContent: 'space-between', 
@@ -212,7 +213,7 @@ export default function ErrorsPage() {
           mb: 3 
         }}><Box sx={{ flex: 1 }}><Typography variant="body1" fontWeight="medium">
               {i18nRichText("ui:m_0465bb176cb25c88ae4b", { arg0: sortedErrorLogs.length })}
-            </Typography></Box><Button data-learn={i18nText("ui:m_359ef4fc88dc2363b96f")}
+            </Typography></Box><Button
             variant="outlined" 
             startIcon={<RefreshIcon />} 
             onClick={handleRefresh}
@@ -235,7 +236,7 @@ export default function ErrorsPage() {
                     gap: 2
                   }}><Box><Typography color="text.secondary" gutterBottom>
                         {i18nText("ui:m_5f38ca429e0800db468b")}
-                      </Typography><Typography variant="h4" color="error">{sortedErrorLogs.reduce((sum, log) => sum + log.errorCount, 0).toLocaleString(getUILocale())}</Typography></Box><Button data-learn={i18nText("ui:m_357df286c9305b3832c2")}
+                      </Typography><Typography variant="h4" color="error">{sortedErrorLogs.reduce((sum, log) => sum + log.errorCount, 0).toLocaleString(getUILocale())}</Typography></Box><Button
                       variant="contained"
                       startIcon={<AssessmentIcon />}
                       onClick={handleShowAggregated}
@@ -282,7 +283,7 @@ export default function ErrorsPage() {
                         {i18nText("ui:m_01f10ea0c23b439df3f0")}
                       </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell></TableRow></TableHead><TableBody>{paginatedErrorLogs.length === 0 ? (
                     <TableRow><TableCell colSpan={4} align="center"><Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
-                          {i18nText("ui:m_28448b4e5bc137e2a661")}
+                          {i18nText("ui:m_5110d61818f627114301")}
                         </Typography></TableCell></TableRow>
                   ) : (
                     paginatedErrorLogs.map((errorLog) => (
@@ -300,7 +301,7 @@ export default function ErrorsPage() {
                               }}>{errorLog.inputFilename}</Typography></Box></TableCell><TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><Typography variant="body2">{formatBytes(errorLog.inputFileSize)}</Typography></TableCell><TableCell><Chip label={errorLog.errorCount.toLocaleString(getUILocale())}
                             size="small"
                             color="error"
-                            sx={{ fontWeight: 'bold' }} /></TableCell><TableCell><Button data-learn={i18nText("ui:m_536b1718b48e4433cc38")}
+                            sx={{ fontWeight: 'bold' }} /></TableCell><TableCell><Button
                             size="small"
                             variant="outlined"
                             startIcon={<VisibilityIcon />}
@@ -344,7 +345,7 @@ export default function ErrorsPage() {
                           color: 'inherit',
                         }}>{renderText(errorLogContent) || rawCode("No content available")}</pre></Paper>
                   )}</Box></Box>
-            )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_79a14bda74135029047d")} onClick={handleCloseDialog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Aggregated Errors Dialog */}<Dialog open={aggregatedDialogOpen}
+            )}</DialogContent><DialogActions><Button onClick={handleCloseDialog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Aggregated Errors Dialog */}<Dialog open={aggregatedDialogOpen}
           onClose={handleCloseAggregated}
           maxWidth="lg"
           fullWidth
@@ -356,11 +357,11 @@ export default function ErrorsPage() {
               <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>
             ) : aggregatedErrors.length === 0 ? (
               <Box sx={{ p: 4, textAlign: 'center' }}><Typography variant="body2" color="text.secondary">
-                  {i18nText("ui:m_03422f0f20b5dac0795f")}
+                  {i18nText("ui:m_5110d61818f627114301")}
                 </Typography></Box>
             ) : (
               <Box><Typography variant="body2" color="text.secondary" gutterBottom sx={{ mb: 2 }}>
-                  {i18nRichText("ui:m_d107eb1c37de27971829", { arg0: aggregatedErrors.length })}
+                  {i18nRichText("ui:m_bfc3d38456b19d135a82", { arg0: aggregatedErrors.length })}
                 </Typography><Paper sx={{ maxHeight: 600, overflow: 'auto' }}><List>{aggregatedErrors.map((error, index) => (
                       <ListItem key={error.errorMessage}
                         sx={{
@@ -382,6 +383,10 @@ export default function ErrorsPage() {
                               </Typography>
                             )} /></ListItem>
                     ))}</List></Paper></Box>
-            )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_d386f3f19fb468865e3f")} onClick={handleCloseAggregated}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog></Box></Layout>
+            )}</DialogContent><DialogActions><Button onClick={handleCloseAggregated}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog></Box>
   );
+}
+
+export default function ErrorsPage() {
+  return <Layout title={i18nText("ui:m_d9848a7771a0b909a46e")}><ErrorsPanel /></Layout>;
 }

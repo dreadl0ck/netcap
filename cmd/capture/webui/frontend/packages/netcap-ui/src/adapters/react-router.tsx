@@ -68,6 +68,7 @@ export interface ReactRouterNetcapProviderProps {
   footerVersion?: NetcapConfig['footerVersion'];
   dataNavigation?: NetcapConfig['dataNavigation'];
   geoIPAttribution?: NetcapConfig['geoIPAttribution'];
+  hiddenRoutes?: NetcapConfig['hiddenRoutes'];
 }
 
 /**
@@ -102,6 +103,7 @@ export function ReactRouterNetcapProvider({
   footerVersion,
   dataNavigation,
   geoIPAttribution,
+  hiddenRoutes,
 }: ReactRouterNetcapProviderProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -118,6 +120,7 @@ export function ReactRouterNetcapProvider({
     footerVersion,
     dataNavigation,
     geoIPAttribution,
+    hiddenRoutes,
     router: {
       pathname: location.pathname,
       query: Object.fromEntries(searchParams),
@@ -126,7 +129,7 @@ export function ReactRouterNetcapProvider({
       replace: (path: string) => { navigate(captureNavigation(path), { replace: true }); },
     },
     Link: ReactRouterLinkAdapter,
-  }), [backendUrl, debug, navigationItems, headerActions, fullscreen, saveJSON, settings, footerVersion, dataNavigation, geoIPAttribution, location.pathname, searchParams, navigate]);
+  }), [backendUrl, debug, navigationItems, headerActions, fullscreen, saveJSON, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes, location.pathname, searchParams, navigate]);
 
   const content = includeLearnMode ? (
     <LearnModeProvider>

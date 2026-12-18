@@ -36,5 +36,6 @@ export type {
   NavigationItem,
   FullscreenAdapter,
   SettingsConfig,
+  SettingsTab,
 } from './NetcapProvider';
 

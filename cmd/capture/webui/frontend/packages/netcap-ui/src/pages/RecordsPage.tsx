@@ -52,11 +52,10 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import { RecordSemantics } from '../components/RecordSemantics';
+import RecordFields from '../components/RecordFields';
 import { formatRecordUnits as convertTimestamps } from '../lib/recordUnits';
 import { useNetcapConfig } from '../providers';
 import { analystRequest, type AnalystSource, type CaptureBinding } from '../lib/analyst';
-import OccurrenceAction from '../components/OccurrenceAction';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import LiveRecordFeed from '../components/LiveRecordFeed';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
@@ -90,153 +89,6 @@ import { message as finalCopyMessage } from "../lib/i18n";
 interface LayerGroup {
   layerName: string;
   files: any[];
-}
-
-// Component to render record as UI elements
-interface RecordUIProps {
-  data: any;
-  level?: number;
-  recordType?: string;
-  evidence?: Record<string, unknown>;
-}
-
-function RecordUI({ data, level = 0, recordType, evidence }: RecordUIProps) {
-  const __uiLocale = useUILocale();
-  const mode = useTheme().palette.mode;
-  if (data === null || data === undefined) {
-    return <Typography variant="body2" color="text.secondary">—</Typography>;
-  }
-  
-  if (typeof data === 'boolean') {
-    return (
-      <Chip label={String(data)} 
-        size="small" 
-        color={data ? "success" : "default"}
-        sx={{ fontFamily: 'monospace', height: 22 }} />
-    );
-  }
-  
-  if (typeof data === 'number') {
-    return (
-      <Typography component="span" 
-        sx={{ 
-          fontFamily: 'monospace', 
-          color: 'primary.main',
-          fontWeight: 500,
-          fontSize: '0.9rem'
-        }}>{data.toLocaleString(getUILocale())}</Typography>
-    );
-  }
-  
-  if (typeof data === 'string') {
-    // Check if it's an IP address
-    const isIP = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(data);
-    // Check if it's a timestamp (ISO format)
-    const isTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(data);
-    
-    if (isIP) {
-      return (
-        <Chip label={data} 
-          size="small"
-          sx={{ 
-            fontFamily: 'monospace',
-            bgcolor: 'info.main',
-            color: 'info.contrastText',
-            height: 22,
-            fontSize: '0.8rem'
-          }} />
-      );
-    }
-    
-    if (isTimestamp) {
-      return (
-        <Typography component="span"
-          sx={{ 
-            fontFamily: 'monospace',
-            color: 'text.secondary',
-            fontSize: '0.85rem'
-          }}>{data}</Typography>
-      );
-    }
-    
-    return (
-      <Typography component="span"
-        sx={{ 
-          fontFamily: 'monospace',
-          fontSize: '0.9rem'
-        }}>{data}</Typography>
-    );
-  }
-  
-  if (Array.isArray(data)) {
-    if (data.length === 0) {
-      return <Typography variant="body2" color="text.secondary">[]</Typography>;
-    }
-    
-    // For simple arrays (primitives), show inline
-    if (data.every(item => typeof item !== 'object' || item === null)) {
-      return (
-        <Typography component="p" sx={{ m: 0, fontFamily: 'monospace', fontSize: '0.9rem', overflowWrap: 'anywhere' }}>
-          {data.map(item => String(item)).join(', ')}
-        </Typography>
-      );
-    }
-    
-    // For complex arrays, show as list
-    return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.5 }}>{data.map((item, idx) => (
-          <Paper key={`item-${idx}-${JSON.stringify(item).substring(0, 50)}`} sx={{ p: 1, bgcolor: 'background.default' }}><RecordUI data={item} level={level + 1} /></Paper>
-        ))}</Box>
-    );
-  }
-  
-  if (typeof data === 'object') {
-    const entries = Object.entries(data);
-    if (entries.length === 0) {
-      return <Typography variant="body2" color="text.secondary">{'{}'}</Typography>;
-    }
-    
-    return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: level === 0 ? 0.75 : 0.5 }}>{level === 0 && <RecordSemantics data={evidence || data} recordType={recordType} />}{level === 0 && <OccurrenceAction data={evidence || data} />}{entries.map(([key, value]) => {
-          const fieldColor = categoryAppearance(key, mode);
-          
-          return (
-            <Box key={key}
-              sx={{ 
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'flex-start',
-                gap: 1.5,
-                borderLeft: level > 0 ? 2 : 0,
-                borderColor: 'divider',
-                pl: level > 0 ? 1.5 : 0
-              }}><Box sx={{ 
-                  minWidth: level === 0 ? { xs: 100, sm: 180 } : { xs: 80, sm: 140 },
-                  maxWidth: level === 0 ? { xs: 120, sm: 180 } : { xs: 100, sm: 140 },
-                  pt: 0.2
-                }}><Chip label={key}
-                  size="small"
-                  sx={{
-                    bgcolor: fieldColor.background,
-                    color: fieldColor.foreground,
-                    border: '1px solid', borderColor: fieldColor.border,
-                    fontWeight: 600,
-                    fontFamily: 'monospace',
-                    fontSize: '0.8rem',
-                    height: 22,
-                    maxWidth: '100%',
-                    '& .MuiChip-label': {
-                      px: 1.2
-                    }
-                  }} /></Box><Box sx={{ flex: 1, minWidth: 0, pt: 0.2 }}><RecordUI data={value} level={level + 1} /></Box></Box>
-          );
-        })}</Box>
-    );
-  }
-  
-  return (
-    <Typography component="span" sx={{ fontFamily: 'monospace' }}>{String(data)}</Typography>
-  );
 }
 
 // Syntax highlighting for JSON
@@ -346,7 +198,7 @@ export default function AuditRecords() {
   const [valuesSampleInfo, setValuesSampleInfo] = useState<{ sampleSize: number; maxPerField: number; recordsScanned: number } | null>(null);
   const [autocompleteOpen, setAutocompleteOpen] = useState(false);
   const [highlightedOption, setHighlightedOption] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'ui' | 'json'>('json');
+  const [viewMode, setViewMode] = useState<'ui' | 'json'>('ui');
 
   // Load field suggestions and values when record type is selected
   useEffect(() => {
@@ -716,7 +568,7 @@ export default function AuditRecords() {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_275fdcca8e700b8b3b2c")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   // Group files by layer, filtering out empty files
@@ -791,7 +643,7 @@ export default function AuditRecords() {
                   color="primary" 
                   sx={{ ml: 1, height: 20, fontSize: '0.7rem' }} />
               ) })}
-            </Typography>{/* Download All Button */}<Button data-learn={i18nText("ui:m_971a39e633e226dfe24d")}
+            </Typography>{/* Download All Button */}<Button data-learn={i18nText("ui:m_17024e417e3bb3d65d99")}
               variant="contained"
               color="success"
               startIcon={<DownloadIcon />}
@@ -884,7 +736,7 @@ export default function AuditRecords() {
                           mr: { xs: 0, md: 2 }
                         }}><Box sx={{ textAlign: { xs: 'left', md: 'right' } }}><Typography variant="body2" sx={{ fontWeight: 500, fontSize: { xs: '0.8rem', md: 'inherit' } }}>{isCommunityIDFilterActive && (file as FilteredAuditFileInfo).filteredCount !== undefined ? `${(file as FilteredAuditFileInfo).filteredCount.toLocaleString(getLocale())} / ${file.recordCount?.toLocaleString(getLocale()) || i18nText("ui:m_8dc598ebf1e055830140")}` : (file.recordCount ? file.recordCount.toLocaleString(getUILocale()) : i18nText("ui:m_8dc598ebf1e055830140"))}</Typography><Typography variant="caption" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', md: 'inherit' } }}>{isCommunityIDFilterActive ? i18nText("ui:m_9fd292b8287b148cb57d") : i18nText("ui:m_0980f77190e168c4b086")}</Typography></Box><Box sx={{ textAlign: { xs: 'left', md: 'right' }, minWidth: { xs: 50, md: 60 } }}><Typography variant="body2" sx={{ fontWeight: 500, fontSize: { xs: '0.8rem', md: 'inherit' } }}>{formatBytes(file.size)}</Typography><Typography variant="caption" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', md: 'inherit' } }}>
                               {i18nText("ui:m_6d4a28882311f19a72d3")}
-                            </Typography></Box></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}><Button data-learn={i18nText("ui:m_d988e8ea5c69394edf59")}
+                            </Typography></Box></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}><Button
                             variant="outlined"
                             size="small"
                             onClick={(e) => {
@@ -894,7 +746,7 @@ export default function AuditRecords() {
                             aria-label={`${i18nText("ui:m_d38aa5e68d2692031355")}: ${file.type}`}
                             sx={{ minWidth: { xs: 'auto', md: 100 }, flex: { xs: 1, sm: 'none' } }}>
                             {i18nText("ui:m_d38aa5e68d2692031355")}
-                          </Button><Button data-learn={i18nText("ui:m_1adc5d39207960e169b0")}
+                          </Button><Button data-learn={i18nText("ui:m_85b8818e311f1497428c")}
                             variant="contained"
                             size="small"
                             startIcon={<BarChartIcon />}
@@ -913,12 +765,12 @@ export default function AuditRecords() {
             ) : (
               <Typography color="text.secondary">{i18nText("ui:m_532efa9969cf66450d88")}</Typography>
             )}</Box>
-        )}</Box>{/* Record Viewer Dialog */}<Dialog open={selectedType !== null} onClose={handleClose} maxWidth="lg" fullWidth fullScreen={isMobile}><style>{rawCode("\n          .json-key '{' color: {arg0}; '}'\n          .json-string '{' color: {arg1}; '}'\n          .json-number '{' color: {arg2}; '}'\n          .json-boolean, .json-null '{' color: {arg3}; '}'\n        ", { arg0: colors.syntax.key, arg1: colors.syntax.string, arg2: colors.syntax.number, arg3: colors.syntax.keyword })}</style><DialogTitle><Box display="flex" alignItems="center" justifyContent="space-between"><Box display="flex" alignItems="center" gap={2}><Typography variant="h6">{i18nRichText("ui:m_bdedd0ee231db7004d55", { arg0: selectedType })}</Typography><Button onClick={() => handleViewRecords(selectedType!, activeFilter, true)}>{i18nText("ui:m_121766d354c4896debdc")}</Button><Box sx={{ display: 'flex', gap: 0.5 }}><Button data-learn={i18nText("ui:m_d852769d923c7e55894b")}
+        )}</Box>{/* Record Viewer Dialog */}<Dialog open={selectedType !== null} onClose={handleClose} maxWidth="lg" fullWidth fullScreen={isMobile}><style>{rawCode("\n          .json-key '{' color: {arg0}; '}'\n          .json-string '{' color: {arg1}; '}'\n          .json-number '{' color: {arg2}; '}'\n          .json-boolean, .json-null '{' color: {arg3}; '}'\n        ", { arg0: colors.syntax.key, arg1: colors.syntax.string, arg2: colors.syntax.number, arg3: colors.syntax.keyword })}</style><DialogTitle><Box display="flex" alignItems="center" justifyContent="space-between"><Box display="flex" alignItems="center" gap={2}><Typography variant="h6">{i18nRichText("ui:m_bdedd0ee231db7004d55", { arg0: selectedType })}</Typography><Button onClick={() => handleViewRecords(selectedType!, activeFilter, true)}>{i18nText("ui:m_121766d354c4896debdc")}</Button><Box sx={{ display: 'flex', gap: 0.5 }}><Button
                   size="small"
                   variant={viewMode === 'json' ? 'contained' : 'outlined'}
                   onClick={() => setViewMode('json')}
                   sx={{ minWidth: 60 }}>JSON
-                </Button><Button data-learn={i18nText("ui:m_e68c5d60122a3462629f")}
+                </Button><Button
                   size="small"
                   variant={viewMode === 'ui' ? 'contained' : 'outlined'}
                   onClick={() => setViewMode('ui')}
@@ -954,7 +806,7 @@ export default function AuditRecords() {
                         <span key={i} style={{ color: token.color }}>{token.value}</span>
                       );
                     })}</Box>
-                )}{/* Original Autocomplete */}<Autocomplete data-learn={i18nText("ui:m_9f313249696461bde1cb")}
+                )}{/* Original Autocomplete */}<Autocomplete data-learn={i18nText("ui:m_b618398e83a35ff9ef5e")}
                   freeSolo
                   fullWidth
                   open={autocompleteOpen}
@@ -1121,14 +973,14 @@ export default function AuditRecords() {
                         },
                       },
                     },
-                  }} /></Box><Tooltip title={i18nText("ui:m_0be7b7b33eb1d95c2198")}><IconButton data-learn={i18nText("ui:m_71e2b47e8dfd39ece284")}
+                  }} /></Box><Tooltip title={i18nText("ui:m_0be7b7b33eb1d95c2198")}><IconButton
                   size="small" 
                   onClick={() => {
                     setShowFilterHelp(!showFilterHelp);
                     setAutocompleteOpen(false); // Close autocomplete dropdown
                   }}
                   color={showFilterHelp ? "primary" : "default"}
-                  sx={{ mt: 0.5 }}><HelpOutlineIcon /></IconButton></Tooltip></Box><Box sx={{ display: 'flex', gap: 1, mt: 1 }}><Button data-learn={i18nText("ui:m_ef194d924de4abb17126")}
+                  sx={{ mt: 0.5 }}><HelpOutlineIcon /></IconButton></Tooltip></Box><Box sx={{ display: 'flex', gap: 1, mt: 1 }}><Button
                 variant="contained"
                 size="small"
                 startIcon={<SearchIcon />}
@@ -1136,7 +988,7 @@ export default function AuditRecords() {
                 disabled={loading || !filterExpression}>
                 {i18nText("ui:m_7b2c4962d82fb230a818")}
               </Button>{activeFilter && (
-                <Button data-learn={i18nText("ui:m_0b9306d02a3e810535b9")}
+                <Button
                   variant="outlined"
                   size="small"
                   startIcon={<ClearIcon />}
@@ -1225,7 +1077,7 @@ export default function AuditRecords() {
                               flex: 1,
                             }}><FilterExpressionHighlight expression={example.expr} 
                                 fontSize="0.85rem"
-                                wrap={true} /></Box><Tooltip title={i18nText("ui:m_2735936eb7e4043ab1c6")}><IconButton data-learn={i18nText("ui:m_bd978a103fddeba95e1f")}
+                                wrap={true} /></Box><Tooltip title={i18nText("ui:m_2735936eb7e4043ab1c6")}><IconButton
                                 size="small"
                                 onClick={() => handleInsertExample(example.expr)}
                                 sx={{ p: 0.25 }}><ContentCopyIcon fontSize="small" /></IconButton></Tooltip><Typography variant="caption" color="text.secondary" sx={{ flex: 2 }}>{example.desc}</Typography></Box>
@@ -1239,7 +1091,7 @@ export default function AuditRecords() {
               communityIds={isCommunityIDFilterActive ? communityIDsArray : undefined}
               renderRecord={record => viewMode === 'json'
                 ? <pre style={{ margin: 0, fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} dangerouslySetInnerHTML={{ __html: syntaxHighlightJSON(JSON.stringify(convertTimestamps(record), null, 2)) }} />
-                : <RecordUI data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />} /></Box>
+                : <RecordFields data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />} /></Box>
           )}{liveCapture.live && followLive ? null : streamError ? (
             <Box p={3}><Typography color="error" variant="h6" gutterBottom>
                 {i18nText("ui:m_7230ad509765abc55b6d")}
@@ -1266,6 +1118,7 @@ export default function AuditRecords() {
                   overflow: 'auto',
                 }}>{records.map((record, idx) => (
                   <Paper key={`record-${idx}-${JSON.stringify(record).substring(0, 100)}`} 
+                    component="article" tabIndex={0} aria-label={`${selectedType} #${idx + 1}`}
                     elevation={2}
                     sx={{ 
                       p: 2, 
@@ -1278,7 +1131,7 @@ export default function AuditRecords() {
                         borderColor: 'primary.main'
                       }
                     }}>
-                    <details open><summary>{i18nText("ui:m_0e07624e3854b301c0e2")}: {selectedType} #{idx + 1}</summary>{viewMode === 'json' ? (
+                    {viewMode === 'json' ? (
                       <pre style={{
                           margin: 0,
                           fontFamily: 'monospace',
@@ -1290,20 +1143,20 @@ export default function AuditRecords() {
                           __html: syntaxHighlightJSON(JSON.stringify(convertTimestamps(record), null, 2))
                         }} />
                     ) : (
-                      <RecordUI data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />
-                    )}</details></Paper>
+                      <RecordFields data={convertTimestamps(record)} recordType={selectedType || undefined} evidence={record} />
+                    )}</Paper>
                 ))}</Box></Box>
           ) : !loading && total === 0 && activeFilter ? (
             <Box p={3} textAlign="center"><Typography variant="h6" color="text.secondary" gutterBottom>
                 {i18nText("ui:m_59e6eb72ba3595691ace")}
               </Typography><Typography variant="body2" color="text.secondary" paragraph>
                 {i18nText("ui:m_35cf8faba86eec0db80d")}
-              </Typography><Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', mt: 2 }}><Button data-learn={i18nText("ui:m_a308e786a57a55f5588e")}
+              </Typography><Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', mt: 2 }}><Button
                   variant="outlined"
                   onClick={handleClearFilter}
                   startIcon={<ClearIcon />}>
                   {i18nText("ui:m_cfdaafce54dddd3e0005")}
-                </Button><Button data-learn={i18nText("ui:m_a3f28c753e28a4075760")}
+                </Button><Button
                   variant="text"
                   onClick={() => setShowFilterHelp(true)}
                   startIcon={<HelpOutlineIcon />}>
@@ -1313,7 +1166,7 @@ export default function AuditRecords() {
             <Box p={3} textAlign="center"><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_fe0c3f514943e70a52ce")}
               </Typography></Box>
-          )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_c1416f6fbf52c9dc91a9")} onClick={handleClose}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog></Layout>
+          )}</DialogContent><DialogActions><Button onClick={handleClose}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog></Layout>
   );
 }
 

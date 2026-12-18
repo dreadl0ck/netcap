@@ -32,8 +32,10 @@ for (const [state, outcome] of [['completed', 'matched'], ['completed', 'no-matc
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText(new RegExp(`yara-x: ${state}`))).toBeVisible();
     if (outcome) await expect(dialog.getByText(new RegExp(`yara-x: ${state}.*${outcome}`))).toBeVisible();
-    if (state !== 'completed') await expect(dialog.getByText(/not a clean scan/)).toBeVisible();
-    await expect(dialog.getByText('Artifact completeness: complete — no-reported-loss', { exact: true })).toBeVisible();
+    if (state !== 'completed') await expect(dialog.getByLabel(/not a clean scan/)).toBeVisible();
+    await expect(dialog.getByText('SHA-256 owned-sha', { exact: true })).toBeVisible();
+    // A complete artifact needs no completeness status.
+    await expect(dialog.getByText('Incomplete', { exact: true })).toHaveCount(0);
     expect(unexpected).toEqual([]); expect(errors).toEqual([]);
   });
 }

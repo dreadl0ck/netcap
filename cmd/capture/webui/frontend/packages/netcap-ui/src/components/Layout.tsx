@@ -80,7 +80,7 @@ import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 
 import { useNetcapRouter } from '../hooks/useNetcapRouter';
 import { useNetcapApi } from '../hooks/useNetcapApi';
-import { useNetcapConfig, useNetcapLink, type NavigationItem } from '../providers/NetcapProvider';
+import { useNetcapConfig, useNetcapLink, type NavigationItem, type SettingsConfig, type SettingsTab } from '../providers/NetcapProvider';
 import LearnModeToggle from './LearnModeToggle';
 import LearnModeOverlay from './LearnModeOverlay';
 import CommunityIDFilterBar from './CommunityIDFilterBar';
@@ -191,6 +191,12 @@ export const DATA_ROUTES = ['/records', '/explore', '/visualize', '/hosts', '/de
 export function isDataPath(pathname: string, navigationItems: readonly NavigationItem[] = []): boolean {
   const routes = [...DATA_ROUTES, ...navigationItems.filter(item => item.placement?.startsWith('data-')).map(item => item.path)];
   return routes.some(route => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+/** The Settings tab whose path or `match` routes contain `pathname`. */
+export function findSettingsTab(settings: SettingsConfig | undefined, pathname: string): SettingsTab | undefined {
+  const within = (route: string) => pathname === route || pathname.startsWith(`${route}/`);
+  return settings?.tabs.find(tab => [tab.path, ...(tab.match ?? [])].some(within));
 }
 
 const DATA_MENU_KEY = 'netcap.nav.dataMenuOpen';
@@ -396,8 +402,9 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const router = useNetcapRouter();
   const api = useNetcapApi();
   const Link = useNetcapLink();
-  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution } = useNetcapConfig();
-  const settingsTab = settings?.tabs.find(tab => router.pathname === tab.path || router.pathname.startsWith(`${tab.path}/`));
+  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes = [] } = useNetcapConfig();
+  const settingsTab = findSettingsTab(settings, router.pathname);
+  const shown = (path: string) => !hiddenRoutes.includes(path);
   const appBarRef = useRef<HTMLElement | null>(null);
   const [appBarHeight, setAppBarHeight] = useState(72);
   const fullscreenSupported = !!fullscreen || (typeof document !== 'undefined' && !!document.fullscreenEnabled);
@@ -405,7 +412,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   // Get community ID filter state
   const { selectedCommunityIDs, isFilterActive } = useCommunityIDFilter();
   
-  const isDataRoute = isDataPath(router.pathname, navigationItems);
+  const isDataRoute = shown(router.pathname) && isDataPath(router.pathname, navigationItems);
   const [dockOpenHere, setDockOpenHere] = useState(false);
   const [dataMenuOpen, setDataMenuOpenState] = useState(() => isDataRoute || readDataMenuPreference());
   const setDataMenuOpen = (open: boolean) => {
@@ -481,7 +488,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const alertCount = isFilterActive ? (menuCounts?.alertsGroupCount || 0) : (alertStats?.groupCount || 0);
 
   // The Data pages in order, grouped for the dock: record views, entities, findings, artifacts.
-  const dataPages: DataPage[][] = [
+  const dataPages: DataPage[][] = ([
     [
       { path: '/records', label: t('Records'), learn: t('Records: Explore detailed network traffic records organized by protocol type with advanced filtering.'), icon: <StorageIcon />, count: auditRecordsCount },
       { path: '/explore', label: t('Explore'), learn: t('Explore: Create custom charts and time-series visualizations of audit record fields.'), icon: <BarChartIcon /> },
@@ -512,7 +519,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
       })),
       { path: '/logs', label: t('Logs'), learn: t('Logs: View system logs and processing information.'), icon: <DescriptionIcon />, count: logsCount },
     ],
-  ];
+  ] as DataPage[][]).map(group => group.filter(page => shown(page.path))).filter(group => group.length > 0);
   const dock = dataNavigation === 'dock';
   const dockGroups = dataPages
     .map(group => group.filter(page => (page.count === undefined ? auditRecordsCount > 0 : page.count > 0)))
@@ -694,6 +701,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Dashboard')} />
           </ListItemButton>
         </Link>
+        {shown('/analyze') && (
         <Link href="/analyze" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/analyze')}
@@ -706,7 +714,9 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Analyze')} />
           </ListItemButton>
         </Link>
+        )}
         {renderNavigationItems('workspace-before-pcaps')}
+        {shown('/pcaps') && (
         <Link href="/pcaps" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/pcaps')}
@@ -726,6 +736,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('PCAPs')} />
           </ListItemButton>
         </Link>
+        )}
         {renderNavigationItems('main')}
         {!dock && <>
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('Investigation')}</Typography>
@@ -765,6 +776,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
         </Collapse>
         </>}
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('Detection')}</Typography>
+        {shown('/rules') && (
         <Link href="/rules" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/rules')}
@@ -777,6 +789,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Rules')} />
           </ListItemButton>
         </Link>
+        )}
+        {shown('/rulesets') && (
         <Link href="/rulesets" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/rulesets')}
@@ -789,10 +803,12 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Rule Sets')} />
           </ListItemButton>
         </Link>
+        )}
         {renderNavigationItems('detection-end')}
         {!settings && <>
         <Typography component="li" sx={SECTION_LABEL_SX}>{t('System')}</Typography>
         {renderNavigationItems('system-start')}
+        {shown('/decoders') && (
         <Link href="/decoders" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/decoders')}
@@ -805,6 +821,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Decoders')} />
           </ListItemButton>
         </Link>
+        )}
+        {shown('/protobuf') && (
         <Link href="/protobuf" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/protobuf')}
@@ -817,6 +835,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Protobuf Schemas')} />
           </ListItemButton>
         </Link>
+        )}
+        {shown('/harvesters') && (
         <Link href="/harvesters" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/harvesters')}
@@ -829,7 +849,9 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Harvesters')} />
           </ListItemButton>
         </Link>
+        )}
         {renderNavigationItems('system-before-bpf')}
+        {shown('/bpf') && (
         <Link href="/bpf" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/bpf')}
@@ -842,6 +864,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('BPF Filters')} />
           </ListItemButton>
         </Link>
+        )}
+        {shown('/errors') && (
         <Link href="/errors" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/errors')}
@@ -854,6 +878,8 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Errors')} />
           </ListItemButton>
         </Link>
+        )}
+        {shown('/config') && (
         <Link href="/config" passHref style={LINK_STYLE}>
           <ListItemButton
             selected={router.isActive('/config')}
@@ -866,6 +892,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             <ListItemText primary={t('Config')} />
           </ListItemButton>
         </Link>
+        )}
         {renderNavigationItems('settings')}
         </>}
       </List>
@@ -975,7 +1002,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           </IconButton>
           <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
             <Typography variant="h5" component="h1" sx={{ fontSize: { xs: '1rem', sm: '1.05rem' }, overflowWrap: 'anywhere' }}>
-              {t(title)}
+              {t(settingsTab && settings ? settings.label : title)}
             </Typography>
           </Box>
           {headerAction && !isMobile && (

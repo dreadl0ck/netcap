@@ -63,6 +63,7 @@ export type {
   NavigationItem,
   FullscreenAdapter,
   SettingsConfig,
+  SettingsTab,
 } from './providers';
 
 // Hooks
@@ -88,12 +89,25 @@ export {
   CommunityIDChip,
   CommunityIDFilterBar,
   RelatedEvidence,
+  SettingsSection,
+  FeatureTogglesPanel,
+  findSettingsTab,
+  RecordDetail,
+  DetailGrid,
+  DetailSection,
+  MoreDetails,
+  InfoTip,
+  CopyButton,
+  ChipList,
 } from './components';
 
 export type {
   LayoutProps,
   FileSelectorHeaderProps,
   ConnectionOverlayProps,
+  SettingsSectionProps,
+  DetailField,
+  RecordDetailProps,
 } from './components';
 
 // Contexts

@@ -18,7 +18,7 @@
  */
 
 // Layout components
-export { default as Layout } from './Layout';
+export { default as Layout, findSettingsTab } from './Layout';
 export type { LayoutProps } from './Layout';
 
 // Navigation components
@@ -31,7 +31,12 @@ export type { FileSelectorHeaderProps } from './FileSelectorHeader';
 
 // Evidence
 export { default as RelatedEvidence } from './RelatedEvidence';
-export { default as FeatureToggles } from './FeatureToggles';
+export { default as FeatureToggles, FeatureTogglesPanel } from './FeatureToggles';
+export type { FeatureTogglesProps } from './FeatureToggles';
+
+// Settings
+export { default as SettingsSection } from './SettingsSection';
+export type { SettingsSectionProps } from './SettingsSection';
 
 // Learn mode components
 export { default as LearnModeToggle } from './LearnModeToggle';
@@ -75,3 +80,7 @@ export { default as DemoNotice, DEMO_NOTICE_STORAGE_KEY } from './DemoNotice';
 // Live capture follow view
 export { default as LiveRecordFeed } from './LiveRecordFeed';
 export type { LiveRecordFeedProps } from './LiveRecordFeed';
+
+// Detail view layout
+export { default as RecordDetail, DetailGrid, DetailSection, MoreDetails, InfoTip, CopyButton, ChipList } from './RecordDetail';
+export type { DetailField, RecordDetailProps } from './RecordDetail';
