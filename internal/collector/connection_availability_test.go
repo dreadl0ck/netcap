@@ -437,3 +437,125 @@ func TestEndOfCaptureTimeoutUsesLastPacket(t *testing.T) {
 		t.Fatalf("timeout availability %+v", got)
 	}
 }
+
+// observationAvailability is the last non-final snapshot and the final row for src.
+func observationAvailability(t *testing.T, rows []*types.Connection, src string) (prior, final *types.Connection) {
+	t.Helper()
+	var lastOrd uint64
+	var lastNS int64
+	seen := false
+	for _, row := range rows {
+		if row.SrcIP != src || row.Checkpoint == nil {
+			continue
+		}
+		mark := row.Checkpoint
+		if seen && (mark.AvailableInputPacketOrdinal < lastOrd || row.AvailablePacketNS < lastNS) {
+			t.Fatalf("%s availability regressed: ordinal %d->%d time %d->%d", src, lastOrd, mark.AvailableInputPacketOrdinal, lastNS, row.AvailablePacketNS)
+		}
+		lastOrd, lastNS, seen = mark.AvailableInputPacketOrdinal, row.AvailablePacketNS, true
+		if mark.Final {
+			final = row
+			continue
+		}
+		if prior == nil || mark.AvailableInputPacketOrdinal >= prior.Checkpoint.AvailableInputPacketOrdinal {
+			prior = row
+		}
+	}
+	return prior, final
+}
+
+func TestFinalCheckpointFollowsIntervalSnapshot(t *testing.T) {
+	for _, budget := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("budget-%d", budget), func(t *testing.T) {
+			for _, mode := range []string{"reset", "timeout"} {
+				t.Run(mode, func(t *testing.T) {
+					wire, input := newBookCapture(t)
+					send := func(src, dst string, sport uint16, syn, ack, rst bool, at time.Duration) {
+						t.Helper()
+						wire.offset = at - time.Duration(wire.n)*100*time.Microsecond
+						wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: 80, SYN: syn, ACK: ack, RST: rst, Seq: 1000, Window: 65535}, "", false)
+					}
+					send("192.0.2.1", "192.0.2.2", 10000, true, false, false, 0)
+					if mode == "reset" {
+						send("192.0.2.1", "192.0.2.2", 10000, false, false, true, 100*time.Millisecond)
+					} else {
+						send("192.0.2.1", "192.0.2.2", 10000, false, true, false, 100*time.Millisecond)
+					}
+					// Another flow reveals the 2s boundary after this connection's last packet.
+					send("192.0.2.3", "192.0.2.4", 20000, true, false, false, 2500*time.Millisecond)
+					if mode == "timeout" {
+						send("192.0.2.3", "192.0.2.4", 20000, false, true, false, 5*time.Second)
+					}
+					stamps := pcapTimestamps(t, input)
+					rows := scheduleRows(t, input, false, func(cfg *Config) {
+						cfg.DecoderConfig.MaxAggregateStateBytes = budget
+						if mode == "timeout" {
+							cfg.DecoderConfig.ConnTimeOut = 2 * time.Second
+						}
+					})
+					prior, final := observationAvailability(t, rows, "192.0.2.1")
+					if prior == nil || prior.Checkpoint == nil || prior.Checkpoint.Reason != "interval" || final == nil || final.Checkpoint == nil || !final.Checkpoint.Final {
+						t.Fatalf("prior %+v final %+v", prior, final)
+					}
+					intervalOrd := prior.Checkpoint.AvailableInputPacketOrdinal
+					if intervalOrd < 3 {
+						t.Fatalf("interval ordinal %d did not pass the connection's own packets", intervalOrd)
+					}
+					if final.Checkpoint.AvailableInputPacketOrdinal != intervalOrd || final.AvailablePacketNS != prior.AvailablePacketNS {
+						t.Fatalf("final ordinal %d time %d, interval ordinal %d time %d", final.Checkpoint.AvailableInputPacketOrdinal, final.AvailablePacketNS, intervalOrd, prior.AvailablePacketNS)
+					}
+					if final.AvailablePacketNS != stamps[intervalOrd-1] {
+						t.Fatalf("final time %d, stamp of ordinal %d is %d", final.AvailablePacketNS, intervalOrd, stamps[intervalOrd-1])
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestClosingOrdinalWithoutLaterSnapshot(t *testing.T) {
+	t.Run("before-next-tick", func(t *testing.T) {
+		wire, input := newBookCapture(t)
+		send := func(src, dst string, sport uint16, syn, ack, rst bool, at time.Duration) {
+			t.Helper()
+			wire.offset = at - time.Duration(wire.n)*100*time.Microsecond
+			wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: 80, SYN: syn, ACK: ack, RST: rst, Seq: 1000, Window: 65535}, "", false)
+		}
+		send("192.0.2.1", "192.0.2.2", 10000, true, false, false, 0)
+		send("192.0.2.1", "192.0.2.2", 10000, false, true, false, 100*time.Millisecond)
+		send("192.0.2.3", "192.0.2.4", 20000, true, false, false, 2500*time.Millisecond)
+		// Reset after the interval row, still before the next 2s tick, then one later packet.
+		send("192.0.2.1", "192.0.2.2", 10000, false, false, true, 3*time.Second)
+		send("192.0.2.3", "192.0.2.4", 20000, false, true, false, 3200*time.Millisecond)
+		stamps := pcapTimestamps(t, input)
+		rows := scheduleRows(t, input, false, nil)
+		prior, final := observationAvailability(t, rows, "192.0.2.1")
+		if prior == nil || prior.Checkpoint == nil || prior.Checkpoint.Reason != "interval" || final == nil || final.Checkpoint == nil {
+			t.Fatalf("prior %+v final %+v", prior, final)
+		}
+		if final.Checkpoint.AvailableInputPacketOrdinal != 4 || final.AvailablePacketNS != stamps[3] {
+			t.Fatalf("closing availability ordinal %d time %d, want 4 / %d (interval %d, eof would be later)", final.Checkpoint.AvailableInputPacketOrdinal, final.AvailablePacketNS, stamps[3], prior.Checkpoint.AvailableInputPacketOrdinal)
+		}
+		if final.Checkpoint.AvailableInputPacketOrdinal < prior.Checkpoint.AvailableInputPacketOrdinal || final.AvailablePacketNS < prior.AvailablePacketNS {
+			t.Fatalf("final regressed behind interval %+v", prior.Checkpoint)
+		}
+	})
+	t.Run("eoc-only", func(t *testing.T) {
+		wire, input := newBookCapture(t)
+		send := func(src, dst string, sport uint16, syn, ack, rst bool) {
+			t.Helper()
+			wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: 80, SYN: syn, ACK: ack, RST: rst, Seq: 1000, Window: 65535}, "", false)
+		}
+		send("192.0.2.1", "192.0.2.2", 10000, true, false, false)
+		send("192.0.2.1", "192.0.2.2", 10000, false, false, true)
+		send("192.0.2.3", "192.0.2.4", 20000, true, false, false)
+		stamps := pcapTimestamps(t, input)
+		rows := scheduleRows(t, input, false, func(cfg *Config) {
+			cfg.ConnectionSnapshotInterval = 24 * time.Hour
+		})
+		_, final := observationAvailability(t, rows, "192.0.2.1")
+		if final == nil || final.Checkpoint == nil || final.Checkpoint.AvailableInputPacketOrdinal != 2 || final.AvailablePacketNS != stamps[1] {
+			t.Fatalf("eoc availability %+v want ordinal 2 time %d", final, stamps[1])
+		}
+	})
+}
