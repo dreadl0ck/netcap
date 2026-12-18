@@ -50,6 +50,7 @@ import ScatterPlotIcon from '@mui/icons-material/ScatterPlot';
 import DonutLarge from '@mui/icons-material/DonutLarge';
 import GridOn from '@mui/icons-material/GridOn';
 import HubIcon from '@mui/icons-material/Hub';
+import { InfoTip } from '../components/RecordDetail';
 import Layout from '../components/Layout';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import { findCapture, isSelectableCapture } from '../lib/liveCapture';
@@ -251,7 +252,7 @@ export default function Visualize() {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileSelectorChange}
-      learnHint={finalCopyMessage("ui:m_200f09f82d65a4d2e8d3")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
 
@@ -341,7 +342,7 @@ export default function Visualize() {
           '&::-webkit-scrollbar': { display: 'none' },
           msOverflowStyle: 'none',
           scrollbarWidth: 'none',
-        }}><ToggleButtonGroup data-learn={i18nText("ui:m_48d85c22225a3f0e2f76")}
+        }}><ToggleButtonGroup
             value={selectedChartType}
             exclusive
             onChange={(_e, newValue) => {
@@ -371,7 +372,7 @@ export default function Visualize() {
                   flexShrink: { xs: 0, md: 1 },
                 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, xl: 1 } }}>{type.icon}<Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>{i18nText(type.label)}</Box></Box></ToggleButton>
             ))}</ToggleButtonGroup></Box>{/* Legend Toggle and Layout Selector - Always shown on the right */}<Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>{/* Graph Layout Selector - Only for graph-based charts */}{(selectedChartType === 'graph' || selectedChartType === 'hosts-graph') && (
-            <FormControl size="small" sx={{ minWidth: 120 }}><Select data-learn={i18nText("ui:m_c0a86c0e30894663d365")}
+            <FormControl size="small" sx={{ minWidth: 120 }}><Select data-learn={i18nText("ui:m_c5713fb63e92ca3f982c")}
                 value={graphLayout}
                 onChange={(e) => setGraphLayout(e.target.value)}
                 sx={{
@@ -385,7 +386,7 @@ export default function Visualize() {
                     borderColor: 'primary.main',
                   },
                 }}><MenuItem value="force">{i18nText("ui:m_afb9936bc96460a7211f")}</MenuItem><MenuItem value="circular">{i18nText("ui:m_49c6c4c2766b9016ce06")}</MenuItem><MenuItem value="none">{i18nText("ui:m_75cf97c38d25fceb63f5")}</MenuItem></Select></FormControl>
-          )}<ToggleButtonGroup data-learn={i18nText("ui:m_20f16e71111c7679ad82")}
+          )}<ToggleButtonGroup
             value={showLegend ? 'on' : 'off'}
             exclusive
             onChange={(_e, newValue) => {
@@ -405,7 +406,7 @@ export default function Visualize() {
             </ToggleButton><ToggleButton value="off"><LabelOffIcon sx={{ mr: { xs: 0, xl: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_c428c00c734071bde940", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton></ToggleButtonGroup>{/* Max Nodes Slider - Only for hosts-graph */}{selectedChartType === 'hosts-graph' && (
-            <Box data-learn={i18nText("ui:m_c1a8361c0b2ac3b2bae3")}
+            <Box data-learn={i18nText("ui:m_833a6f0a327e7d6d58b8")}
               sx={{ 
                 display: { xs: 'none', sm: 'flex' }, 
                 alignItems: 'center', 
@@ -421,7 +422,7 @@ export default function Visualize() {
                 valueLabelDisplay="auto"
                 sx={{ width: 150 }} /><Typography variant="body2" sx={{ minWidth: 40, textAlign: 'right' }}>{maxNodes}</Typography></Box>
           )}{/* Max Connections Slider - Only for scatter3d */}{selectedChartType === 'scatter3d' && (
-            <Box data-learn={i18nText("ui:m_65f8498dfb602a66770c")}
+            <Box data-learn={i18nText("ui:m_ee2e6330d21c4e3d1ea5")}
               sx={{ 
                 display: { xs: 'none', sm: 'flex' }, 
                 alignItems: 'center', 
@@ -437,14 +438,14 @@ export default function Visualize() {
                 valueLabelDisplay="auto"
                 sx={{ width: 150 }} /><Typography variant="body2" sx={{ minWidth: 60, textAlign: 'right' }}>{maxConnections.toLocaleString(getUILocale())}</Typography></Box>
           )}</Box></Box><Grid container spacing={3}>{/* Protocol Statistics Panel - Only show for Sankey */}{selectedChartType === 'sankey' && (
-          <Grid item xs={12} lg={4} sx={{ order: { xs: 2, lg: 1 } }}><Card data-learn={i18nText("ui:m_dfe3e34fca35b83fda7e")}
+          <Grid item xs={12} lg={4} sx={{ order: { xs: 2, lg: 1 } }}><Card data-learn={i18nText("ui:m_a383da0dd40eac7d9e0b")}
               sx={{ height: 'calc(100vh - 300px)', display: 'flex', flexDirection: 'column' }}><CardContent sx={{ flex: 1, overflow: 'auto' }}><Typography variant="h6" gutterBottom>
                   {i18nText("ui:m_3e70dae42adf19ef6e4d")}
                 </Typography>{loading && (
                   <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}><CircularProgress /></Box>
                 )}{i18nRenderText(error) && (
                   <Alert severity="error" sx={{ mb: 2 }}>{i18nRenderText(error)}</Alert>
-                )}<Alert severity="info">{i18nText("ui:m_df8fb327fdd89d81108d")}</Alert>{hierarchyData && hierarchyData.stats && (
+                )}<Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>{i18nText("ui:m_d66491a4c5453a34f601")}<InfoTip title={i18nText("ui:m_df8fb327fdd89d81108d")} /></Typography>{hierarchyData && hierarchyData.stats && (
                   <TableContainer><Table size="small"><TableHead><TableRow><TableCell>{i18nText("ui:m_2d5b0d13af7edb332cfd")}</TableCell><TableCell align="right">{i18nText("ui:m_9cc2c6f927f2cbb0421c")}</TableCell><TableCell>{i18nText("ui:m_3d205e167c6af3fe582d")}</TableCell></TableRow></TableHead><TableBody>{Object.entries(hierarchyData.stats)
                           .sort((a, b) => b[1].count - a[1].count)
                           .map(([protocol, stats]) => (

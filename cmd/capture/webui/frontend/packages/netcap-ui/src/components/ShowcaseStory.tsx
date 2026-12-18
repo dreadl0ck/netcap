@@ -3,7 +3,7 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import { useNetcapConfig, useNetcapLink } from '../providers/NetcapProvider';
-import { formatNumber, localeURL, usePresentationSWR } from '../lib/i18n';
+import { formatNumber, localeURL, recordTypeLabel, translate as i18nText, usePresentationSWR } from '../lib/i18n';
 
 interface Story {
   title: string;
@@ -32,8 +32,8 @@ export function ShowcaseStory({ sessionId }: {sessionId?: string}) {
           <Typography component="span" variant="body2" color="text.secondary"> · {formatNumber(finding.count)}</Typography>
         </li>)}
       </Box>}
-      {data.record && <Box mt={1.5}><Link href={`/records?sessionId=${encodeURIComponent(sessionId)}&type=${encodeURIComponent(data.record)}`}>{data.record} records</Link></Box>}
-      {data.partial && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Only part of the alert evidence is indexed.</Typography>}
+      {data.record && <Box mt={1.5}><Link href={`/records?sessionId=${encodeURIComponent(sessionId)}&type=${encodeURIComponent(data.record)}`}>{i18nText("ui:m_bdedd0ee231db7004d55", { arg0: recordTypeLabel(data.record) })}</Link></Box>}
+      {data.partial && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{i18nText("ui:m_8fcb8c1ba3b255110ba8")}</Typography>}
     </CardContent>
   </Card>;
 }
