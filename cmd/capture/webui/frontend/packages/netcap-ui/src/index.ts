@@ -88,12 +88,21 @@ export {
   CommunityIDChip,
   CommunityIDFilterBar,
   RelatedEvidence,
+  RecordDetail,
+  DetailGrid,
+  DetailSection,
+  MoreDetails,
+  InfoTip,
+  CopyButton,
+  ChipList,
 } from './components';
 
 export type {
   LayoutProps,
   FileSelectorHeaderProps,
   ConnectionOverlayProps,
+  DetailField,
+  RecordDetailProps,
 } from './components';
 
 // Contexts

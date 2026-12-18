@@ -4,7 +4,7 @@
     "stagingMessages": 7307,
     "seedMessagesPerLocale": 29,
     "namespaces": {
-      "ui": 5323,
+      "ui": 5324,
       "direct": 41,
       "removed": 2004
     },
@@ -16,8 +16,8 @@
       "es",
       "zh-Hans"
     ],
-    "totalMessagesPerLocale": 7368,
-    "totalLocalizedMessages": 44208,
+    "totalMessagesPerLocale": 7369,
+    "totalLocalizedMessages": 44214,
     "allTargetTranslationsValidated": true,
     "wholeAppCatalogsComplete": true,
     "wholeAppIntegrationComplete": false

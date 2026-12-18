@@ -38,6 +38,8 @@ export interface ResponsiveDataViewProps<T> {
   renderCard: (item: T, index: number) => React.ReactNode;
   /** Callback when a card is clicked on mobile */
   onCardClick?: (item: T) => void;
+  /** Detail shown below a mobile card, e.g. for the expanded row; null hides it */
+  renderCardDetail?: (item: T, index: number) => React.ReactNode;
   /** Total item count (for pagination) */
   totalCount: number;
   /** Current page (0-indexed) */
@@ -65,6 +67,7 @@ export default function ResponsiveDataView<T>({
   desktopTable,
   renderCard,
   onCardClick,
+  renderCardDetail,
   totalCount,
   page,
   rowsPerPage,
@@ -82,11 +85,12 @@ export default function ResponsiveDataView<T>({
 
   if (isMobile) {
     return (
-      <Box><Stack spacing={1.5}>{data.map((item, index) => (
-            <Box key={index}
+      <Box><Stack spacing={1.5}>{data.map((item, index) => {
+            const detail = renderCardDetail?.(item, index);
+            return <Box key={index}><Box
               onClick={onCardClick ? () => onCardClick(item) : undefined}
-              sx={onCardClick ? { cursor: 'pointer' } : undefined}>{renderCard(item, index)}</Box>
-          ))}</Stack>{totalCount > 0 && (
+              sx={onCardClick ? { cursor: 'pointer' } : undefined}>{renderCard(item, index)}</Box>{detail && <Box sx={{ mt: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', minWidth: 0 }}>{detail}</Box>}</Box>;
+          })}</Stack>{totalCount > 0 && (
           <Box sx={{
               display: 'flex',
               alignItems: 'center',
