@@ -884,6 +884,8 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	}
 	if c.snapshots.decoder != nil {
 		c.snapshots.ordinal = ordinal
+		c.snapshots.lastAdmitWall = time.Now()
+		c.snapshots.idleFlushed = false
 		if n := c.config.ConnectionSnapshotPackets; n > 0 && c.admittedPackets%n == 0 {
 			c.snapshotConnections("packets", c.snapshots.watermark, ordinal)
 		}

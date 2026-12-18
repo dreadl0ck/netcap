@@ -148,6 +148,9 @@ func trackObservation(conn *connection, p gopacket.Packet, prevLast int64, first
 			a.LastPacketOrdinal = max(a.LastPacketOrdinal, ref.Ordinal)
 		}
 	}
+	if conn.tcpClosed && conn.terminalOrdinal == 0 {
+		conn.terminalOrdinal = a.LastPacketOrdinal
+	}
 	if tl := p.TransportLayer(); tl != nil && len(tl.LayerPayload()) > 0 {
 		has, firstNS, lastNS := &a.HasServerPayload, &a.FirstServerPayloadNS, &a.LastServerPayloadNS
 		if fromClient(conn, p) {

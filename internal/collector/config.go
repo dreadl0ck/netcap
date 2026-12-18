@@ -180,6 +180,11 @@ type Config struct {
 
 	ConnectionSnapshotInterval time.Duration
 	ConnectionSnapshotPackets  uint64
+	// ConnectionScheduleIdle is the live wall-clock silence after which an interval
+	// schedule flushes the packet-time watermark. Zero selects 50ms. Negative disables it.
+	ConnectionScheduleIdle time.Duration
+	// ConnectionBarrierLatency, when set, receives each connection checkpoint barrier duration.
+	ConnectionBarrierLatency func(time.Duration)
 	// LiveMaintenanceInterval schedules ordered stream expiry independently of output snapshots.
 	// Zero selects one second; negative disables it. Offline replay never uses wall-clock maintenance.
 	LiveMaintenanceInterval time.Duration

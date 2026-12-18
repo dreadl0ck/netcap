@@ -85,6 +85,9 @@ func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultE
 		c.cleanup(false)
 		resultErr = c.liveCaptureResult(resultErr)
 	}()
+	if hooked, hookErr := c.replayLive(ctx); hooked {
+		return hookErr
+	}
 
 	// open interface in live mode
 	// snaplen, promiscuous mode, the timeout and the kernel buffer can be configured over the collector instance
@@ -128,6 +131,8 @@ func (c *Collector) CollectLive(iface, bpf string, ctx context.Context) (resultE
 	if err = c.initialize(true); err != nil {
 		return err
 	}
+	stopIdle := c.startConnectionScheduleIdleFlush()
+	defer close(stopIdle)
 	defer func() {
 		handleMu.Lock()
 		defer handleMu.Unlock()

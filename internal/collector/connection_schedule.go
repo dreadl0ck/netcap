@@ -17,11 +17,18 @@ type connectionSchedule struct {
 	watermark      time.Time
 	next           time.Time
 	protocolCounts *aggregate.Store
+	// seeded is set from the first admitted packet so a checkpoint never
+	// observes a zero watermark.
+	seeded         bool
+	lastSnapshotAt time.Time
+	lastAvailable  uint64
+	lastAdmitWall  time.Time
+	idleFlushed    bool
 }
 
 func (c *Collector) validateConnectionSchedule() error {
-	if c.config.DecoderConfig.ProtocolEvidence && c.captureKind != "file" {
-		return fmt.Errorf("protocol evidence requires file capture")
+	if c.config.DecoderConfig.ProtocolEvidence && c.captureKind != "file" && c.captureKind != "live" {
+		return fmt.Errorf("protocol evidence requires file or live capture")
 	}
 	if c.config.DecoderConfig.ProtocolEvidence && c.config.DecoderConfig.CSV {
 		return fmt.Errorf("protocol evidence requires protobuf or JSON output")
@@ -30,16 +37,27 @@ func (c *Collector) validateConnectionSchedule() error {
 		return fmt.Errorf("connection prefix must be between 0 and %d packets", packet.MaxConnectionPrefix)
 	}
 	d, n := c.config.ConnectionSnapshotInterval, c.config.ConnectionSnapshotPackets
-	if c.config.DecoderConfig.DeviceProfileSnapshots && (d == 0 && n == 0 || c.config.DecoderConfig.CSV || c.config.DecoderConfig.Null) {
+	offline := c.captureKind == "file"
+	if c.config.DecoderConfig.DeviceProfileSnapshots && (d == 0 && n == 0 || c.config.DecoderConfig.CSV || c.config.DecoderConfig.Null || !offline) {
 		return fmt.Errorf("device profile snapshots require an offline Connection schedule and protobuf or JSON output")
 	}
 	if d == 0 && n == 0 {
 		return nil
 	}
-	if d < 0 || (d > 0 && n > 0) || c.captureKind != "file" {
-		return fmt.Errorf("connection snapshots require file capture and one positive interval or packet count")
+	return c.validateSnapshotShape(d, n, offline)
+}
+
+func (c *Collector) validateSnapshotShape(interval time.Duration, packets uint64, offline bool) error {
+	switch {
+	case interval < 0 || (interval > 0 && packets > 0):
+		return fmt.Errorf("connection snapshots require one positive interval or packet count")
+	case packets > 0 && !offline:
+		return fmt.Errorf("packet-count connection snapshots require file capture")
+	case interval > 0 && !offline && c.captureKind != "live":
+		return fmt.Errorf("interval connection snapshots require file or live capture")
+	default:
+		return nil
 	}
-	return nil
 }
 
 func (c *Collector) bindConnectionSchedule() error {
@@ -83,6 +101,15 @@ func (c *Collector) bindConnectionSchedule() error {
 
 // dispatchMu keeps future packets out until every worker has drained this prefix.
 func (c *Collector) snapshotConnections(reason string, at time.Time, available uint64) bool {
+	started := time.Now()
+	ok := c.barrierConnections(reason, at, available)
+	if c.config.ConnectionBarrierLatency != nil {
+		c.config.ConnectionBarrierLatency(time.Since(started))
+	}
+	return ok
+}
+
+func (c *Collector) barrierConnections(reason string, at time.Time, available uint64) bool {
 	acks := make([]chan struct{}, len(c.workers))
 	for i, w := range c.workers {
 		acks[i] = make(chan struct{})
@@ -116,11 +143,38 @@ func (c *Collector) snapshotConnections(reason string, at time.Time, available u
 // available is the source record whose admission made the boundary visible.
 func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final bool, available uint64) {
 	s := &c.snapshots
-	mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: available, Reason: reason, Final: final}
-	if !s.watermark.IsZero() {
-		mark.HasWatermark = true
-		mark.WatermarkNS = s.watermark.UnixNano()
-		mark.SnapshotAtNS = at.UnixNano()
+	available = s.scheduleAvailable(available)
+	if !s.lastSnapshotAt.IsZero() && (at.IsZero() || at.Before(s.lastSnapshotAt)) {
+		at = s.lastSnapshotAt
+	}
+	if s.watermark.IsZero() {
+		s.watermark = at
+	}
+	if s.watermark.IsZero() {
+		s.watermark = time.Unix(0, 1)
+	}
+	if at.IsZero() {
+		at = s.watermark
+	}
+	if at.UnixNano() <= 0 {
+		at = time.Unix(0, 1)
+	}
+	if available < s.lastAvailable {
+		available = s.lastAvailable
+	}
+	s.lastSnapshotAt = at
+	s.lastAvailable = available
+	mark := &types.ConnectionCheckpoint{
+		InputPacketOrdinal:          s.ordinal,
+		AvailableInputPacketOrdinal: available,
+		Reason:                      reason,
+		Final:                       final,
+		HasWatermark:                true,
+		WatermarkNS:                 s.watermark.UnixNano(),
+		SnapshotAtNS:                at.UnixNano(),
+	}
+	if mark.WatermarkNS <= 0 {
+		mark.WatermarkNS = mark.SnapshotAtNS
 	}
 	s.decoder.Checkpoint = mark
 	if s.devices != nil {
@@ -128,22 +182,57 @@ func (c *Collector) setConnectionCheckpoint(reason string, at time.Time, final b
 	}
 }
 
+func (s *connectionSchedule) scheduleAvailable(available uint64) uint64 {
+	if available == 0 {
+		available = s.ordinal
+	}
+	if available == 0 {
+		return 1
+	}
+	return available
+}
+
 func (c *Collector) beforeSnapshotPacket(at time.Time, known bool) bool {
 	s := &c.snapshots
+	if !s.seeded {
+		return c.seedSnapshotClock(at, known)
+	}
+	if interval := c.config.ConnectionSnapshotInterval; interval > 0 && s.next.IsZero() && known && !at.IsZero() {
+		s.next = at.Add(interval)
+		if at.After(s.watermark) {
+			s.watermark = at
+		}
+		return true
+	}
 	if !known || !at.After(s.watermark) {
 		return true
 	}
-	if interval := c.config.ConnectionSnapshotInterval; interval > 0 {
-		if s.next.IsZero() {
-			s.next = at.Add(interval)
-		} else if !at.Before(s.next) {
-			if !c.snapshotConnections("interval", s.next, s.available) {
-				return false
-			}
-			// Skip empty ticks without walking long capture gaps.
-			s.next = at.Add(interval - at.Sub(s.next)%interval)
+	if interval := c.config.ConnectionSnapshotInterval; interval > 0 && !s.next.IsZero() && !at.Before(s.next) {
+		if !c.snapshotConnections("interval", s.next, s.available) {
+			return false
 		}
+		// Skip empty ticks without walking long capture gaps.
+		s.next = at.Add(interval - at.Sub(s.next)%interval)
 	}
 	s.watermark = at
+	return true
+}
+
+// seedSnapshotClock anchors the schedule to the first admitted packet.
+// A zero capture timestamp still yields a positive watermark so later rows
+// cannot start at SnapshotAtNS 0.
+func (c *Collector) seedSnapshotClock(at time.Time, known bool) bool {
+	s := &c.snapshots
+	s.seeded = true
+	seeded := at
+	if seeded.IsZero() {
+		seeded = time.Unix(0, 1)
+	}
+	s.watermark = seeded
+	if known && !at.IsZero() {
+		if interval := c.config.ConnectionSnapshotInterval; interval > 0 {
+			s.next = at.Add(interval)
+		}
+	}
 	return true
 }
