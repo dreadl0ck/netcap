@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -46,6 +46,7 @@ import {
   Alert as MuiAlert,
   Snackbar,
   IconButton,
+  Stack,
 } from '@mui/material';
 // MUI 7's Grid ignores item/xs; GridLegacy keeps the v5 API these pages use.
 import Grid from '@mui/material/GridLegacy';
@@ -66,7 +67,8 @@ import Layout from '../components/Layout';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
-import { Alert, GroupedAlert, AlertStatsResponse, formatBytes } from '../lib/api';
+import RecordDetail, { ChipList, DetailSection, MoreDetails } from '../components/RecordDetail';
+import { Alert, GroupedAlert, AlertStatsResponse } from '../lib/api';
 import { useNetcapApi, useIsMobile } from '../hooks';
 
 import { FilterExpressionBlock } from '../components/FilterExpressionHighlight';
@@ -132,12 +134,6 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
     { refreshInterval: 10000, shouldRetryOnError: false },
   );
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
-
-  // Compute selected file from status and inputFiles
-  const selectedFile = useMemo(() => {
-    if (!status?.outputDir || !inputFiles) return null;
-    return inputFiles.find(f => f.path === status.outputDir) || null;
-  }, [status?.outputDir, inputFiles]);
 
   // Fetch grouped alerts
   const { data: groupedAlertsData, error } = useSWR(
@@ -328,49 +324,21 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_d413445dc7844e3a4ec6")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
+  );
+
+  const renderGroupDetail = (group: (typeof groups)[number]) => (
+    <Box sx={{ px: { xs: 0, md: 2 } }}><RecordDetail fields={[
+        { label: i18nText("ui:m_a02602e322c10d1a5449"), value: group.description, wide: true },
+        { label: rawCode('MITRE ATT&CK'), value: group.mitre && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{group.mitre.split(',').map((mitre) => <Chip key={mitre.trim()} label={mitre.trim()} size="small" color="warning" />)}</Box> },
+        { label: i18nText("ui:m_4fa91dff396e8dd135c1"), value: group.uniqueSrcIPs.length },
+        { label: i18nText("ui:m_b210b2fb9f727c5ed24f"), value: group.uniqueDstIPs.length },
+        { label: i18nText("ui:m_f18493203543b86d8aea"), value: group.threshold > 0 && i18nRichText("ui:m_bbe66995f187c4d85bff", { arg0: group.threshold, arg1: group.thresholdWindow, tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag1: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> }) },
+      ]}>{(group.uniqueSrcIPs.length > 0 || group.uniqueDstIPs.length > 0 || group.uniqueSrcPorts.length > 0 || group.uniqueDstPorts.length > 0 || group.ruleExpression) && <MoreDetails><Stack spacing={1.5}>{group.uniqueSrcIPs.length > 0 && <Box><Typography variant="caption" color="text.secondary">{i18nRichText("ui:m_799713ee073e034bfddf", { arg0: group.uniqueSrcIPs.length })}</Typography><ChipList items={group.uniqueSrcIPs} limit={10} /></Box>}{group.uniqueDstIPs.length > 0 && <Box><Typography variant="caption" color="text.secondary">{i18nRichText("ui:m_409eb164227b2121213d", { arg0: group.uniqueDstIPs.length })}</Typography><ChipList items={group.uniqueDstIPs} limit={10} /></Box>}{(group.uniqueSrcPorts.length > 0 || group.uniqueDstPorts.length > 0) && <Box><Typography variant="caption" color="text.secondary">{i18nRichText("ui:m_4790572cc2081c3b5516", { arg0: group.uniqueSrcPorts.length, arg1: group.uniqueDstPorts.length })}</Typography><ChipList items={[...group.uniqueSrcPorts, ...group.uniqueDstPorts]} limit={20} /></Box>}{group.ruleExpression && <Box><Typography variant="caption" color="text.secondary">{i18nText("ui:m_edcc62c2a8de54c01945")}</Typography><FilterExpressionBlock expression={group.ruleExpression} sx={{ mt: 0.5, p: 1.5 }} /></Box>}</Stack></MoreDetails>}</RecordDetail><GroupAlerts groupId={group.groupId} count={group.count} kind={alertKind} onView={handleViewDetails} /></Box>
   );
 
   return (
-    <Layout title={i18nText("ui:m_451e6181764a06e7c139")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{offlineHistory?.evaluations.some(report => report.status !== 'complete') && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_49618d0c10d77081350b")}</MuiAlert>}{(groupedAlertsData?.skippedOversizedAlerts ?? 0) > 0 && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_2b500365c4a97ed05a4f", { arg0: groupedAlertsData?.skippedOversizedAlerts ?? 0 })}</MuiAlert>}{offlineHistoryError && offlineHistoryError.status !== 404 && offlineHistoryError.status !== 409 && <MuiAlert severity="error" sx={{ mb: 2 }}>{i18nRichText("ui:m_1a51b1fa92b0c5f873fa", { arg0: renderError(offlineHistoryError) })}</MuiAlert>}<Box sx={{ 
-          display: 'flex', 
-          flexDirection: { xs: 'column', md: 'row' },
-          justifyContent: 'space-between', 
-          alignItems: { xs: 'stretch', md: 'flex-start' }, 
-          gap: 2,
-          mb: 3 
-        }}><Box sx={{ minWidth: 0, flex: 1 }}>{selectedFile && (
-              <Box sx={{ 
-                display: 'flex', 
-                gap: { xs: 1, sm: 1.5 }, 
-                alignItems: 'center', 
-                mt: 1,
-                flexWrap: 'wrap'
-              }}><Typography variant="body1" fontWeight="medium">
-                  {i18nRichText("ui:m_108b30ec5d9fba5e66b8", { arg0: totalCount })}
-                </Typography><Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
-                  {i18nText("ui:m_500d5a66ed6c66e71b80")}
-                </Typography><Chip label={selectedFile.name}
-                  size="small"
-                  sx={{ 
-                    fontFamily: 'monospace', 
-                    fontSize: { xs: '0.7rem', sm: '0.8rem' },
-                    maxWidth: { xs: '200px', sm: '400px' },
-                    '& .MuiChip-label': {
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }
-                  }} /><Chip label={formatBytes(selectedFile.size)}
-                  size="small"
-                  variant="outlined"
-                  sx={{ fontSize: '0.75rem' }} /></Box>
-            )}</Box><Box sx={{ 
-            display: 'flex', 
-            gap: 1,
-            flexWrap: 'wrap',
-            justifyContent: { xs: 'stretch', md: 'flex-end' }
-          }}><Button data-learn={i18nText("ui:m_94d69d96ded302a37efd")}
-              variant={showResolved ? "contained" : "outlined"}
+    <Layout title={i18nText("ui:m_451e6181764a06e7c139")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{offlineHistory?.evaluations.some(report => report.status !== 'complete') && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_49618d0c10d77081350b")}</MuiAlert>}{(groupedAlertsData?.skippedOversizedAlerts ?? 0) > 0 && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_2b500365c4a97ed05a4f", { arg0: groupedAlertsData?.skippedOversizedAlerts ?? 0 })}</MuiAlert>}{offlineHistoryError && offlineHistoryError.status !== 404 && offlineHistoryError.status !== 409 && <MuiAlert severity="error" sx={{ mb: 2 }}>{i18nRichText("ui:m_1a51b1fa92b0c5f873fa", { arg0: renderError(offlineHistoryError) })}</MuiAlert>}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}><Button variant={showResolved ? "contained" : "outlined"}
               startIcon={<FilterAltIcon />} 
               onClick={() => { setShowResolved(!showResolved); setPage(0); }}
               size="small"
@@ -378,14 +346,13 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
               startIcon={<FilterAltIcon />}
               onClick={() => { setShowInventory(!showInventory); setPage(0); }}
               size="small"
-              sx={{ flex: { xs: 1, sm: 'none' } }}>{showInventory ? i18nText("ui:m_93fb8662cab0f6871021") : i18nText("ui:m_ff4c032ec3a05f603be4", { arg0: (stats?.byKind?.inventory ?? 0).toLocaleString(getUILocale()) })}</Button><Button data-learn={i18nText("ui:m_a3d69e25d47882759349")}
-              variant="outlined" 
+              sx={{ flex: { xs: 1, sm: 'none' } }}>{showInventory ? i18nText("ui:m_93fb8662cab0f6871021") : i18nText("ui:m_ff4c032ec3a05f603be4", { arg0: (stats?.byKind?.inventory ?? 0).toLocaleString(getUILocale()) })}</Button><Button variant="outlined" 
               startIcon={<RefreshIcon />} 
               onClick={handleRefresh}
               size="small"
               sx={{ flex: { xs: 1, sm: 'none' } }}>
               {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
-            </Button><Button data-learn={i18nText("ui:m_1ece4019ce6aa19d7799")}
+            </Button><Button data-learn={i18nText("ui:m_0034dc69eb852e1c5cda")}
               variant="outlined" 
               color="error" 
               startIcon={<DeleteIcon />} 
@@ -394,11 +361,11 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
               size="small"
               sx={{ flex: { xs: 1, sm: 'none' } }}>
               {i18nText("ui:m_0cb3d73ec88de1474e7b")}
-            </Button></Box></Box>{error && (
+            </Button></Box>{error && (
           <MuiAlert severity="error" sx={{ mb: 2 }}>
             {i18nRichText("ui:m_d1fec055a51de9318b59", { arg0: renderError(error) })}
           </MuiAlert>
-        )}<FormControl size="small" sx={{ mb: 2, minWidth: 240 }}><InputLabel id="finding-class-label">{i18nText("ui:m_ce0227fef732712341e3")}</InputLabel><Select labelId="finding-class-label" label={i18nText("ui:m_ce0227fef732712341e3")} value={classificationFilter} onChange={event => { setClassificationFilter(event.target.value); setPage(0); }}><MenuItem value="">{i18nText("ui:m_7543b75b9150514fd1a1")}</MenuItem><MenuItem value="indicator-match">{i18nText("ui:m_4927de4ce6e603ca7260")}</MenuItem><MenuItem value="behavioral-suspicion">{i18nText("ui:m_252e1f238d91fa786162")}</MenuItem><MenuItem value="policy-observation">{i18nText("ui:m_6d9badd743a5785976f6")}</MenuItem></Select></FormControl>{/* Statistics Cards */}{stats && (
+        )}{/* Statistics Cards */}{stats && (
           <Box sx={{ mb: 2 }}><StatBoxGrid>
             <StatBox icon={null} label={i18nText("ui:m_bd3b66813b0e0d1b31ac")} value={stats.totalAlerts} />
             <StatBox icon={null} label={i18nText("ui:m_0b6c65025445659a60b3")} value={stats.criticalAlerts} />
@@ -411,27 +378,19 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
               ))}
             </Box>
           )}</Box>
-        )}{/* Filters */}<Paper sx={{ p: 2, mb: 2 }}><Grid container spacing={2} alignItems="center"><Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_2c83187c8d6ef78ec584")}</InputLabel><Select data-learn={i18nText("ui:m_56caae8fe9d03f61f020")}
-                  value={severityFilter}
+        )}{/* Filters */}<Paper sx={{ p: 2, mb: 2 }}><Grid container spacing={2} alignItems="center"><Grid item xs={12} sm={4}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_2c83187c8d6ef78ec584")}</InputLabel><Select value={severityFilter}
                   label={i18nText("ui:m_2c83187c8d6ef78ec584")}
                   onChange={(e) => {
                     setSeverityFilter(e.target.value);
                     setPage(0);
-                  }}><MenuItem value="">{i18nText("ui:m_348cb66057ba9fd3babc")}</MenuItem><MenuItem value="info">{i18nText("ui:m_e23ead341eca901e52be")}</MenuItem><MenuItem value="low">{i18nText("ui:m_f421fc8ad1242ca9d49f")}</MenuItem><MenuItem value="medium">{i18nText("ui:m_793aaa27ac92c4e93090")}</MenuItem><MenuItem value="high">{i18nText("ui:m_222fd33d915d779d6af3")}</MenuItem><MenuItem value="critical">{i18nText("ui:m_fa8cf458bd646a3d049e")}</MenuItem></Select></FormControl></Grid><Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_2cbe86c7c53f33f1b4c8")}</InputLabel><Select data-learn={i18nText("ui:m_2cee6ae9f14d25e958ff")}
-                  value={ruleFilter}
+                  }}><MenuItem value="">{i18nText("ui:m_348cb66057ba9fd3babc")}</MenuItem><MenuItem value="info">{i18nText("ui:m_e23ead341eca901e52be")}</MenuItem><MenuItem value="low">{i18nText("ui:m_f421fc8ad1242ca9d49f")}</MenuItem><MenuItem value="medium">{i18nText("ui:m_793aaa27ac92c4e93090")}</MenuItem><MenuItem value="high">{i18nText("ui:m_222fd33d915d779d6af3")}</MenuItem><MenuItem value="critical">{i18nText("ui:m_fa8cf458bd646a3d049e")}</MenuItem></Select></FormControl></Grid><Grid item xs={12} sm={4}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_2cbe86c7c53f33f1b4c8")}</InputLabel><Select value={ruleFilter}
                   label={i18nText("ui:m_2cbe86c7c53f33f1b4c8")}
                   onChange={(e) => {
                     setRuleFilter(e.target.value);
                     setPage(0);
                   }}><MenuItem value="">{i18nText("ui:m_cd3ecfc631ecc41922b4")}</MenuItem>{uniqueRules.map((rule) => (
                     <MenuItem key={rule} value={rule}>{rule}</MenuItem>
-                  ))}</Select></FormControl></Grid><Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_b662f864c87d05763b4d")}</InputLabel><Select data-learn={i18nText("ui:m_2d2efcf5c8f01db39e49")}
-                  value={sortBy}
-                  label={i18nText("ui:m_b662f864c87d05763b4d")}
-                  onChange={(e) => setSortBy(e.target.value as 'count' | 'lastSeen' | 'firstSeen' | 'severity')}><MenuItem value="lastSeen">{i18nText("ui:m_b5d1cbf759286ef6d5c9")}</MenuItem><MenuItem value="firstSeen">{i18nText("ui:m_e7368473dd089d37c0a2")}</MenuItem><MenuItem value="count">{i18nText("ui:m_9cc2c6f927f2cbb0421c")}</MenuItem><MenuItem value="severity">{i18nText("ui:m_d1de98cbf475009ee57d")}</MenuItem></Select></FormControl></Grid><Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>{i18nText("ui:m_e47f31c8ff75b06da2d6")}</InputLabel><Select data-learn={i18nText("ui:m_a10eb80a064c233508e4")}
-                  value={sortOrder}
-                  label={i18nText("ui:m_e47f31c8ff75b06da2d6")}
-                  onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}><MenuItem value="desc">{i18nText("ui:m_81b9877e1ef78776e7fb")}</MenuItem><MenuItem value="asc">{i18nText("ui:m_078698fd3381a74bad23")}</MenuItem></Select></FormControl></Grid></Grid></Paper>{/* Grouped Alerts Table */}<ResponsiveDataView data={groups}
+                  ))}</Select></FormControl></Grid><Grid item xs={12} sm={4}><FormControl fullWidth size="small"><InputLabel id="finding-class-label">{i18nText("ui:m_ce0227fef732712341e3")}</InputLabel><Select labelId="finding-class-label" label={i18nText("ui:m_ce0227fef732712341e3")} value={classificationFilter} onChange={event => { setClassificationFilter(event.target.value); setPage(0); }}><MenuItem value="">{i18nText("ui:m_7543b75b9150514fd1a1")}</MenuItem><MenuItem value="indicator-match">{i18nText("ui:m_4927de4ce6e603ca7260")}</MenuItem><MenuItem value="behavioral-suspicion">{i18nText("ui:m_252e1f238d91fa786162")}</MenuItem><MenuItem value="policy-observation">{i18nText("ui:m_6d9badd743a5785976f6")}</MenuItem></Select></FormControl></Grid></Grid></Paper>{/* Grouped Alerts Table */}<ResponsiveDataView data={groups}
           totalCount={groupCount}
           page={page}
           rowsPerPage={rowsPerPage}
@@ -444,6 +403,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
             const groupKey = group.groupId;
             setExpandedGroup(expandedGroup === groupKey ? null : groupKey);
           }}
+          renderCardDetail={(group) => expandedGroup === group.groupId ? renderGroupDetail(group) : null}
           renderCard={(group) => (
             <Card variant="outlined"><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}><Box display="flex" alignItems="center" gap={1} mb={0.5}><Chip label={group.severity.toUpperCase()} size="small" color={getSeverityColor(group.severity) as any} /><Chip label={i18nText("ui:m_c81c321b7df174588572", { arg0: group.count.toLocaleString(getUILocale()) })}
                     size="small"
@@ -524,7 +484,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                                 ))}{group.tags.length > 2 && (
                                   <Chip label={`+${group.tags.length - 2}`} size="small" variant="outlined" />
                                 )}</Box></TableCell><TableCell><Box sx={{ display: 'flex', gap: 0.5 }}>{group.resolved ? (
-                                  <Tooltip title={i18nText("ui:m_9b3c382b6c1a611357d6")}><IconButton data-learn={i18nText("ui:m_33bf7480c073e5d22831")}
+                                  <Tooltip title={i18nText("ui:m_9b3c382b6c1a611357d6")}><IconButton aria-label={i18nText("ui:m_9b3c382b6c1a611357d6")}
                                       size="small"
                                       color="default"
                                       onClick={(e) => {
@@ -533,7 +493,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                                       }}
                                        disabled={status?.readOnly || resolvingGroups.has(group.groupId)}><UndoIcon fontSize="small" /></IconButton></Tooltip>
                                 ) : (
-                                  <Tooltip title={i18nText("ui:m_3a6ca6a59b03b40a01b4")}><IconButton data-learn={i18nText("ui:m_d1637304822bf48b6b3d")}
+                                  <Tooltip title={i18nText("ui:m_3a6ca6a59b03b40a01b4")}><IconButton aria-label={i18nText("ui:m_3a6ca6a59b03b40a01b4")}
                                       size="small"
                                       color="success"
                                       onClick={(e) => {
@@ -542,74 +502,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                                       }}
                                        disabled={status?.readOnly || resolvingGroups.has(group.groupId)}><CheckIcon fontSize="small" /></IconButton></Tooltip>
                                 )}</Box></TableCell></TableRow>{/* Expanded Details */}{isExpanded && (
-                            <TableRow><TableCell colSpan={10} sx={{ backgroundColor: 'action.hover', py: 2 }}><Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, px: 2 }}><Typography variant="subtitle2" fontWeight="bold">
-                                    {i18nText("ui:m_be2ebd0da19653315021")}
-                                  </Typography><Grid container spacing={2}><Grid item xs={12} md={6}><Typography variant="caption" color="text.secondary" display="block">
-                                        {i18nText("ui:m_a02602e322c10d1a5449")}
-                                      </Typography><Typography variant="body2">{group.description}</Typography></Grid>{group.mitre && (
-                                      <Grid item xs={12} md={6}><Typography variant="caption" color="text.secondary" display="block">MITRE ATT&CK
-                                        </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{group.mitre.split(',').map((mitre) => (
-                                            <Chip key={mitre.trim()} label={mitre.trim()} size="small" color="warning" />
-                                          ))}</Box></Grid>
-                                    )}{group.threshold > 0 && (
-                                      <Grid item xs={12} md={6}><Typography variant="caption" color="text.secondary" display="block">
-                                          {i18nText("ui:m_f18493203543b86d8aea")}
-                                        </Typography><Paper sx={{
-                                            p: 1,
-                                            mt: 0.5,
-                                            backgroundColor: 'background.paper',
-                                            border: 1,
-                                            borderColor: 'primary.main',
-                                          }}><Typography variant="body2" sx={{ fontSize: '0.8rem' }}>
-                                            {i18nRichText("ui:m_bbe66995f187c4d85bff", { arg0: group.threshold, arg1: group.thresholdWindow, tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag1: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}
-                                          </Typography></Paper></Grid>
-                                    )}{group.uniqueSrcIPs.length > 0 && (
-                                      <Grid item xs={12} md={6}><Typography variant="caption" color="text.secondary" display="block">
-                                          {i18nRichText("ui:m_799713ee073e034bfddf", { arg0: group.uniqueSrcIPs.length })}
-                                        </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{group.uniqueSrcIPs.slice(0, 10).map((ip) => (
-                                            <Chip key={ip}
-                                              label={ip}
-                                              size="small"
-                                              variant="outlined"
-                                              sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }} />
-                                          ))}{group.uniqueSrcIPs.length > 10 && (
-                                            <Chip label={i18nText("ui:m_5000f686d6d8f94a73f9", { arg0: group.uniqueSrcIPs.length - 10 })}
-                                              size="small"
-                                              variant="outlined" />
-                                          )}</Box></Grid>
-                                    )}{group.uniqueDstIPs.length > 0 && (
-                                      <Grid item xs={12} md={6}><Typography variant="caption" color="text.secondary" display="block">
-                                          {i18nRichText("ui:m_409eb164227b2121213d", { arg0: group.uniqueDstIPs.length })}
-                                        </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{group.uniqueDstIPs.slice(0, 10).map((ip) => (
-                                            <Chip key={ip}
-                                              label={ip}
-                                              size="small"
-                                              variant="outlined"
-                                              sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }} />
-                                          ))}{group.uniqueDstIPs.length > 10 && (
-                                            <Chip label={i18nText("ui:m_5000f686d6d8f94a73f9", { arg0: group.uniqueDstIPs.length - 10 })}
-                                              size="small"
-                                              variant="outlined" />
-                                          )}</Box></Grid>
-                                    )}{(group.uniqueSrcPorts.length > 0 || group.uniqueDstPorts.length > 0) && (
-                                      <Grid item xs={12}><Typography variant="caption" color="text.secondary" display="block">
-                                          {i18nRichText("ui:m_4790572cc2081c3b5516", { arg0: group.uniqueSrcPorts.length, arg1: group.uniqueDstPorts.length })}
-                                        </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{[...group.uniqueSrcPorts, ...group.uniqueDstPorts].slice(0, 20).map((port, idx) => (
-                                            <Chip key={`${port}-${idx}`}
-                                              label={port}
-                                              size="small"
-                                              variant="outlined"
-                                              sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }} />
-                                          ))}</Box></Grid>
-                                    )}{group.ruleExpression && (
-                                      <Grid item xs={12}><Typography variant="caption" color="text.secondary" display="block">
-                                          {i18nText("ui:m_edcc62c2a8de54c01945")}
-                                        </Typography><FilterExpressionBlock expression={group.ruleExpression}
-                                          sx={{
-                                            mt: 0.5,
-                                            p: 1.5,
-                                          }} /></Grid>
-                                    )}</Grid><GroupAlerts groupId={group.groupId} count={group.count} kind={alertKind} onView={handleViewDetails} /></Box></TableCell></TableRow>
+                            <TableRow><TableCell colSpan={10} sx={{ backgroundColor: 'action.hover', py: 2 }}>{renderGroupDetail(group)}</TableCell></TableRow>
                           )}</>
                       );
                     })
@@ -622,74 +515,18 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                 <IconButton onClick={() => setDetailsDialogOpen(false)} edge="end"><CloseIcon /></IconButton>
               ) })}
             </Box></DialogTitle><DialogContent>{selectedAlert && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}><NetworkDetectionEvidence alert={selectedAlert} />{selectedAlert.recordType === 'NetworkDetection' && renderEvidenceActions?.(selectedAlert)}{selectorForAlert(selectedAlert.recordType, selectedAlert.matchedRecord) && <RelatedEvidence selector={selectorForAlert(selectedAlert.recordType, selectedAlert.matchedRecord)} />}<Box><Typography variant="subtitle2" color="text.secondary">
-                    {i18nText("ui:m_f68524a5a2e8c875738d")}
-                  </Typography><Typography variant="body1">{formatTimestamp(selectedAlert.timestamp, 'nanoseconds')}</Typography></Box><Box><Typography variant="subtitle2" color="text.secondary">
-                    {i18nText("ui:m_752576a3b0b2dca4ab6a")}
-                  </Typography><Typography variant="body1" fontWeight="medium">{selectedAlert.ruleName}</Typography></Box><Box><Typography variant="subtitle2" color="text.secondary">
-                    {i18nText("ui:m_a02602e322c10d1a5449")}
-                  </Typography><Typography variant="body1">{selectedAlert.description}</Typography></Box><Box><Typography variant="subtitle2" color="text.secondary">
-                    {i18nText("ui:m_d1de98cbf475009ee57d")}
-                  </Typography><Chip label={selectedAlert.severity.toUpperCase()}
-                    color={getSeverityColor(selectedAlert.severity) as any} /></Box><Box><Typography variant="subtitle2" color="text.secondary">
-                    {i18nText("ui:m_21e984a0c1b0479051bc")}
-                  </Typography><Typography variant="body1">{recordTypeLabel(selectedAlert.recordType)}</Typography></Box>{selectedAlert.ruleExpression && (
-                  <Box><Typography variant="subtitle2" color="text.secondary">
-                      {i18nText("ui:m_edcc62c2a8de54c01945")}
-                    </Typography><FilterExpressionBlock expression={selectedAlert.ruleExpression}
-                      sx={{ backgroundColor: 'background.default' }} /></Box>
-                )}{selectedAlert.threshold > 0 && (
-                  <Box><Typography variant="subtitle2" color="text.secondary">
-                      {i18nText("ui:m_f18493203543b86d8aea")}
-                    </Typography><Paper sx={{
-                        p: 1.5,
-                        backgroundColor: 'action.hover',
-                        border: 1,
-                        borderColor: 'primary.main',
-                      }}><Typography variant="body2" sx={{ mb: 0.5 }}>
-                        {i18nRichText("ui:m_34c77a44b73fb194fd79", { arg0: selectedAlert.threshold, tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}
-                      </Typography><Typography variant="body2">
-                        {i18nRichText("ui:m_74f881b9b70d1adeb8f7", { arg0: selectedAlert.thresholdWindow, tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}
-                      </Typography><Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-                        {i18nRichText("ui:m_6960f89f241719ebeb3c", { arg0: selectedAlert.threshold, arg1: selectedAlert.thresholdWindow })}
-                      </Typography></Paper></Box>
-                )}<Grid container spacing={2}><Grid item xs={6}><Typography variant="subtitle2" color="text.secondary">
-                      {i18nText("ui:m_e540837f52427c6b32ef")}
-                    </Typography><Typography variant="body1"
-                      sx={{ fontFamily: 'monospace', fontSize: '0.9rem' }}>{selectedAlert.srcIP || '-'}</Typography></Grid><Grid item xs={6}><Typography variant="subtitle2" color="text.secondary">
-                      {i18nText("ui:m_c687f3a957a05117cce7")}
-                    </Typography><Typography variant="body1"
-                      sx={{ fontFamily: 'monospace', fontSize: '0.9rem' }}>{selectedAlert.dstIP || '-'}</Typography></Grid></Grid>{selectedAlert.mitre && (
-                  <Box><Typography variant="subtitle2" color="text.secondary">MITRE ATT&CK
-                    </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{selectedAlert.mitre.split(',').map((mitre) => (
-                        <Chip key={mitre.trim()} label={mitre.trim()} size="small" color="warning" />
-                      ))}</Box></Box>
-                )}{(selectedAlert.tags || []).length > 0 && (
-                  <Box><Typography variant="subtitle2" color="text.secondary">
-                      {i18nText("ui:m_47846a266ab7374ce1aa")}
-                    </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>{(selectedAlert.tags || []).map((tag) => (
-                        <Chip key={tag} label={tag} size="small" />
-                      ))}</Box></Box>
-                )}{(selectedAlert.count ?? 0) > 1 && <Box><Typography variant="subtitle2" color="text.secondary">{i18nText("ui:m_c8f9cd63288678efe780", { arg0: selectedAlert.count })}</Typography>{selectedAlert.firstSeenNs && selectedAlert.lastSeenNs && <Typography variant="body2">{formatTimestamp(Number(selectedAlert.firstSeenNs), 'nanoseconds')} – {formatTimestamp(Number(selectedAlert.lastSeenNs), 'nanoseconds')}</Typography>}{(selectedAlert.examples || []).length > 0 && <Box component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, maxHeight: 240, overflow: 'auto' }}>{(selectedAlert.examples || []).join('\n')}</Box>}</Box>}{selectedAlert.groupedEvaluation && <Box><Typography variant="subtitle2">{i18nText("ui:m_d607679de2b23948c496")}</Typography><Typography variant="body2">{i18nRichText("ui:m_79f12a5a00887e8b8f2d", { arg0: selectedAlert.groupedEvaluation.count, arg1: selectedAlert.groupedEvaluation.ruleId })}</Typography><Box component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(selectedAlert.groupedEvaluation, null, 2)}</Box></Box>}{selectedAlert.matchedRecord && (
-                  <Box><Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                      {i18nText("ui:m_8771965c4afc3da2f3e2")}
-                    </Typography><Paper sx={{
-                        p: 2,
-                        backgroundColor: 'background.default',
-                        overflow: 'auto',
-                        maxHeight: 300,
-                      }}><pre style={{
-                          margin: 0,
-                          fontFamily: 'monospace',
-                          fontSize: '0.85rem',
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                        }}
+              <Stack spacing={2}><RecordDetail chips={<><Chip label={selectedAlert.severity.toUpperCase()} size="small" color={getSeverityColor(selectedAlert.severity) as any} /><Typography variant="subtitle1" fontWeight="medium" sx={{ overflowWrap: 'anywhere' }}>{selectedAlert.ruleName}</Typography><Typography variant="body2" color="text.secondary">{formatTimestamp(selectedAlert.timestamp, 'nanoseconds')}</Typography><Typography variant="body2" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{selectedAlert.srcIP || selectedAlert.deviceMAC || '-'} → {selectedAlert.dstIP || '-'}</Typography></>} fields={[
+                  { label: i18nText("ui:m_a02602e322c10d1a5449"), value: selectedAlert.description, wide: true },
+                  { label: i18nText("ui:m_21e984a0c1b0479051bc"), value: recordTypeLabel(selectedAlert.recordType) },
+                  { label: rawCode('MITRE ATT&CK'), value: selectedAlert.mitre && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{selectedAlert.mitre.split(',').map((mitre) => <Chip key={mitre.trim()} label={mitre.trim()} size="small" color="warning" />)}</Box> },
+                  { label: i18nText("ui:m_ebfc96a40a858f44ad35"), value: selectedAlert.threshold > 0 && i18nRichText("ui:m_bbe66995f187c4d85bff", { arg0: selectedAlert.threshold, arg1: selectedAlert.thresholdWindow, tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag1: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> }) },
+                  { label: (selectedAlert.count ?? 0) > 1 ? i18nText("ui:m_c8f9cd63288678efe780", { arg0: selectedAlert.count }) : '', value: (selectedAlert.count ?? 0) > 1 && selectedAlert.firstSeenNs && selectedAlert.lastSeenNs && `${formatTimestamp(Number(selectedAlert.firstSeenNs), 'nanoseconds')} – ${formatTimestamp(Number(selectedAlert.lastSeenNs), 'nanoseconds')}` },
+                  { label: i18nText("ui:m_47846a266ab7374ce1aa"), value: (selectedAlert.tags || []).length > 0 && <ChipList items={selectedAlert.tags || []} mono={false} /> },
+                ]} /><NetworkDetectionEvidence alert={selectedAlert} />{selectedAlert.recordType === 'NetworkDetection' && renderEvidenceActions?.(selectedAlert)}{selectorForAlert(selectedAlert.recordType, selectedAlert.matchedRecord) && <RelatedEvidence selector={selectorForAlert(selectedAlert.recordType, selectedAlert.matchedRecord)} />}<Box>{(selectedAlert.examples || []).length > 0 && <DetailSection title={i18nText("ui:m_4c84495aa37ee1958949")} count={(selectedAlert.examples || []).length}><Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, maxHeight: 240, overflow: 'auto' }}>{(selectedAlert.examples || []).join('\n')}</Box></DetailSection>}{(selectedAlert.ruleExpression || selectedAlert.groupedEvaluation || selectedAlert.matchedRecord) && <DetailSection title={i18nText("ui:m_fd199c2042b777e8c6d0")}><Stack spacing={1.5}>{selectedAlert.ruleExpression && <Box><Typography variant="caption" color="text.secondary">{i18nText("ui:m_edcc62c2a8de54c01945")}</Typography><FilterExpressionBlock expression={selectedAlert.ruleExpression} sx={{ backgroundColor: 'background.default' }} /></Box>}{selectedAlert.groupedEvaluation && <Box><Typography variant="caption" color="text.secondary">{i18nText("ui:m_d607679de2b23948c496")} · {i18nRichText("ui:m_79f12a5a00887e8b8f2d", { arg0: selectedAlert.groupedEvaluation.count, arg1: selectedAlert.groupedEvaluation.ruleId })}</Typography><Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(selectedAlert.groupedEvaluation, null, 2)}</Box></Box>}{selectedAlert.matchedRecord && <Box><Typography variant="caption" color="text.secondary">{i18nText("ui:m_8771965c4afc3da2f3e2")}</Typography><Paper sx={{ p: 2, backgroundColor: 'background.default', overflow: 'auto', maxHeight: 300 }}><pre style={{ margin: 0, fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
                         dangerouslySetInnerHTML={{
                           __html: syntaxHighlightJSON(formatMatchedRecord(selectedAlert.matchedRecord))
-                        }} /></Paper></Box>
-                )}</Box>
-            )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_2622a207dff4b5c4caf5")} onClick={() => setDetailsDialogOpen(false)}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Snackbar for notifications */}<Snackbar open={snackbar.open}
+                        }} /></Paper></Box>}</Stack></DetailSection>}</Box></Stack>
+            )}</DialogContent><DialogActions><Button onClick={() => setDetailsDialogOpen(false)}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Snackbar for notifications */}<Snackbar open={snackbar.open}
           autoHideDuration={6000}
           onClose={() => setSnackbar({ ...snackbar, open: false })}><MuiAlert onClose={() => setSnackbar({ ...snackbar, open: false })}
             severity={snackbar.severity}

@@ -62,6 +62,7 @@ import FileSelectorHeader from '../components/FileSelectorHeader';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import ResponsiveDataView from '../components/ResponsiveDataView';
+import RecordDetail, { ChipList, DetailGrid, InfoTip, MoreDetails } from '../components/RecordDetail';
 import VulnerabilityReferences, { type VulnerabilityReference } from '../components/VulnerabilityReferences';
 import VulnerabilityKEV, { type KEVStatus } from '../components/VulnerabilityKEV';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -357,10 +358,39 @@ export default function VulnerabilitiesPage() {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_8268e2ba31e84d366d8e")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   if (error) return <Layout title={i18nText("ui:m_dcd77622dbed6480723d")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_d47fa33706b87799ca0e", { arg0: renderError(error) })}</Alert></Layout>;
+
+  // CVEs and exploits share one detail layout; only the type-specific fields differ.
+  const detailKind = tabValue === 0 ? 'cve' : 'exploit';
+  const renderVulnerabilityDetail = (row: any, kind: 'cve' | 'exploit') => {
+    const severityColor = row.severity === 'HIGH' ? 'error' : row.severity === 'MEDIUM' ? 'warning' : row.severity === 'LOW' ? 'info' : 'default';
+    return <RecordDetail chips={<><Typography variant="subtitle1" component="span" fontWeight="medium">{row.id}</Typography>{kind === 'cve' && <Chip label={row.severity || i18nText("ui:m_d5b7b36db002bbabbc09")} size="small" color={severityColor} />}</>}
+      actions={<>{row.software && <><Button variant="outlined" color="primary" size="small" startIcon={<AppsIcon />} endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />} onClick={() => handleSoftwareClick(getSoftwareSearchTerm(row.software))}>{i18nText("ui:m_cca6dfab136315dc85b4")}</Button><Button variant="outlined" color="info" size="small" startIcon={<CableIcon />} endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />} data-learn={i18nText("ui:m_cc401c14952b82ed21c3")}
+          onClick={() => row.software?.flows && row.software.flows.length > 0 ? handleViewConnectionsByFlow(row.software.flows) : handleViewConnections(getSoftwareSearchTerm(row.software))}>{i18nText("ui:m_ea20f031bdb1838bed13")}</Button></>}{row.affected > 0 && <Button variant="outlined" color="secondary" size="small" startIcon={<ComputerIcon />} onClick={handleViewAffectedHosts}>{i18nRichText("ui:m_b295d86666a050f912f1", { arg0: row.affected })}</Button>}</>}
+      fields={[
+        { label: i18nText("ui:m_a02602e322c10d1a5449"), wide: true, value: row.description },
+        { label: i18nText("ui:m_99c431556bb898cfc4c6"), value: getSoftwareDisplayName(row.software) },
+        { label: i18nText("ui:m_64a5b7f15bb9031725d4"), value: row.count },
+        { label: i18nText("ui:m_644712028d971ef007b5"), value: row.affected },
+        ...(kind === 'cve' ? [
+          { label: i18nText("ui:m_1fb01fda34b176f2fb1e"), value: row.v2Score },
+          { label: i18nText("ui:m_45e9d8b27b45cec7b186"), value: row.accessVector },
+        ] : [
+          { label: i18nText("ui:m_3da346bd3b7d84ce65d6"), value: row.type },
+          { label: i18nText("ui:m_c40842521044a48c10eb"), value: row.platform },
+          { label: i18nText("ui:m_e3ee61fa78ee06ea77cc"), value: row.port },
+          { label: i18nText("ui:m_1e582ccaeae583ed27c8"), value: row.author },
+          { label: i18nText("ui:m_1e4be9f029cff7da8152"), value: row.date },
+          { label: <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>{i18nText("ui:m_de894275a403ef797d92")}<InfoTip title={i18nText("ui:m_00ef9a144a7898f712a0")} /></Box>, mono: true, value: row.file },
+        ]),
+      ]}>{kind === 'cve' && <><VulnerabilityKEV cve={row.id} status={row.kev} /><VulnerabilityReferences references={row.references} /></>}{((row.versions || []).length > 0 || (row.communityIds || []).length > 0) && <MoreDetails><DetailGrid columns={1} fields={[
+        { label: i18nText("ui:m_448a7fbc89af999365d9"), value: (row.versions || []).length > 0 && <ChipList items={row.versions} limit={100} /> },
+        { label: i18nRichText("ui:m_90788a0b65a00abd64e0", { arg0: (row.communityIds || []).length }), value: (row.communityIds || []).length > 0 && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{row.communityIds.slice(0, 50).map((cid: string) => <CommunityIDChip key={cid} communityId={cid} mode="chip" />)}</Box> },
+      ]} /></MoreDetails>}</RecordDetail>;
+  };
 
   return (
     <Layout title={i18nText("ui:m_dcd77622dbed6480723d")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -372,8 +402,7 @@ export default function VulnerabilitiesPage() {
                 setViewMode(newValue);
               }
             }}
-            size="small"
-            data-learn={i18nText("ui:m_4f46daf2537ea500313b")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
@@ -406,7 +435,7 @@ export default function VulnerabilitiesPage() {
         <><Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}><Tabs value={tabValue} onChange={handleTabChange}><Tab label={i18nText("ui:m_dcd77622dbed6480723d")} /><Tab label={i18nText("ui:m_47fd8c82c21e38ddc327")} /><Tab label={i18nText("ui:m_644712028d971ef007b5")} /></Tabs></Box><Box sx={{ mb: 2, display: 'flex', gap: 2 }}><SearchInput value={searchQuery}
             onChange={setSearchQuery}
             placeholder={i18nText("ui:m_d5a75ba69fa3b6de0393")}
-            learnHint={translate("ui:m_2559b0fb3349927ae9c6")} /><Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh}>{i18nText("ui:m_230fc1b63eb3ef4e6a34")}</Button></Box><ResponsiveDataView data={paginatedData}
+            learnHint={translate("ui:m_4162288a8e9666492456")} /><Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh}>{i18nText("ui:m_230fc1b63eb3ef4e6a34")}</Button></Box><ResponsiveDataView data={paginatedData}
           totalCount={filteredData.length}
           page={page}
           rowsPerPage={rowsPerPage}
@@ -444,6 +473,7 @@ export default function VulnerabilitiesPage() {
                     )}</Box>
                 )}</CardContent></Card>
           )}
+          renderCardDetail={(row: any) => tabValue !== 2 && expandedRow === row.id ? renderVulnerabilityDetail(row, detailKind) : null}
           onCardClick={(row: any) => {
             const key = tabValue === 0 ? row.id : tabValue === 1 ? row.id : row.host;
             if (tabValue === 2) {
@@ -491,164 +521,7 @@ export default function VulnerabilitiesPage() {
                                 color="default" />
                             )}</TableCell></>
                       )}</TableRow>{(tabValue === 0 || tabValue === 1) && (
-                      <TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === key} timeout="auto" unmountOnExit><Box sx={{ py: 2, px: 2 }}>{tabValue === 0 && (
-                                <><Typography variant="h6" gutterBottom>{row.id}</Typography><Box sx={{ mb: 2 }}><Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                                      {i18nText("ui:m_a02602e322c10d1a5449")}
-                                    </Typography><Typography variant="body2" paragraph>{row.description}</Typography></Box><VulnerabilityReferences references={row.references} /><VulnerabilityKEV cve={row.id} status={row.kev} /><Grid container spacing={2}><Grid item xs={12} md={6}><Card variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle2" gutterBottom>
-                                          {i18nText("ui:m_e72cf609fd14e653ba5e")}
-                                        </Typography><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_52e28346dd26ed43e495")}
-                                            </Typography><Chip label={row.severity || i18nText("ui:m_d5b7b36db002bbabbc09")} 
-                                              size="small" 
-                                              color={row.severity === 'HIGH' ? 'error' : 
-                                                row.severity === 'MEDIUM' ? 'warning' : 
-                                                row.severity === 'LOW' ? 'info' :
-                                                'default'} /></Box>{row.v2Score && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_c4d19fe950f2ecb6579b")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.v2Score}</Typography></Box>
-                                          )}{row.accessVector && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_100234ff32c593c27a10")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.accessVector}</Typography></Box>
-                                          )}</Box></Card></Grid><Grid item xs={12} md={6}><Card variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle2" gutterBottom>
-                                          {i18nText("ui:m_a50e7abf181b36abc669")}
-                                        </Typography><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_9f1424b24bec0af1ce9a")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{getSoftwareDisplayName(row.software)}</Typography></Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_c0f6bfdf17491b9c661f")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{row.count}</Typography></Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_178707747a95c75520f2")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{row.affected}</Typography></Box></Box></Card></Grid><Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{row.software && (
-                                          <><Button variant="outlined"
-                                              color="primary"
-                                              size="small"
-                                              startIcon={<AppsIcon />}
-                                              endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />}
-                                              onClick={() => handleSoftwareClick(getSoftwareSearchTerm(row.software))}
-                                              data-learn={i18nText("ui:m_c692915bd6b13aa159d1")}>
-                                              {i18nText("ui:m_cca6dfab136315dc85b4")}
-                                            </Button><Button variant="outlined"
-                                              color="info"
-                                              size="small"
-                                              startIcon={<CableIcon />}
-                                              endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />}
-                                              onClick={() => row.software?.flows && row.software.flows.length > 0 ? handleViewConnectionsByFlow(row.software.flows) : handleViewConnections(getSoftwareSearchTerm(row.software))}
-                                              data-learn={i18nText("ui:m_dc1f34d00b17ac675c64")}>
-                                              {i18nText("ui:m_ea20f031bdb1838bed13")}
-                                            </Button></>
-                                        )}{row.affected > 0 && (
-                                          <Button variant="outlined"
-                                            color="secondary"
-                                            size="small"
-                                            startIcon={<ComputerIcon />}
-                                            onClick={handleViewAffectedHosts}
-                                            data-learn={i18nText("ui:m_f918d8af6077a61a8795")}>
-                                            {i18nRichText("ui:m_b295d86666a050f912f1", { arg0: row.affected })}
-                                          </Button>
-                                        )}</Box></Grid>{row.versions && row.versions.length > 0 && (
-                                      <Grid item xs={12}><Card variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle2" gutterBottom>
-                                            {i18nText("ui:m_448a7fbc89af999365d9")}
-                                          </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{row.versions.map((version: string) => (
-                                              <Chip key={version} 
-                                                label={version} 
-                                                size="small" 
-                                                variant="outlined" />
-                                            ))}</Box></Card></Grid>
-                                    )}{row.communityIds && row.communityIds.length > 0 && (
-                                      <Grid item xs={12}><Card variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_ac000b817d4770fd4558")}>
-                                            {i18nRichText("ui:m_90788a0b65a00abd64e0", { arg0: row.communityIds.length })}
-                                          </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{row.communityIds.slice(0, 10).map((cid: string) => (
-                                              <CommunityIDChip key={cid} communityId={cid} mode="chip" />
-                                            ))}{row.communityIds.length > 10 && (
-                                              <Chip label={i18nText("ui:m_5000f686d6d8f94a73f9", { arg0: row.communityIds.length - 10 })}
-                                                size="small"
-                                                variant="outlined" />
-                                            )}</Box></Card></Grid>
-                                    )}</Grid></>
-                              )}{tabValue === 1 && (
-                                <><Typography variant="h6" gutterBottom>{row.id}</Typography><Box sx={{ mb: 2 }}><Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                                      {i18nText("ui:m_a02602e322c10d1a5449")}
-                                    </Typography><Typography variant="body2" paragraph>{row.description}</Typography></Box><Grid container spacing={2}><Grid item xs={12} md={6}><Card variant="outlined" sx={{ p: 2, height: '100%' }}><Typography variant="subtitle2" gutterBottom>
-                                          {i18nText("ui:m_f2ddc364a574c722d5bb")}
-                                        </Typography><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{row.type && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_b493e7f4865edb6a6c13")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.type}</Typography></Box>
-                                          )}{row.platform && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_625d277aa77c7f542df3")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.platform}</Typography></Box>
-                                          )}{row.port && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_8f867960129b7133cf0b")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.port}</Typography></Box>
-                                          )}{row.file && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_13c4e4f2e300b341f8b1")}
-                                              </Typography><Typography variant="body2" fontWeight="medium" sx={{ 
-                                                maxWidth: 200, 
-                                                overflow: 'hidden', 
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap'
-                                              }}>{row.file}</Typography></Box>
-                                          )}</Box></Card></Grid><Grid item xs={12} md={6}><Card variant="outlined" sx={{ p: 2, height: '100%' }}><Typography variant="subtitle2" gutterBottom>
-                                          {i18nText("ui:m_09e8d84b29f38a879b80")}
-                                        </Typography><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_9f1424b24bec0af1ce9a")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{getSoftwareDisplayName(row.software)}</Typography></Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_c0f6bfdf17491b9c661f")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{row.count}</Typography></Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                              {i18nText("ui:m_178707747a95c75520f2")}
-                                            </Typography><Typography variant="body2" fontWeight="medium">{row.affected}</Typography></Box>{row.author && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_90b7650f80029ad3e753")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.author}</Typography></Box>
-                                          )}{row.date && (
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><Typography variant="body2" color="text.secondary">
-                                                {i18nText("ui:m_982f93c7e600897ff996")}
-                                              </Typography><Typography variant="body2" fontWeight="medium">{row.date}</Typography></Box>
-                                          )}</Box></Card></Grid><Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{row.software && (
-                                          <><Button variant="outlined"
-                                              color="primary"
-                                              size="small"
-                                              startIcon={<AppsIcon />}
-                                              endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />}
-                                              onClick={() => handleSoftwareClick(getSoftwareSearchTerm(row.software))}
-                                              data-learn={i18nText("ui:m_c692915bd6b13aa159d1")}>
-                                              {i18nText("ui:m_cca6dfab136315dc85b4")}
-                                            </Button><Button variant="outlined"
-                                              color="info"
-                                              size="small"
-                                              startIcon={<CableIcon />}
-                                              endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />}
-                                              onClick={() => row.software?.flows && row.software.flows.length > 0 ? handleViewConnectionsByFlow(row.software.flows) : handleViewConnections(getSoftwareSearchTerm(row.software))}
-                                              data-learn={i18nText("ui:m_3646fdfc92c85bf96452")}>
-                                              {i18nText("ui:m_ea20f031bdb1838bed13")}
-                                            </Button></>
-                                        )}{row.affected > 0 && (
-                                          <Button variant="outlined"
-                                            color="secondary"
-                                            size="small"
-                                            startIcon={<ComputerIcon />}
-                                            onClick={handleViewAffectedHosts}
-                                            data-learn={i18nText("ui:m_ca3933632848d5e2618c")}>
-                                            {i18nRichText("ui:m_b295d86666a050f912f1", { arg0: row.affected })}
-                                          </Button>
-                                        )}</Box></Grid>{row.communityIds && row.communityIds.length > 0 && (
-                                      <Grid item xs={12}><Card variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_ac000b817d4770fd4558")}>
-                                            {i18nRichText("ui:m_90788a0b65a00abd64e0", { arg0: row.communityIds.length })}
-                                          </Typography><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{row.communityIds.slice(0, 10).map((cid: string) => (
-                                              <CommunityIDChip key={cid} communityId={cid} mode="chip" />
-                                            ))}{row.communityIds.length > 10 && (
-                                              <Chip label={i18nText("ui:m_5000f686d6d8f94a73f9", { arg0: row.communityIds.length - 10 })}
-                                                size="small"
-                                                variant="outlined" />
-                                            )}</Box></Card></Grid>
-                                    )}{row.file && (
-                                      <Grid item xs={12}><Alert severity="info">{i18nText("ui:m_00ef9a144a7898f712a0")}</Alert></Grid>
-                                    )}</Grid></>
-                              )}</Box></Collapse></TableCell></TableRow>
+                      <TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === key} timeout="auto" unmountOnExit><Box sx={{ py: 2, px: 2 }}>{renderVulnerabilityDetail(row, detailKind)}</Box></Collapse></TableCell></TableRow>
                     )}</>
                 );
               })}</TableBody></Table></TableContainer>} /></>

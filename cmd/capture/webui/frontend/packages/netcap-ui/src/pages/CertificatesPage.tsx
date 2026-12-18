@@ -39,6 +39,7 @@ import {
   Collapse,
   ToggleButtonGroup,
   ToggleButton,
+  Stack,
 } from '@mui/material';
 // MUI 7's Grid ignores item/xs; GridLegacy keeps the v5 API these pages use.
 import Grid from '@mui/material/GridLegacy';
@@ -55,8 +56,10 @@ import {
   TableChart as TableChartIcon,
   BarChart as BarChartIcon,
 } from '@mui/icons-material';
+import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
-import { CertificateAssessmentNotice, certificateValidityLabel } from '../components/RecordSemantics';
+import { CertificateAssessmentNotice, certificateAssessmentKnown, certificateValidityLabel } from '../components/RecordSemantics';
+import RecordDetail, { ChipList, DetailGrid, DetailSection } from '../components/RecordDetail';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import FileSelectorHeader from '../components/FileSelectorHeader';
 import SearchInput from '../components/SearchInput';
@@ -376,7 +379,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5e7ecc72534d4936e134")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   // Calculate statistics
@@ -411,6 +414,51 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
     );
   }
 
+  const renderCertificateDetail = (cert: CertificateSummary) => {
+    const known = certificateAssessmentKnown(cert);
+    const notBefore = cert.notBeforeRFC3339 || (cert.notBefore ? formatTimestamp(cert.notBefore, 'nanoseconds') : i18nText("ui:m_b6f62be183440dfdc4c4"));
+    const notAfter = cert.notAfterRFC3339 || (cert.notAfter ? formatTimestamp(cert.notAfter, 'nanoseconds') : i18nText("ui:m_b6f62be183440dfdc4c4"));
+    const validityColor = !known ? 'text.secondary' : cert.isExpired ? 'error.main' : cert.daysUntilExpiration < 30 ? 'warning.main' : 'success.main';
+    return <Stack spacing={1.5}>{!known && <CertificateAssessmentNotice cert={cert} />}<RecordDetail chips={<>{known && <CertificateAssessmentNotice cert={cert} />}{cert.selfSignatureState === 'verified' && <Chip label={i18nText("ui:m_08c9cbb8269401eac8a3")} size="small" color="warning" />}{cert.hasWeakSignature && <Chip label={i18nText("ui:m_00a14d332ace287f3a69")} size="small" color="error" />}{cert.hasShortKeySize && <Chip label={i18nText("ui:m_d90678ef2d11d2477a5e")} size="small" color="error" />}{cert.isCA && <Chip label={i18nText("ui:m_c454ee75b4bfcffecc93")} size="small" color="info" variant="outlined" />}</>}
+      actions={<><Button variant="outlined" startIcon={<CableIcon />} size="small" onClick={(e) => { e.stopPropagation(); handleShowConnection(cert); }}>{i18nText("ui:m_6e4460fb915c45550838")}</Button><Button variant="outlined" startIcon={<DownloadIcon />} size="small" onClick={(e) => { e.stopPropagation(); handleDownloadPCAP(cert); }}>{i18nText("ui:m_866ab5d39a9b8045fa5c")}</Button>{/* Custom row actions from parent */}{rowActions && rowActions(cert)}</>}
+      fields={[
+        { label: i18nText("ui:m_1561e8461e059158615d"), value: cert.subjectCommonName, mono: true },
+        { label: i18nText("ui:m_e7e7c4777f1b0ad2f847"), value: cert.issuerCommonName, mono: true },
+        { label: i18nText("ui:m_81ef6bd2740e47b8dbe5"), value: <><Box component="span">{notBefore} – {notAfter}</Box><Box component="span" sx={{ color: validityColor, ml: 1 }}>{certificateValidityLabel(cert)}</Box></> },
+        { label: i18nText("ui:m_f72f2eb7ef31104ecf40"), wide: true, value: (cert.subjectAltNames || []).length > 0 && <ChipList items={cert.subjectAltNames || []} limit={100} /> },
+        { label: rawCode('SHA-256'), wide: true, mono: true, value: cert.sha256Fingerprint, copy: cert.sha256Fingerprint || undefined },
+      ]}><DetailSection title={i18nText("ui:m_6e3eaaf519e2d29c1f65")}><DetailGrid fields={[
+        { label: rawCode('IP'), mono: true, value: `${cert.srcIP}:${cert.srcPort} → ${cert.dstIP}:${cert.dstPort}` },
+        { label: rawCode('MAC'), mono: true, value: (cert.srcMAC || cert.dstMAC) && `${cert.srcMAC || '—'} → ${cert.dstMAC || '—'}` },
+        { label: i18nText("ui:m_91826fa273b3a61dcd22"), value: formatTimestamp(cert.timestamp, 'nanoseconds') },
+        { label: i18nText("ui:m_08d4ba388531361e2cf4"), value: formatTimestamp(cert.firstSeen, 'nanoseconds') },
+        { label: i18nText("ui:m_722664b53e3f3855f7bb"), value: formatTimestamp(cert.lastSeen, 'nanoseconds') },
+        { label: i18nText("ui:m_420212c7226e36cb7a3a"), value: cert.seenCount },
+        { label: i18nText("ui:m_3546e161df5a35617baa"), value: String(cert.chainIndex) },
+      ]} /></DetailSection><DetailSection title={i18nText("ui:m_ef4dba79aa2f0dbddbd1")}><DetailGrid fields={[
+        { label: i18nText("ui:m_41f8e00c0657904fdd27"), value: cert.subjectOrganization },
+        { label: i18nText("ui:m_eb95517c7f65c96d76db"), value: cert.subjectCountry },
+        { label: i18nText("ui:m_3eb6855496b60f72a458"), value: cert.subjectProvince },
+        { label: i18nText("ui:m_a6872a00d3d17a7e9ba6"), value: cert.subjectLocality },
+        { label: i18nText("ui:m_4e0641ffffadf1c18250"), value: cert.issuerOrganization },
+        { label: i18nText("ui:m_067c5255f5dd794b4a6d"), value: cert.issuerCountry },
+        { label: i18nText("ui:m_37b931c3ef2914c51753"), value: `X.509 v${cert.version}` },
+      ]} /></DetailSection><DetailSection title={i18nText("ui:m_617cadfc1555c144958d")}><DetailGrid fields={[
+        { label: i18nText("ui:m_40f83011f854f3cda22f"), value: <Box component="span" sx={cert.hasWeakSignature ? { color: 'error.main' } : undefined}>{cert.signatureAlgorithm || i18nText("ui:m_2f1ac5f44673922d2bf2")}</Box> },
+        { label: i18nText("ui:m_52868f4987df4a37a816"), value: cert.publicKeyAlgorithm || i18nText("ui:m_2f1ac5f44673922d2bf2") },
+        { label: i18nText("ui:m_b4d98f6d43561b00f752"), value: <Box component="span" sx={cert.hasShortKeySize ? { color: 'error.main' } : undefined}>{i18nRichText("ui:m_f53154b71d828b0099a0", { arg0: cert.publicKeySize })}</Box> },
+        { label: i18nText("ui:m_c454ee75b4bfcffecc93"), value: cert.isCA && (cert.maxPathLen === -1 ? i18nText("ui:m_139e67e8bd335ec1f34d") : i18nText("ui:m_ec6e4f5eb18d11e321a6", { arg0: cert.maxPathLen })) },
+        { label: i18nText("ui:m_cfb7345a25e07a8b7f9e"), wide: true, value: (cert.keyUsage || []).length > 0 && <ChipList items={cert.keyUsage || []} mono={false} /> },
+        { label: i18nText("ui:m_c3c7e07144fc3dee423d"), wide: true, value: (cert.extKeyUsage || []).length > 0 && <ChipList items={cert.extKeyUsage || []} mono={false} /> },
+      ]} /></DetailSection><DetailSection title={i18nText("ui:m_1bb09b0da890409f17fa")}><DetailGrid columns={1} fields={[
+        { label: rawCode('SHA-1'), mono: true, value: cert.sha1Fingerprint, copy: cert.sha1Fingerprint || undefined },
+        { label: i18nText("ui:m_1bcb762a8410b9f0c07f"), mono: true, value: cert.serialNumber, copy: cert.serialNumber || undefined },
+        { label: rawCode('JA4X'), mono: true, value: cert.ja4x && <span data-learn={i18nText("ui:m_056351fe24b6ce8ba0a6")}>{cert.ja4x}{cert.ja4xDescription ? ` · ${cert.ja4xDescription}` : ''}</span>, copy: cert.ja4x || undefined },
+        { label: i18nText("ui:m_ad7d828523b77c167a3b"), mono: true, value: cert.ja4xRaw },
+        { label: i18nText("ui:m_05fb20693d84c7cd3199"), value: (cert.communityIds || []).length > 0 && <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{cert.communityIds.map(id => <CommunityIDChip key={id} communityId={id} mode="chip" />)}</Box> },
+      ]} /></DetailSection></RecordDetail></Stack>;
+  };
+
   return (
     <Layout title={i18nText("ui:m_d600f8703e15ddbf7363")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
@@ -419,8 +467,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                 setViewMode(newValue);
               }
             }}
-            size="small"
-            data-learn={i18nText("ui:m_4f46daf2537ea500313b")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
@@ -430,28 +477,27 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
             value={totalCount}
             onClick={() => { setFilterType('all'); setPage(0); }}
             isActive={filterType === 'all'}
-            activeColor="primary"
-            learnHint={translate("ui:m_34f618eff79a430d0e7f")} /><StatBox icon={<ErrorIcon color="error" />}
+            activeColor="primary" /><StatBox icon={<ErrorIcon color="error" />}
             label={i18nText("ui:m_d17c1c03e8e4aa170197")}
             value={stats.expiredCount}
             onClick={() => { setFilterType('expired'); setPage(0); }}
             isActive={filterType === 'expired'}
             activeColor="error"
-            learnHint={translate("ui:m_a95f351df6622e59371d")} /><StatBox icon={<WarningIcon color="warning" />}
+            learnHint={translate("ui:m_1a855064702fdda0468a")} /><StatBox icon={<WarningIcon color="warning" />}
             label={i18nText("ui:m_08c9cbb8269401eac8a3")}
             value={stats.selfSignedCount}
             onClick={() => { setFilterType('selfSigned'); setPage(0); }}
             isActive={filterType === 'selfSigned'}
             activeColor="warning"
-            learnHint={translate("ui:m_220c5c30c057d806d841")} /><StatBox icon={<WarningIcon color="warning" />}
+            learnHint={translate("ui:m_b7da73ddd5cadcaf33ee")} /><StatBox icon={<WarningIcon color="warning" />}
             label={i18nText("ui:m_5faa63383d9260d63698")}
             value={stats.weakCount}
             onClick={() => { setFilterType('weakSecurity'); setPage(0); }}
             isActive={filterType === 'weakSecurity'}
             activeColor="warning"
-            learnHint={translate("ui:m_a14a0090718b21c8af30")} /></StatBoxGrid>
+            learnHint={translate("ui:m_567e8b02dcce0f272e08")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_8de7c334e144bc1075d9")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`top-issuers-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/top-issuers`}
                   style={{
@@ -459,7 +505,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_4fe93828507e88828fea")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_efbdd80b35c46968ce6c")}
+                  title={i18nText("ui:m_4fe93828507e88828fea")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`status-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/status-distribution?showLegend=false`}
                   style={{
@@ -467,7 +513,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_6140b0292b9cfea11af4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_43d9f6ec4649c6a65423")}
+                  title={i18nText("ui:m_6140b0292b9cfea11af4")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`algorithms-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/key-algorithms`}
                   style={{
@@ -475,7 +521,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_7b0d881228116ff40d13")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_9380df1c1f1a546db705")}
+                  title={i18nText("ui:m_7b0d881228116ff40d13")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`expiration-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/certificates/expiration-timeline`}
                   style={{
@@ -491,7 +537,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
               setPage(0);
             }}
             placeholder={i18nText("ui:m_fe58c45b25124e034e9f")}
-            learnHint={translate("ui:m_0c4e45dd1fd7e3244704")} /><Button data-learn={i18nText("ui:m_cff86de2b9512e54b83b")}
+            learnHint={translate("ui:m_2a6aab75d761f64b6350")} /><Button
             variant="outlined" 
             startIcon={<RefreshIcon />} 
             onClick={handleRefresh}
@@ -517,6 +563,8 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
             rowsPerPageOptions={[10, 25, 50, 100]}
+            onCardClick={(cert) => handleRowClick(`${cert.sha256Fingerprint}-${paginatedCertificates.indexOf(cert)}`)}
+            renderCardDetail={(cert, idx) => expandedRow === `${cert.sha256Fingerprint}-${idx}` ? renderCertificateDetail(cert) : null}
             renderCard={(cert) => (
               <Card variant="outlined"><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}><Box display="flex" alignItems="center" gap={1} mb={0.5}>{getStatusIcon(cert)}<Typography variant="body2" fontWeight="medium" noWrap sx={{ fontFamily: 'monospace', flex: 1 }}>{cert.subjectCommonName || '-'}</Typography></Box><Typography variant="caption" color="text.secondary" display="block">
                     {i18nRichText("ui:m_8fc0de9e5d574a97264a", { arg0: cert.issuerCommonName || '-', arg1: cert.selfSignatureState === 'verified' && i18nText("ui:m_54cfe89196ecc8f6395b") })}
@@ -532,27 +580,27 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                     {i18nRichText("ui:m_6db829352b0c8a42e5b2", { arg0: formatTimestamp(cert.notBefore, 'nanoseconds'), arg1: formatTimestamp(cert.notAfter, 'nanoseconds') })}
                   </Typography></CardContent></Card>
             )}
-            desktopTable={<TableContainer component={Paper}><Table size="small" data-learn={i18nText("ui:m_7b36a950062e7b3f041c")}><TableHead><TableRow><TableCell width={40}></TableCell><TableCell width={40}>{i18nText("ui:m_cf025c2b66b1d8e97700")}</TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_d6ebd6950be4934b6249")}
+            desktopTable={<TableContainer component={Paper}><Table size="small"><TableHead><TableRow><TableCell width={40}></TableCell><TableCell width={40}>{i18nText("ui:m_cf025c2b66b1d8e97700")}</TableCell><TableCell><TableSortLabel
                         active={sortField === 'subject'}
                         direction={sortField === 'subject' ? sortOrder : 'asc'}
                         onClick={() => handleSort('subject')}>
                         {i18nText("ui:m_1561e8461e059158615d")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_6ce8e447d7f2ce6c2ffa")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
                         active={sortField === 'issuer'}
                         direction={sortField === 'issuer' ? sortOrder : 'asc'}
                         onClick={() => handleSort('issuer')}>
                         {i18nText("ui:m_e7e7c4777f1b0ad2f847")}
-                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel data-learn={i18nText("ui:m_0adc1a479d4ae5ae5e58")}
+                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel
                         active={sortField === 'expiration'}
                         direction={sortField === 'expiration' ? sortOrder : 'asc'}
                         onClick={() => handleSort('expiration')}>
                         {i18nText("ui:m_c3e27e95c567f5b07fd6")}
-                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel data-learn={i18nText("ui:m_d87517ff315a069f2a0a")}
+                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel
                         active={sortField === 'keySize'}
                         direction={sortField === 'keySize' ? sortOrder : 'asc'}
                         onClick={() => handleSort('keySize')}>
                         {i18nText("ui:m_706c6828e2d71df3fca8")}
-                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel data-learn={i18nText("ui:m_c37c255f48a02609f581")}
+                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel
                         active={sortField === 'seenCount'}
                         direction={sortField === 'seenCount' ? sortOrder : 'asc'}
                         onClick={() => handleSort('seenCount')}>
@@ -565,7 +613,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                           hover
                           onClick={() => handleRowClick(rowKey)}
                           sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                          data-learn={i18nText("ui:m_aa3be3383741f7e699db")}><TableCell><IconButton size="small" data-learn={i18nText("ui:m_2160d4664ac65f3b215e")}><ExpandMoreIcon sx={{ 
+                          data-learn={i18nText("ui:m_ddedeb75625057bff835")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{ 
                                   transform: expandedRow === rowKey ? 'rotate(180deg)' : 'rotate(0deg)',
                                   transition: 'transform 0.3s'
                                 }} /></IconButton></TableCell><TableCell>{getStatusIcon(cert)}</TableCell><TableCell><Box sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>{cert.subjectCommonName || '-'}</Box>{cert.subjectOrganization && (
@@ -578,217 +626,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                                 'text.primary'}>{certificateValidityLabel(cert)}</Typography></TableCell><TableCell align="right"><Typography variant="body2"
                               color={cert.hasShortKeySize ? 'error' : 'text.primary'}>
                               {i18nRichText("ui:m_e6a86451dc6bdfeabe39", { arg0: cert.publicKeySize })}
-                            </Typography></TableCell><TableCell align="right"><Typography variant="body2">{cert.seenCount.toLocaleString(getUILocale())}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_2aa752e6650c756f71fd")}><CertificateAssessmentNotice cert={cert} /><Grid container spacing={2}>{/* Certificate Status Summary */}<Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_e2c1dcaa4192628576e1")}
-                                    </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
-                                        {i18nRichText("ui:m_551551028a9e33195b74", { arg0: cert.seenCount })}
-                                      </Typography>{cert.assessmentBasis === 'capture-time' && cert.validityState === 'expired' && (
-                                        <Chip label={i18nText("ui:m_749b044d0c450a227ebc")} size="small" color="error" sx={{ fontSize: '0.75rem' }} />
-                                      )}{cert.assessmentBasis === 'capture-time' && cert.validityState === 'not-yet-valid' && (
-                                        <Chip label={i18nText("ui:m_248bb7e390aff5e4cad0")} size="small" color="error" sx={{ fontSize: '0.75rem' }} />
-                                      )}{cert.selfSignatureState === 'verified' && (
-                                        <Chip label={i18nText("ui:m_08c9cbb8269401eac8a3")} size="small" color="warning" sx={{ fontSize: '0.75rem' }} />
-                                      )}{cert.assessmentBasis === 'capture-time' && cert.validityState === 'valid' && cert.daysUntilExpiration < 30 && (
-                                        <Chip label={i18nText("ui:m_cfbbd8b38a18afd68495", { arg0: cert.daysUntilExpiration })} size="small" color="warning" sx={{ fontSize: '0.75rem' }} />
-                                      )}{cert.assessmentBasis === 'capture-time' && cert.validityState === 'valid' && cert.daysUntilExpiration >= 30 && (
-                                        <Chip label={i18nText("ui:m_65928c1182ba09fcfdf6", { arg0: cert.daysUntilExpiration })} size="small" color="success" sx={{ fontSize: '0.75rem' }} />
-                                      )}</Box></Grid>{/* Connection Information */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_6e3eaaf519e2d29c1f65")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
-                                      {i18nRichText("ui:m_1a90a00c310ba72dcdae", { arg0: cert.srcIP, arg1: String(cert.srcPort), arg2: cert.dstIP, arg3: String(cert.dstPort) })}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
-                                      {i18nRichText("ui:m_cb41860a6bf9e194fdb2", { arg0: cert.srcMAC || i18nText("ui:m_8dc598ebf1e055830140"), arg1: cert.dstMAC || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_b51187a1af8edb545759", { arg0: formatTimestamp(cert.timestamp, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_c2f3901b4530d9bcca6c", { arg0: formatTimestamp(cert.firstSeen, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_6ac7e146e6fe1424812b", { arg0: formatTimestamp(cert.lastSeen, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_e0da41b8b82119f97fd9", { arg0: cert.chainIndex })}
-                                    </Typography></Grid>{/* Validity Period */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_81ef6bd2740e47b8dbe5")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_9d0164a9cfd3af7587cd", { arg0: cert.notBeforeRFC3339 || (cert.notBefore ? formatTimestamp(cert.notBefore, 'nanoseconds') : i18nText('ui:m_b6f62be183440dfdc4c4')) })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_fe8efc42daa89725ef3d", { arg0: cert.notAfterRFC3339 || (cert.notAfter ? formatTimestamp(cert.notAfter, 'nanoseconds') : i18nText('ui:m_b6f62be183440dfdc4c4')) })}
-                                    </Typography><Typography variant="body2" color={cert.assessmentBasis !== 'capture-time' || cert.validityState === 'unavailable' ? 'text.secondary' : cert.isExpired ? 'error.main' : cert.daysUntilExpiration < 30 ? 'warning.main' : 'success.main'}>{certificateValidityLabel(cert)}</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                      {i18nRichText("ui:m_41beba29048404202377", { arg0: String(cert.version) })}
-                                    </Typography></Grid>{/* Subject Details */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_d59bbdd1968c166f1373")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontWeight: 'medium' }}>
-                                      {i18nRichText("ui:m_8aca4632ecfb5562cc7f", { arg0: cert.subjectCommonName || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                    </Typography>{cert.subjectOrganization && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_454aa4c4a40559ca4e42", { arg0: cert.subjectOrganization })}
-                                      </Typography>
-                                    )}{cert.subjectCountry && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_8a39b41595d646f6fa22", { arg0: cert.subjectCountry })}
-                                      </Typography>
-                                    )}{cert.subjectProvince && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_58662e021b30b8650789", { arg0: cert.subjectProvince })}
-                                      </Typography>
-                                    )}{cert.subjectLocality && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_e17df9fecfe5f80fa57c", { arg0: cert.subjectLocality })}
-                                      </Typography>
-                                    )}{!cert.subjectOrganization && !cert.subjectCountry && !cert.subjectProvince && !cert.subjectLocality && (
-                                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                                        {i18nText("ui:m_048d992f32f0e4bc90e5")}
-                                      </Typography>
-                                    )}</Grid>{/* Issuer Details */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_a9553de40d044a4e12db")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontWeight: 'medium' }}>
-                                      {i18nRichText("ui:m_8aca4632ecfb5562cc7f", { arg0: cert.issuerCommonName || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                    </Typography>{cert.issuerOrganization && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_454aa4c4a40559ca4e42", { arg0: cert.issuerOrganization })}
-                                      </Typography>
-                                    )}{cert.issuerCountry && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_8a39b41595d646f6fa22", { arg0: cert.issuerCountry })}
-                                      </Typography>
-                                    )}{cert.selfSignatureState === 'verified' && (
-                                      <Box sx={{ mt: 0.5 }}><Chip label={i18nText("ui:m_063e8d16231cd10cfc6a")} 
-                                          size="small" 
-                                          color="warning" 
-                                          sx={{ fontSize: '0.7rem' }}
-                                          icon={<WarningIcon sx={{ fontSize: '0.9rem' }} />} /></Box>
-                                    )}{!cert.issuerOrganization && !cert.issuerCountry && cert.selfSignatureState !== 'verified' && (
-                                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                                        {i18nText("ui:m_38772ce1f1ac7efb8482")}
-                                      </Typography>
-                                    )}</Grid>{/* Cryptography & Security */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_617cadfc1555c144958d")}
-                                    </Typography><Typography variant="body2" 
-                                      color={cert.hasWeakSignature ? 'error' : 'text.secondary'}
-                                      sx={{ fontWeight: cert.hasWeakSignature ? 'medium' : 'normal' }}>
-                                      {i18nRichText("ui:m_f419a16077669d26d935", { arg0: cert.signatureAlgorithm || i18nText("ui:m_2f1ac5f44673922d2bf2"), arg1: cert.hasWeakSignature && ' ⚠️' })}
-                                    </Typography><Typography variant="body2" 
-                                      color="text.secondary">
-                                      {i18nRichText("ui:m_e93dcf9f788b928ae803", { arg0: cert.publicKeyAlgorithm || i18nText("ui:m_2f1ac5f44673922d2bf2") })}
-                                    </Typography><Typography variant="body2" 
-                                      color={cert.hasShortKeySize ? 'error' : 'text.secondary'}
-                                      sx={{ fontWeight: cert.hasShortKeySize ? 'medium' : 'normal' }}>
-                                      {i18nRichText("ui:m_6e505de182f86e659706", { arg0: cert.publicKeySize, arg1: cert.hasShortKeySize && i18nText("ui:m_2ee87560a549d8c37c2c") })}
-                                    </Typography><Box sx={{ mt: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{cert.hasWeakSignature && (
-                                        <Chip label={i18nText("ui:m_ac71dde884c1b3551d0d")} 
-                                          size="small" 
-                                          color="error" 
-                                          sx={{ fontSize: '0.7rem' }} />
-                                      )}{cert.hasShortKeySize && (
-                                        <Chip label={i18nText("ui:m_e67ae9741f7d9174c608")} 
-                                          size="small" 
-                                          color="error" 
-                                          sx={{ fontSize: '0.7rem' }} />
-                                      )}{!cert.hasWeakSignature && !cert.hasShortKeySize && (
-                                        <Chip label={i18nText("ui:m_7de56ecaea2cce659d00")} 
-                                          size="small" 
-                                          color="success" 
-                                          sx={{ fontSize: '0.7rem' }} />
-                                      )}</Box></Grid>{/* Fingerprints & Serial */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_45fd98e2c1d40861d1f5")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
-                                      {i18nText("ui:m_072bd517bca94c681689")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.7rem', wordBreak: 'break-all', mb: 1 }}>{cert.sha256Fingerprint || i18nText("ui:m_8dc598ebf1e055830140")}</Typography><Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
-                                      {i18nText("ui:m_c28dd6e9594133c7b116")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.7rem', wordBreak: 'break-all', mb: 1 }}>{cert.sha1Fingerprint || i18nText("ui:m_8dc598ebf1e055830140")}</Typography><Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
-                                      {i18nText("ui:m_bb478a415237c8bea711")}
-                                    </Typography><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.7rem', wordBreak: 'break-all' }}>{cert.serialNumber || i18nText("ui:m_8dc598ebf1e055830140")}</Typography>{(cert.communityIds || []).length > 0 && (
-                                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{cert.communityIds.map(id => <CommunityIDChip key={id} communityId={id} mode="chip" />)}</Box>
-                                    )}</Grid>{/* Subject Alternative Names */}<Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_f72f2eb7ef31104ecf40")}
-                                    </Typography>{(cert.subjectAltNames || []).length > 0 ? (
-                                      <><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                          {i18nRichText("ui:m_2878f6badc52ddb64e89", { arg0: (cert.subjectAltNames || []).length })}
-                                        </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(cert.subjectAltNames || []).map((san, i) => (
-                                            <Chip key={`${rowKey}-san-${i}`}
-                                              label={san}
-                                              size="small"
-                                              variant="outlined"
-                                              color="default"
-                                              sx={{ 
-                                                fontSize: '0.7rem',
-                                                fontFamily: 'monospace'
-                                              }} />
-                                          ))}</Box></>
-                                    ) : (
-                                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                                        {i18nRichText("ui:m_b2386a2ccc976a4da5a0", { arg0: cert.subjectCommonName || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                      </Typography>
-                                    )}</Grid>{/* Certificate Authority Info */}{cert.isCA && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nText("ui:m_c454ee75b4bfcffecc93")}
-                                      </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}><Chip label={i18nText("ui:m_88dc4dc485045d75196c")} 
-                                          size="small" 
-                                          color="info" 
-                                          sx={{ fontSize: '0.75rem', fontWeight: 'medium' }} /><Chip label={cert.maxPathLen === -1 ? i18nText("ui:m_139e67e8bd335ec1f34d") : i18nText("ui:m_ec6e4f5eb18d11e321a6", { arg0: cert.maxPathLen })}
-                                          size="small" 
-                                          variant="outlined"
-                                          color="info"
-                                          sx={{ fontSize: '0.7rem' }} /></Box><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                                        {i18nRichText("ui:m_bdf83045e9d0119e3551", { arg0: cert.maxPathLen === -1 ? i18nText("ui:m_7dd701202402e27b5af1") : i18nText("ui:m_694384e016ed5590df0e", { arg0: cert.maxPathLen }) })}
-                                      </Typography></Grid>
-                                  )}{/* Key Usage */}{((cert.keyUsage || []).length > 0 || (cert.extKeyUsage || []).length > 0) && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nText("ui:m_3b0a4acf644ce490eff7")}
-                                      </Typography>{(cert.keyUsage || []).length > 0 && (
-                                        <><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                            {i18nText("ui:m_a6eda42183ba83e41693")}
-                                          </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mb: 1 }}>{(cert.keyUsage || []).map((usage, i) => (
-                                              <Chip key={`${rowKey}-ku-${i}`}
-                                                label={usage}
-                                                size="small"
-                                                color="primary"
-                                                variant="outlined"
-                                                sx={{ fontSize: '0.7rem' }} />
-                                            ))}</Box></>
-                                      )}{(cert.extKeyUsage || []).length > 0 && (
-                                        <><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                            {i18nText("ui:m_8d972eb7a1e211f747c1")}
-                                          </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(cert.extKeyUsage || []).map((usage, i) => (
-                                              <Chip key={`${rowKey}-eku-${i}`}
-                                                label={usage}
-                                                size="small"
-                                                color="secondary"
-                                                variant="outlined"
-                                                sx={{ fontSize: '0.7rem' }} />
-                                            ))}</Box></>
-                                      )}</Grid>
-                                  )}{/* JA4X Certificate Fingerprinting */}{cert.ja4x && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_31ef80c4ec3bcda10b75")}>
-                                        {i18nText("ui:m_11e3fb86a188a27254f0")}
-                                      </Typography><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Chip label={cert.ja4x} 
-                                          size="small" 
-                                          color="secondary"
-                                          sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} /></Box>{cert.ja4xDescription && (
-                                        <Typography variant="body2" color="text.secondary">{cert.ja4xDescription}</Typography>
-                                      )}{cert.ja4xRaw && (
-                                        <Box sx={{ mt: 1 }}><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                                            {i18nText("ui:m_512ee594b932fdb9ea46")}
-                                          </Typography><Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.65rem', wordBreak: 'break-all' }}>{cert.ja4xRaw}</Typography></Box>
-                                      )}</Grid>
-                                  )}{/* Action Buttons */}<Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><Button data-learn={i18nText("ui:m_a8c4c5e3e20dff31d8d2")}
-                                        variant="outlined"
-                                        startIcon={<CableIcon />}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleShowConnection(cert);
-                                        }}
-                                        size="small">
-                                        {i18nText("ui:m_6e4460fb915c45550838")}
-                                      </Button><Button data-learn={i18nText("ui:m_307516b08401bcb7ac91")}
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleDownloadPCAP(cert);
-                                        }}
-                                        size="small">
-                                        {i18nText("ui:m_866ab5d39a9b8045fa5c")}
-                                      </Button>{/* Custom row actions from parent */}{rowActions && rowActions(cert)}</Box></Grid></Grid></Box></Collapse></TableCell></TableRow></>
+                            </Typography></TableCell><TableCell align="right"><Typography variant="body2">{cert.seenCount.toLocaleString(getUILocale())}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCertificateDetail(cert)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

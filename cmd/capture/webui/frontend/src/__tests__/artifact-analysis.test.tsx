@@ -11,11 +11,12 @@ describe('artifact analysis evidence', () => {
         results: { sha: { sha256: 'sha', configDigest: 'config', analyzers: [{ engine: 'yara-x', state, outcome, digest: 'rules' }] } } };
       render(<ArtifactAnalysisSummary report={report} sha256="sha" />);
       expect(screen.getByText(`yara-x: ${state}${outcome ? ` · ${outcome}` : ''}`)).toBeInTheDocument();
-      if (state !== 'completed') expect(screen.getByText(/not a clean scan/)).toBeInTheDocument();
+      if (state !== 'completed') expect(screen.getByLabelText(/not a clean scan/)).toBeInTheDocument();
     });
   }
   it('does not interpret missing evidence as a no-match', () => {
     render(<ArtifactAnalysisSummary report={{ version: 1, runId: 'owned', configDigest: 'config', state: 'complete', rejected: 0, results: {} }} sha256="legacy" />);
-    expect(screen.getByText(/Disabled, legacy or rejected analysis is not a no-match/)).toBeInTheDocument();
+    expect(screen.getByText('No analysis result')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Disabled, legacy or rejected analysis is not a no-match/)).toBeInTheDocument();
   });
 });

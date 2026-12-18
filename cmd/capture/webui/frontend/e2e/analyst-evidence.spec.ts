@@ -45,14 +45,13 @@ for (const available of [true, false]) {
     await context.click();
     await expect(context).toHaveAttribute('aria-expanded', 'false');
     if (available) {
-      await expect(page.getByText('Scope: vlan-1')).toBeVisible();
-      await expect(page.getByText('Scope: vlan-2')).toBeVisible();
-      await expect(page.getByText(/Hostname: unavailable \(ambiguous\)/)).toBeVisible();
-      await page.getByText('Names, account evidence and link bindings (times in Unix ns)', { exact: true }).first().click();
-      await expect(page.getByText(/1700000000000000001/)).toBeVisible();
-      await expect(page.getByText(/Omitted observations: 1; unscoped records: 2/)).toBeVisible();
+      await expect(page.getByText('vlan-1', { exact: true })).toBeVisible();
+      await expect(page.getByText('vlan-2', { exact: true })).toBeVisible();
+      await expect(page.getByText('unavailable (ambiguous)', { exact: true })).toHaveCount(2);
+      await page.getByRole('button', { name: /Accounts/ }).click();
+      await expect(page.getByText('1700000000000000001', { exact: true })).toBeVisible();
     } else {
-      await expect(page.getByText('Identity evidence unavailable for this capture.')).toBeVisible();
+      await expect(page.getByText('Qualified identity evidence')).toHaveCount(0);
     }
     expect(unexpected).toEqual([]); expect(errors).toEqual([]);
   });

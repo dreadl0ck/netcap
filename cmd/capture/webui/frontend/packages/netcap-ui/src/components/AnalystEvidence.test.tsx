@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import HostIdentity from './HostIdentity';
 import SoftwareEvidence from './SoftwareEvidence';
@@ -14,16 +14,20 @@ describe('qualified analyst evidence', () => {
         { ip: '192.0.2.2', scope: 'unrelated', hostname: 'NEVER_JOIN', hostnameState: 'observed', macState: 'unknown', accounts: [], evidence: [], bindings: [] },
       ],
     } }} />);
-    expect(screen.getByText('Scope: capture-a/vlan-1')).toBeInTheDocument();
-    expect(screen.getByText('Scope: capture-a/vlan-2')).toBeInTheDocument();
-    expect(screen.getByText(/Hostname: unavailable \(ambiguous\)/)).toBeInTheDocument();
-    expect(screen.getByText(/1700000000000000001/)).toBeInTheDocument();
+    expect(screen.getByText('capture-a/vlan-1')).toBeInTheDocument();
+    expect(screen.getByText('capture-a/vlan-2')).toBeInTheDocument();
+    expect(screen.getAllByText('unavailable (ambiguous)')).toHaveLength(2);
+    expect(screen.queryByText(/1700000000000000001/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Accounts/ }));
+    expect(screen.getByText('1700000000000000001')).toBeInTheDocument();
     expect(screen.queryByText(/NEVER_JOIN/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Omitted observations: 2; unscoped records: 3/)).toBeInTheDocument();
+    expect(screen.queryByText(/Omitted observations/)).not.toBeInTheDocument();
   });
-  it('does not infer identity from legacy absence', () => {
-    render(<HostIdentity ip="192.0.2.1" />);
-    expect(screen.getByText('Identity evidence unavailable for this capture.')).toBeInTheDocument();
+  it('renders nothing without identity evidence for the IP', () => {
+    const legacy = render(<HostIdentity ip="192.0.2.1" />);
+    expect(legacy.container).toBeEmptyDOMElement();
+    const other = render(<HostIdentity ip="192.0.2.9" identity={{ state: 'available', report: { schema: 1, overflow: 0, unscopedRecords: 0, limitations: [], hosts: [] } }} />);
+    expect(other.container).toBeEmptyDOMElement();
   });
   it('distinguishes software host/assessment absence and capped observations', () => {
     render(<SoftwareEvidence capped observations={[{ host: '', role: '', timestampNs: '1700000000000000001', vulnerabilityAssessment: '' }]} />);
