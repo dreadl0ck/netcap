@@ -86,13 +86,21 @@ export interface FullscreenAdapter {
   subscribe?(onChange: (fullscreen: boolean) => void): () => void;
 }
 
+/** One Settings tab. `match` lists further routes that select it, such as legacy page paths. */
+export interface SettingsTab {
+  path: string;
+  label: string;
+  match?: string[];
+}
+
 /**
  * Replaces the sidebar's System section with a footer Settings button and a
- * tab bar on each listed route. Labels are message sources or keys.
+ * tab bar on each listed route. On those routes the app bar shows `label` and
+ * the tab names the section. Labels are message sources or keys.
  */
 export interface SettingsConfig {
   label: string;
-  tabs: { path: string; label: string }[];
+  tabs: SettingsTab[];
 }
 
 /**
@@ -143,6 +151,8 @@ export interface NetcapConfig {
    * applications.
    */
   geoIPAttribution?: 'pages' | 'host';
+  /** Built-in routes dropped from the sidebar, the Data dock and the Data menu, e.g. '/investigation-evidence'. */
+  hiddenRoutes?: string[];
 }
 
 /**

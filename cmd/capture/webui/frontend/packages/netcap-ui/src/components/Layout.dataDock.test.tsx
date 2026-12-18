@@ -26,12 +26,12 @@ beforeEach(() => {
 
 const yara = { path: '/yara', label: 'YARA Rules', icon: null, placement: 'data-before-logs' as const };
 
-function renderAt(path: string, dataNavigation?: 'dock', geoIPAttribution?: 'host') {
+function renderAt(path: string, dataNavigation?: 'dock', geoIPAttribution?: 'host', hiddenRoutes?: string[]) {
   initializeI18n({ locale: 'en' });
   const paths = ['/', '/rules', '/records', '/hosts', '/alerts', '/yara'];
   render(<MemoryRouter initialEntries={[path]}>
     <ThemeProvider theme={createTheme()}>
-      <ReactRouterNetcapProvider backendUrl="" navigationItems={[yara]} dataNavigation={dataNavigation} geoIPAttribution={geoIPAttribution}>
+      <ReactRouterNetcapProvider backendUrl="" navigationItems={[yara]} dataNavigation={dataNavigation} geoIPAttribution={geoIPAttribution} hiddenRoutes={hiddenRoutes}>
         <Routes>{paths.map(p => <Route key={p} path={p} element={<Layout title={p}><p>page {p}</p></Layout>} />)}</Routes>
       </ReactRouterNetcapProvider>
     </ThemeProvider>
@@ -103,4 +103,15 @@ it('leaves the DB-IP attribution to a host that shows it elsewhere', () => {
   cleanup();
   renderAt('/records', 'dock', 'host');
   expect(document.querySelector('a[href="https://db-ip.com"]')).toBeNull();
+});
+
+it('drops host-hidden routes from the dock and the sidebar', () => {
+  renderAt('/records', 'dock', undefined, ['/investigation-evidence', '/rulesets']);
+  expect(shown()).not.toContain(translate('Investigation evidence'));
+  expect(shown()).toContain(translate('Connections'));
+  expect(screen.queryAllByText(translate('Rule Sets'))).toHaveLength(0);
+  expect(screen.getAllByText(translate('Rules')).length).toBeGreaterThan(0);
+  cleanup();
+  renderAt('/records', undefined, undefined, ['/investigation-evidence']);
+  expect(screen.queryAllByText(translate('Investigation evidence'))).toHaveLength(0);
 });

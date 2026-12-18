@@ -13,11 +13,11 @@ vi.mock('swr', async (original) => ({
 }));
 afterEach(cleanup);
 
-const settings = { label: 'Settings', tabs: [{ path: '/dbs', label: 'Databases' }, { path: '/decoders', label: 'Decoders' }, { path: '/config', label: 'Config' }] };
+const settings = { label: 'Settings', tabs: [{ path: '/dbs', label: 'Databases' }, { path: '/decoders', label: 'Decoders', match: ['/dpi'] }, { path: '/config', label: 'Config' }] };
 
 function renderAt(path: string, withSettings = true) {
   initializeI18n({ locale: 'en' });
-  const paths = ['/', '/dbs', '/decoders', '/config'];
+  const paths = ['/', '/dbs', '/decoders', '/dpi', '/config'];
   render(<MemoryRouter initialEntries={[path]}>
     <ThemeProvider theme={createTheme()}>
       <ReactRouterNetcapProvider backendUrl="" settings={withSettings ? settings : undefined}
@@ -48,4 +48,14 @@ it('keeps the System section without a settings configuration', () => {
   expect(screen.getAllByText(translate('System')).length).toBeGreaterThan(0);
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(screen.getAllByText('v0.16.23').length).toBeGreaterThan(0);
+});
+
+it('titles every Settings tab with the settings label, and selects a tab from its match routes', () => {
+  renderAt('/dpi');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+  expect(screen.queryByRole('heading', { level: 1, name: '/dpi' })).toBeNull();
+  expect(screen.getByRole('tab', { name: translate('Decoders'), selected: true })).toBeInTheDocument();
+  cleanup();
+  renderAt('/');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('/');
 });

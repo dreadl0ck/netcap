@@ -18,7 +18,7 @@
  */
 
 // Layout components
-export { default as Layout } from './Layout';
+export { default as Layout, findSettingsTab } from './Layout';
 export type { LayoutProps } from './Layout';
 
 // Navigation components
@@ -32,6 +32,10 @@ export type { FileSelectorHeaderProps } from './FileSelectorHeader';
 // Evidence
 export { default as RelatedEvidence } from './RelatedEvidence';
 export { default as FeatureToggles } from './FeatureToggles';
+
+// Settings
+export { default as SettingsSection } from './SettingsSection';
+export type { SettingsSectionProps } from './SettingsSection';
 
 // Learn mode components
 export { default as LearnModeToggle } from './LearnModeToggle';
