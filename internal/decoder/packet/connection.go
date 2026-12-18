@@ -195,6 +195,7 @@ func ResetConnections() {
 	initialSnapshots.Lock()
 	initialSnapshots.pending, initialSnapshots.index = nil, nil
 	initialSnapshots.Unlock()
+	resetObservationEmissions()
 }
 
 // initialSnapshot is a scheduled observation's state after its first packet.
@@ -918,6 +919,13 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	if conf.ExportMetrics {
 		conn.Inc()
 	}
+	// Availability is remembered under the real observation id. A numerical
+	// profile rewrites that id on the clone that is written.
+	emittedID, emittedNS := conn.ObservationID, conn.AvailablePacketNS
+	var emittedOrdinal uint64
+	if conn.Checkpoint != nil {
+		emittedOrdinal = conn.Checkpoint.AvailableInputPacketOrdinal
+	}
 	if conf.ObservationProfile == ProfileNumerical {
 		sequence := conn.SnapshotSequence
 		conn = numericalConnection(conn, conf.PseudonymKey)
@@ -938,6 +946,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	state.SnapshotSequence = conn.SnapshotSequence
 	atomic.AddInt64(&d.NumRecordsWritten, 1)
 	d.noteScheduledEmission(conn.Checkpoint)
+	noteObservationEmission(emittedID, emittedOrdinal, emittedNS)
 	return nil
 }
 
@@ -1111,6 +1120,9 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 				packetNS = ns
 			}
 		}
+		// An interval row already published for this observation cannot be
+		// followed by a final row that names an earlier packet.
+		packetNS = clampFinalAvailability(conn.ObservationID, conn.Checkpoint, packetNS)
 	}
 	stampConnectionRow(conn.Connection, packetNS)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
