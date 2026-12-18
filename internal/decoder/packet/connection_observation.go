@@ -86,8 +86,10 @@ func trackPrefix(conn *connection, p gopacket.Packet, at int64, horizon int) {
 		return
 	}
 	var gap int64
+	measured := types.SetMeasured(0, types.MeasuredPrefixWireBytes, types.MeasuredPrefixPayloadBytes)
 	if x.Length > 0 {
 		gap = at - conn.prefixLastNS
+		measured = types.SetMeasured(measured, types.MeasuredPrefixGapNS)
 		if gap < 0 {
 			x.LatePackets++
 		}
@@ -102,6 +104,9 @@ func trackPrefix(conn *connection, p gopacket.Packet, at int64, horizon int) {
 	if context := packetview.FromCapture(p.Metadata().CaptureInfo); context != nil && len(context.Packets) > 0 {
 		ordinal = context.Packets[0].Ordinal
 	}
+	if ordinal != 0 {
+		measured = types.SetMeasured(measured, types.MeasuredPrefixOrdinal)
+	}
 	x.FromClient = append(x.FromClient, fromClient(conn, p))
 	x.WireBytes = append(x.WireBytes, uint32(min(wire, math.MaxUint32)))
 	x.PayloadBytes = append(x.PayloadBytes, uint32(min(payload, math.MaxUint32)))
@@ -115,7 +120,9 @@ func trackPrefix(conn *connection, p gopacket.Packet, at int64, horizon int) {
 			}
 		}
 		x.TCPFlags = append(x.TCPFlags, flags)
+		measured = types.SetMeasured(measured, types.MeasuredPrefixTCPFlags)
 	}
+	x.EntryMeasured = append(x.EntryMeasured, uint32(measured))
 	x.Length++
 }
 
@@ -139,17 +146,23 @@ func trackObservation(conn *connection, p gopacket.Packet, prevLast int64, first
 	}
 	if context := packetview.FromCapture(ci); context != nil {
 		for _, ref := range context.Packets {
-			if ref.Ordinal == 0 {
+			if ref == nil || ref.Ordinal == 0 {
 				continue
 			}
 			if a.FirstPacketOrdinal == 0 || ref.Ordinal < a.FirstPacketOrdinal {
 				a.FirstPacketOrdinal = ref.Ordinal
 			}
-			a.LastPacketOrdinal = max(a.LastPacketOrdinal, ref.Ordinal)
+			if ref.Ordinal > a.LastPacketOrdinal {
+				a.LastPacketOrdinal = ref.Ordinal
+				conn.lastOrdinalNS = ref.Timestamp
+			} else if ref.Ordinal == a.LastPacketOrdinal && conn.lastOrdinalNS == 0 {
+				conn.lastOrdinalNS = ref.Timestamp
+			}
 		}
 	}
 	if conn.tcpClosed && conn.terminalOrdinal == 0 {
 		conn.terminalOrdinal = a.LastPacketOrdinal
+		conn.terminalPacketNS = conn.lastOrdinalNS
 	}
 	if tl := p.TransportLayer(); tl != nil && len(tl.LayerPayload()) > 0 {
 		has, firstNS, lastNS := &a.HasServerPayload, &a.FirstServerPayloadNS, &a.LastServerPayloadNS

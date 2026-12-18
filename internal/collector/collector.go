@@ -772,6 +772,9 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 		if source := inputPacketInfo(p.Metadata().CaptureInfo).Source.Ordinal; source != 0 {
 			c.snapshots.available = source
 		}
+		if !ref.IsZero() {
+			c.snapshots.availablePacketNS = ref.UnixNano()
+		}
 	}
 	if c.snapshots.decoder != nil && !c.beforeSnapshotPacket(ref, timeAvailable) {
 		return false

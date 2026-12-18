@@ -73,6 +73,7 @@ type (
 		NumRecordsWritten  int64
 		flushFailure       atomic.Pointer[error]
 		Checkpoint         *types.ConnectionCheckpoint
+		AvailablePacketNS  int64 // Capture time of Checkpoint.AvailableInputPacketOrdinal.
 		ReadProtocolCounts func(string, bool) (*types.ConnectionProtocolCounts, error)
 		// Last scheduled row written by this decoder, used to keep snapshot clocks monotonic.
 		lastEmittedSnapshotAt int64

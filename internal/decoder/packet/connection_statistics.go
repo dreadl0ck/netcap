@@ -69,14 +69,20 @@ func trackStatisticsSample(conn *connection, at int64, client bool, size uint32,
 	late := !first && at < s.LastNS
 	if late {
 		s.LatePackets++
+		s.Measured = types.SetMeasured(s.Measured, types.MeasuredStatisticsLatePackets)
 	} else if !first {
-		if gap := at - s.LastNS; gap >= s.IdleThresholdNS {
+		gap := at - s.LastNS
+		// A gap was compared. IdleNS stays 0 when the gap is below the threshold,
+		// and that zero is a measurement rather than an absent sample.
+		s.Measured = types.SetMeasured(s.Measured, types.MeasuredStatisticsIdlePeriods, types.MeasuredStatisticsIdleNS)
+		if gap >= s.IdleThresholdNS {
 			s.IdlePeriods++
 			s.IdleNS += gap
 		}
 	}
 	if !late {
 		s.LastNS = at
+		s.Measured = types.SetMeasured(s.Measured, types.MeasuredStatisticsLastNS)
 	}
 
 	switch {
@@ -93,10 +99,13 @@ func trackStatisticsSample(conn *connection, at int64, client bool, size uint32,
 	s.MaxBurstPackets = max(s.MaxBurstPackets, s.CurrentBurstPackets)
 
 	d.Packets++
+	d.Measured = types.SetMeasured(d.Measured, types.MeasuredDirectionPackets, types.MeasuredDirectionMinWireBytes, types.MeasuredDirectionMaxWireBytes, types.MeasuredDirectionMeanWire, types.MeasuredDirectionM2Wire, types.MeasuredDirectionLastNS)
 	if payload > 0 {
 		d.PayloadPackets++
+		d.Measured = types.SetMeasured(d.Measured, types.MeasuredDirectionPayload)
 		if payload < 64 {
 			d.SmallPayloadPackets++
+			d.Measured = types.SetMeasured(d.Measured, types.MeasuredDirectionSmallPayload)
 		}
 	}
 	if d.Packets == 1 || size < d.MinWireBytes {
@@ -108,6 +117,8 @@ func trackStatisticsSample(conn *connection, at int64, client bool, size uint32,
 	if d.Packets > 1 && at >= d.LastNS {
 		gap := at - d.LastNS
 		d.Gaps++
+		// A 0 ns gap is a real sample. The bit stays clear until the first one.
+		d.Measured = types.SetMeasured(d.Measured, types.MeasuredDirectionGaps, types.MeasuredDirectionMinGapNS, types.MeasuredDirectionMaxGapNS, types.MeasuredDirectionMeanGapNS, types.MeasuredDirectionM2GapNS)
 		if d.Gaps == 1 || gap < d.MinGapNS {
 			d.MinGapNS = gap
 		}

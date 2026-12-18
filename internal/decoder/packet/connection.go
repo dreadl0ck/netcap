@@ -118,6 +118,8 @@ type connection struct {
 	flushed              bool
 	tcpClosed            bool
 	terminalOrdinal      uint64
+	terminalPacketNS     int64
+	lastOrdinalNS        int64
 	tcpSynSeen           bool
 	tcpSynSequence       uint32
 	finClient, finServer bool
@@ -189,6 +191,7 @@ func ResetConnections() {
 	conns.Items = make(map[string]*connection)
 	conns.History = make(map[string][]*connection)
 	conns.Unlock()
+	resetCausalDevices()
 	initialSnapshots.Lock()
 	initialSnapshots.pending, initialSnapshots.index = nil, nil
 	initialSnapshots.Unlock()
@@ -297,6 +300,7 @@ func writeInitialSnapshots(decoder *Decoder) (int64, error) {
 	for _, s := range pending {
 		mark := initialCheckpoint(decoder, s)
 		s.record.Checkpoint = mark
+		stampConnectionRow(s.record, s.at)
 		// Counts read at this boundary describe the first packet only while the
 		// connection is unchanged; a superseded initial row carries none.
 		if !s.changed && decoder.ReadProtocolCounts != nil {
@@ -422,6 +426,7 @@ func handlePacket(p gopacket.Packet) proto.Message {
 	// Reset and final flushing must wait for admitted updates to finish.
 	conns.operations.RLock()
 	defer conns.operations.RUnlock()
+	observeCausalDevice(p)
 
 	// assemble connectionID
 	connID := connectionID{}
@@ -995,23 +1000,50 @@ func noteTerminal(conn *connection, p gopacket.Packet) {
 	if conn.terminalOrdinal != 0 {
 		return
 	}
-	if ordinal := packetOrdinal(p); ordinal != 0 {
-		conn.terminalOrdinal = ordinal
+	ordinal, at := packetOrdinalTime(p)
+	if ordinal == 0 {
+		return
 	}
+	conn.terminalOrdinal = ordinal
+	conn.terminalPacketNS = at
 }
 
-func packetOrdinal(p gopacket.Packet) uint64 {
-	context := packetview.FromCapture(p.Metadata().CaptureInfo)
-	if context == nil {
-		return 0
+func packetOrdinalTime(p gopacket.Packet) (uint64, int64) {
+	if p == nil {
+		return 0, 0
 	}
+	context := packetview.FromCapture(p.Metadata().CaptureInfo)
 	var ordinal uint64
-	for _, ref := range context.Packets {
-		if ref.Ordinal > ordinal {
-			ordinal = ref.Ordinal
+	var at int64
+	if context != nil {
+		for _, ref := range context.Packets {
+			if ref != nil && ref.Ordinal > ordinal {
+				ordinal = ref.Ordinal
+				at = ref.Timestamp
+			}
 		}
 	}
-	return ordinal
+	if ordinal == 0 {
+		return 0, 0
+	}
+	if at == 0 {
+		at = p.Metadata().Timestamp.UnixNano()
+	}
+	return ordinal, at
+}
+
+// ordinalPacketNS is the capture time of the packet named by ordinal.
+func (conn *connection) ordinalPacketNS(ordinal uint64) int64 {
+	if ordinal == 0 {
+		return 0
+	}
+	if conn.terminalOrdinal == ordinal && conn.terminalPacketNS != 0 {
+		return conn.terminalPacketNS
+	}
+	if conn.Activity != nil && conn.Activity.LastPacketOrdinal == ordinal && conn.lastOrdinalNS != 0 {
+		return conn.lastOrdinalNS
+	}
+	return 0
 }
 
 // closingOrdinal is the packet that closed, replaced or timed the observation
@@ -1052,11 +1084,16 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 		conn.ProtocolCounts = counts
 		defer func() { conn.ProtocolCounts = nil }()
 	}
+	var lowered uint64
 	if decoder.Checkpoint != nil {
 		checkpoint := *decoder.Checkpoint
 		checkpoint.ObservationGeneration = conn.generation
+		barrier := checkpoint.AvailableInputPacketOrdinal
 		if ordinal := conn.closingOrdinal(&checkpoint); ordinal > 0 {
 			checkpoint.AvailableInputPacketOrdinal = ordinal
+			if ordinal != barrier {
+				lowered = ordinal
+			}
 		}
 		conn.Checkpoint = &checkpoint
 		defer func() { conn.Checkpoint = nil }()
@@ -1064,5 +1101,17 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 	finishObservation(conn, final || decoder.Checkpoint != nil && decoder.Checkpoint.Final)
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)
+	packetNS := int64(0)
+	if conn.Checkpoint != nil {
+		packetNS = decoder.AvailablePacketNS
+		// A lowered EoC ordinal names the closing or timeout packet, not the
+		// capture-final barrier packet whose time is still on the decoder.
+		if lowered != 0 {
+			if ns := conn.ordinalPacketNS(lowered); ns != 0 {
+				packetNS = ns
+			}
+		}
+	}
+	stampConnectionRow(conn.Connection, packetNS)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
 }

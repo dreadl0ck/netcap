@@ -44,6 +44,11 @@ func checkDirection(t *testing.T, name string, got *types.ConnectionDirectionSta
 		math.Abs(got.MeanGapNS-mean) > 1e-3*math.Max(1, mean) || math.Abs(got.M2GapNS-m2) > 1e-6*math.Max(1, m2) {
 		t.Fatalf("%s gaps %+v want n=%d mean=%v m2=%v", name, got, len(want.gaps), mean, m2)
 	}
+	wireMeasured := types.HasMeasured(got.Measured, types.MeasuredDirectionMinWireBytes)
+	gapMeasured := types.HasMeasured(got.Measured, types.MeasuredDirectionMinGapNS)
+	if wireMeasured != (len(want.sizes) > 0) || gapMeasured != (len(want.gaps) > 0) {
+		t.Fatalf("%s presence wire=%v gaps=%v bits=%x sizes=%d gaps=%d", name, wireMeasured, gapMeasured, got.Measured, len(want.sizes), len(want.gaps))
+	}
 }
 
 // The streaming statistics must equal a recomputation over the same packets.
@@ -113,7 +118,7 @@ func TestConnectionStatisticsMatchOfflineRecomputation(t *testing.T) {
 	storeModes(t, func(t *testing.T, store *aggregate.Store) {
 		c := onlyRecord(t, runConnections(t, packets, store))
 		s := c.Statistics
-		if s == nil || s.DirectionSwitches != switches || s.Bursts != bursts || s.MaxBurstPackets != maxBurst || s.IdlePeriods != idle || s.IdleNS != idleNS || s.LatePackets != 0 {
+		if s == nil || s.DirectionSwitches != switches || s.Bursts != bursts || s.MaxBurstPackets != maxBurst || s.IdlePeriods != idle || s.IdleNS != idleNS || s.LatePackets != 0 || !types.HasMeasured(s.Measured, types.MeasuredStatisticsIdleNS) {
 			t.Fatalf("statistics %+v want switches %d bursts %d max %d idle %d/%d", s, switches, bursts, maxBurst, idle, idleNS)
 		}
 		checkDirection(t, "client", s.Client, refs[c.SrcIP == obsClient])

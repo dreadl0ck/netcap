@@ -352,6 +352,41 @@ func TestEndOfCaptureUsesClosingPacket(t *testing.T) {
 	}
 }
 
+func TestEndOfCapturePacketTimeFollowsLoweredOrdinal(t *testing.T) {
+	wire, input := newBookCapture(t)
+	send := func(src, dst string, sport, dport uint16, seq, ack uint32, syn, ackFlag, rst bool, payload string) {
+		t.Helper()
+		wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: layers.TCPPort(dport), Seq: seq, Ack: ack, SYN: syn, ACK: ackFlag, RST: rst, Window: 65535}, payload, false)
+	}
+	send("192.0.2.1", "192.0.2.2", 10000, 80, 1000, 0, true, false, false, "")
+	send("192.0.2.2", "192.0.2.1", 80, 10000, 5000, 1001, true, true, false, "")
+	send("192.0.2.1", "192.0.2.2", 10000, 80, 1001, 0, false, false, true, "")
+	send("192.0.2.5", "192.0.2.6", 30000, 81, 1000, 0, true, false, false, "")
+	send("192.0.2.6", "192.0.2.5", 81, 30000, 5000, 1001, true, true, false, "")
+	send("192.0.2.5", "192.0.2.6", 30000, 81, 1001, 5001, false, true, false, "x")
+	stamps := pcapTimestamps(t, input)
+	rows := scheduleRows(t, input, false, func(cfg *Config) {
+		cfg.ConnectionSnapshotInterval = 24 * time.Hour
+		cfg.DecoderConfig.ConnTimeOut = time.Hour
+	})
+	final := map[string]*types.Connection{}
+	for _, row := range rows {
+		if row.Checkpoint != nil && row.Checkpoint.Final {
+			final[row.SrcIP] = row
+		}
+	}
+	closed, open := final["192.0.2.1"], final["192.0.2.5"]
+	if closed == nil || open == nil {
+		t.Fatalf("missing final rows: %+v", final)
+	}
+	if closed.Checkpoint.AvailableInputPacketOrdinal != 3 || open.Checkpoint.AvailableInputPacketOrdinal != 6 {
+		t.Fatalf("ordinals closed=%d open=%d", closed.Checkpoint.AvailableInputPacketOrdinal, open.Checkpoint.AvailableInputPacketOrdinal)
+	}
+	if closed.AvailablePacketNS != stamps[2] || open.AvailablePacketNS != stamps[5] || closed.AvailablePacketNS == open.AvailablePacketNS {
+		t.Fatalf("packet times closed=%d open=%d stamps=%v", closed.AvailablePacketNS, open.AvailablePacketNS, stamps)
+	}
+}
+
 func TestEndOfCaptureOpenConnectionUsesFinalOrdinal(t *testing.T) {
 	wire, input := newBookCapture(t)
 	send := func(src, dst string, sport, dport uint16, seq, ack uint32, syn, ackFlag bool) {
