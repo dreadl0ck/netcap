@@ -78,6 +78,8 @@ import { formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api
 import { useNetcapApi, useIsMobile } from '../hooks';
 
 import ArtifactAnalysisPanel from '../components/ArtifactAnalysisPanel';
+import { rawCode } from "../lib/i18n";
+import { CopyButton } from '../components/RecordDetail';
 import OptimizedPieChart from '../components/OptimizedPieChart';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { useTheme } from '@mui/material/styles';
@@ -1034,7 +1036,7 @@ export default function ExtractedFilesPage() {
       status={status}
       switchingFile={switchingFile}
       onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_64c84d626db2c4e291e2")} />
+      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
   );
 
   if (error) {
@@ -1082,19 +1084,19 @@ export default function ExtractedFilesPage() {
                   size="small"
                   variant="outlined"
                   sx={{ fontSize: '0.75rem' }} /></Box>
-            )}</Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><ToggleButtonGroup data-learn={i18nText("ui:m_4212613ef7939c5540c7")}
+            )}</Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><ToggleButtonGroup data-learn={i18nText("ui:m_74633f9d2ea6de70efa1")}
               value={viewMode}
               exclusive
               onChange={handleViewModeChange}
               size="small"
-              aria-label={i18nText("ui:m_fef0e21a6be3955a3e5a")}><ToggleButton value="table" aria-label={i18nText("ui:m_abe49aa45f29e32637b8")}><Tooltip title={i18nText("ui:m_d3a98a319416bbeb7f84")}><ViewListIcon /></Tooltip></ToggleButton><ToggleButton value="gallery" aria-label={i18nText("ui:m_2ac5a0df1f224eef6776")}><Tooltip title={i18nText("ui:m_4e3ff07afe32f49bfe99")}><ViewModuleIcon /></Tooltip></ToggleButton></ToggleButtonGroup><Button data-learn={i18nText("ui:m_d5894b7db60d093e022d")}
+              aria-label={i18nText("ui:m_fef0e21a6be3955a3e5a")}><ToggleButton value="table" aria-label={i18nText("ui:m_abe49aa45f29e32637b8")}><Tooltip title={i18nText("ui:m_d3a98a319416bbeb7f84")}><ViewListIcon /></Tooltip></ToggleButton><ToggleButton value="gallery" aria-label={i18nText("ui:m_2ac5a0df1f224eef6776")}><Tooltip title={i18nText("ui:m_4e3ff07afe32f49bfe99")}><ViewModuleIcon /></Tooltip></ToggleButton></ToggleButtonGroup><Button
               variant="outlined" 
               startIcon={<RefreshIcon />} 
               onClick={handleRefresh}
               size="small"
               sx={{ display: { xs: 'flex', sm: 'inline-flex' } }}>
               {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
-            </Button><Button data-learn={i18nText("ui:m_d68abc8a909a3a88f609")}
+            </Button><Button data-learn={i18nText("ui:m_a0075463c05239f95d26")}
               variant="contained" 
               startIcon={<DownloadForOfflineIcon />} 
               onClick={handleDownloadAll}
@@ -1104,7 +1106,7 @@ export default function ExtractedFilesPage() {
               {i18nText("ui:m_733fd6c3bfd4d9f84cee")}
             </Button></Box></Box>{/* Distribution Pie Charts - only show if there's more than one category */}{totalCount > 0 && (mimeTypeDistribution.length > 1 || protocolDistribution.length > 1) && (
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, gap: 2, mb: 3 }}>{/* MIME Type Distribution - only show if more than one MIME type */}{mimeTypeDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_3f792b6754be57399297")}
+              <Paper data-learn={i18nText("ui:m_0fa1dad8635367fc74d8")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_3231e088ff3964cc137e", { arg0: mimeTypeFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: mimeTypeFilter })} 
@@ -1119,7 +1121,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleMimeTypeChartClick} /></Paper>
             )}{/* Protocol Distribution - only show if more than one protocol */}{protocolDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_3653a00357277f300824")}
+              <Paper data-learn={i18nText("ui:m_0a9e62a2ed4a83c695ec")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_2f819e8890fb673336aa", { arg0: protocolFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: protocolFilter })}
@@ -1134,7 +1136,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleProtocolChartClick} /></Paper>
             )}{/* AI Type Group Distribution - only show if Magika data exists */}{magikaGroupDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_faf7528afa1dc98e2e14")}
+              <Paper data-learn={i18nText("ui:m_496472abb50ffe44c43c")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_59b224370af838511a11", { arg0: magikaGroupFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: magikaGroupFilter })}
@@ -1149,7 +1151,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleMagikaGroupChartClick} /></Paper>
             )}</Box>
-        )}{/* Filters */}<Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><FormControl size="small" sx={{ minWidth: 200 }}><Select data-learn={i18nText("ui:m_4a078241b0a40a46096e")}
+        )}{/* Filters */}<Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><FormControl size="small" sx={{ minWidth: 200 }}><Select
               value={mimeTypeFilter}
               onChange={(e) => {
                 setMimeTypeFilter(e.target.value);
@@ -1159,7 +1161,7 @@ export default function ExtractedFilesPage() {
                 {i18nRichText("ui:m_a08ded9082aef8a12c3e", { tag0: (chunks: import('react').ReactNode[]) => <em>{chunks}</em> })}
               </MenuItem>{mimeTypes.sort().map((mimeType) => (
                 <MenuItem key={mimeType} value={mimeType}>{mimeType}</MenuItem>
-              ))}</Select></FormControl><FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_59a0d76bf2e8205bf8f9")}
+              ))}</Select></FormControl><FormControl size="small" sx={{ minWidth: 150 }}><Select
               value={protocolFilter}
               onChange={(e) => {
                 setProtocolFilter(e.target.value);
@@ -1170,7 +1172,7 @@ export default function ExtractedFilesPage() {
               </MenuItem>{protocols.sort().map((protocol) => (
                 <MenuItem key={protocol} value={protocol}>{protocol}</MenuItem>
               ))}</Select></FormControl>{hasMagikaData && (
-            <FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_08561c334b9dacc313d9")}
+            <FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_407acbbd9bd7892c3367")}
                 value={magikaGroupFilter}
                 onChange={(e) => {
                   setMagikaGroupFilter(e.target.value);
@@ -1381,7 +1383,8 @@ export default function ExtractedFilesPage() {
                         const currentList = getCurrentFileList();
                         const currentIndex = previewFile ? currentList.findIndex(f => f.path === previewFile.path) : -1;
                         return currentIndex < 0 || currentIndex >= currentList.length - 1;
-                      })()}><KeyboardArrowDownIcon /></IconButton></span></Tooltip><IconButton onClick={handleClosePreview} size="small"><CloseIcon /></IconButton></Box></Box></DialogTitle><DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>{previewFile && <Box sx={{ p: 2 }}><ArtifactAnalysisPanel selection={status?.sessionId ? { sessionId: status.sessionId } : { inputFile: status?.activeInputFile }} sha256={previewFile.sha256} /><Typography sx={{ overflowWrap: 'anywhere', fontFamily: 'monospace' }}>{i18nRichText("ui:m_2ba4d6dcbf0f69f5cbc2", { arg0: previewFile.sha256 || i18nText("ui:m_ddddc9fec2c62ce5d4b3") })}</Typography><Alert severity={previewFile.isComplete === false ? 'warning' : 'info'}>{i18nRichText("ui:m_acc8386c765ce98598c9", { arg0: previewFile.isComplete === undefined ? i18nText("ui:m_ddddc9fec2c62ce5d4b3") : previewFile.isComplete ? i18nText("ui:m_5a4b12b35bf2a22c227d") : i18nText("ui:m_c76ca91e5bb3bc6b0f46"), arg1: previewFile.completenessReason ? ` — ${previewFile.completenessReason}` : '' })}</Alert>{previewFile.occurrences && <details><summary>{i18nRichText("ui:m_8b4c5f86149c7096a905", { arg0: previewFile.occurrences.length, arg1: previewFile.occurrencesCapped ? i18nText("ui:m_010f532eef2582a23872") : '' })}</summary><Box component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(previewFile.occurrences, null, 2)}</Box></details>}</Box>}{previewLoading ? (
+                      })()}><KeyboardArrowDownIcon /></IconButton></span></Tooltip><IconButton onClick={handleClosePreview} size="small"><CloseIcon /></IconButton></Box></Box></DialogTitle><DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>{previewFile && <Box sx={{ px: 2, pt: 2 }}><ArtifactAnalysisPanel selection={status?.sessionId ? { sessionId: status.sessionId } : { inputFile: status?.activeInputFile }} sha256={previewFile.sha256}
+                leading={<><Typography variant="body2" component="span" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center' }}>{rawCode("SHA-256")} {previewFile.sha256 || i18nText("ui:m_ddddc9fec2c62ce5d4b3")}{previewFile.sha256 && <CopyButton text={previewFile.sha256} />}</Typography>{previewFile.isComplete === false && <Tooltip title={previewFile.completenessReason || ''}><Chip size="small" color="warning" variant="outlined" label={i18nText("ui:m_7ffed0eaf3231e993c97")} /></Tooltip>}</>}>{previewFile.occurrences && <Box><Typography variant="caption" color="text.secondary">{i18nRichText("ui:m_8b4c5f86149c7096a905", { arg0: previewFile.occurrences.length, arg1: previewFile.occurrencesCapped ? i18nText("ui:m_010f532eef2582a23872") : '' })}</Typography><Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(previewFile.occurrences, null, 2)}</Box></Box>}</ArtifactAnalysisPanel></Box>}{previewLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><CircularProgress /></Box>
             ) : previewError ? (
               <Box sx={{ p: 3 }}><Alert severity="error">{i18nRenderText(previewError)}</Alert></Box>
@@ -1587,7 +1590,7 @@ export default function ExtractedFilesPage() {
                             showLastButton /></Box>
                       )}</Box>
                   )}</Box></>
-            ) : null}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_7891b836223018d2ec2d")} onClick={handleClosePreview}>{i18nText("ui:m_a695258f28d817037ea8")}</Button>{previewFile && (
+            ) : null}</DialogContent><DialogActions><Button onClick={handleClosePreview}>{i18nText("ui:m_a695258f28d817037ea8")}</Button>{previewFile && (
               <Button variant="contained"
                 startIcon={<DownloadIcon />}
                 onClick={() => handleDownloadFile(previewFile.path)}>

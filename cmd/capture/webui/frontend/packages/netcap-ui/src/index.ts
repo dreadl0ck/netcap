@@ -92,6 +92,13 @@ export {
   SettingsSection,
   FeatureTogglesPanel,
   findSettingsTab,
+  RecordDetail,
+  DetailGrid,
+  DetailSection,
+  MoreDetails,
+  InfoTip,
+  CopyButton,
+  ChipList,
 } from './components';
 
 export type {
@@ -99,6 +106,8 @@ export type {
   FileSelectorHeaderProps,
   ConnectionOverlayProps,
   SettingsSectionProps,
+  DetailField,
+  RecordDetailProps,
 } from './components';
 
 // Contexts

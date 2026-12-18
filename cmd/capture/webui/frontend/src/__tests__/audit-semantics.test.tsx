@@ -22,13 +22,17 @@ describe('audit evidence semantics', () => {
     const cert = { assessmentBasis: 'capture-time', assessmentTimeNs: '1590969600000000123', validityState: 'valid', selfSignatureState: 'verified', certificateSender: 'client', daysUntilExpiration: 12 };
     expect(certificateValidityLabel(cert)).toBe('12 days remaining at observation');
     render(<CertificateAssessmentNotice cert={cert} />);
-    expect(screen.getByText(/1590969600000000123 ns/)).toBeInTheDocument();
-    expect(screen.getByText(/does not verify hostname, trust chain or revocation/)).toBeInTheDocument();
+    // A known assessment is one status chip; the qualification is its tooltip.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Capture-time validity: valid')).toBeInTheDocument();
+    expect(screen.getByLabelText(/1590969600000000123 ns/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/does not verify hostname, trust chain or revocation/)).toBeInTheDocument();
   });
   for (const outcome of ['accepted', 'rejected', 'not-observed', 'malformed']) it(`RDP ${outcome} does not establish login`, () => {
     render(<RecordSemantics data={{ NegotiationOutcome: outcome, AuthenticationOutcome: 'unknown', ConnectionSuccessful: outcome === 'accepted' }} />);
-    expect(screen.getByText(/authentication: unknown/)).toBeInTheDocument();
-    expect(screen.getByText(/not proof of login/)).toBeInTheDocument();
+    expect(screen.getByText(`RDP negotiation: ${outcome}`)).toBeInTheDocument();
+    expect(screen.getByLabelText(/authentication: unknown/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/not proof of login/)).toBeInTheDocument();
   });
   it('labels legacy RDP data', () => {
     render(<RecordSemantics recordType="RDP" data={{ ConnectionSuccessful: true }} />);

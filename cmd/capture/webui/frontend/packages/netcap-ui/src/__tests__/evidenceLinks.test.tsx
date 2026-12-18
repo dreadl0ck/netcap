@@ -66,7 +66,12 @@ it('shows ambiguous packet scope as withheld evidence, not an empty successful h
   expect(parseRelatedEvidence({ ...withheld, links: result.links })).toBeNull();
   expect(parseRelatedEvidence({ ...result, scopeStatus: 'verified' })).toBeNull();
   wrap({ getRelatedEvidence: async () => ({ status: 'ok', result: withheld }) }, <RelatedEvidence selector={{ type: 'HTTP', ordinal: 0 }} />);
-  expect(await screen.findByText('Related evidence withheld: packet scope is ambiguous.')).toBeInTheDocument();
+  expect(await screen.findByText('Withheld: scope ambiguous')).toBeInTheDocument();
+  expect(screen.getByLabelText('Related evidence withheld: packet scope is ambiguous.')).toBeInTheDocument();
+  // Coverage notes stay available behind a collapsed section.
+  expect(screen.queryByText('capture scope is ambiguous; links are withheld')).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: /Coverage notes/ }));
+  expect(screen.getByText('capture scope is ambiguous; links are withheld')).toBeInTheDocument();
 });
 
 it('toggles a feature individually', async () => {

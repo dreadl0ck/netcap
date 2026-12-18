@@ -176,6 +176,18 @@
       "nl": "Dutch abbreviation for automatisch",
       "fr": "French abbreviation for automatique",
       "es": "Spanish abbreviation for automático"
+    },
+    "Observations": {
+      "fr": "French noun observations"
+    },
+    "{arg0, plural, one {# observation} other {# observations}}": {
+      "fr": "French plural noun observation(s)"
+    },
+    "Accounts": {
+      "nl": "Dutch loanword accounts"
+    },
+    "Privacy": {
+      "nl": "Dutch loanword privacy"
     }
   },
   "unchanged": {

@@ -47,6 +47,11 @@ it('keeps actions visible above tabbed connection details, with traffic statisti
   expect(within(actions).getByRole('button', { name: 'Open in Wireshark' })).toBeVisible();
   expect(actions.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(tabs).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Overview', 'Traffic', 'Applications', 'Hosts', 'Evidence']);
+  // Navigation pivots live in one menu; only primary actions are buttons.
+  expect(within(actions).queryByRole('button', { name: 'Client IP in Hosts' })).toBeNull();
+  fireEvent.click(within(actions).getByRole('button', { name: /Go to/ }));
+  expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Client IP in Hosts', 'Server IP in Hosts', 'Client MAC in Devices', 'Server MAC in Devices', 'Service', 'Client behavioral history', 'Server behavioral history']);
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
   fireEvent.click(within(tabs).getByRole('tab', { name: 'Traffic' }));
   const heading = screen.getByText('Traffic Statistics');

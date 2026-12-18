@@ -80,3 +80,7 @@ export { default as DemoNotice, DEMO_NOTICE_STORAGE_KEY } from './DemoNotice';
 // Live capture follow view
 export { default as LiveRecordFeed } from './LiveRecordFeed';
 export type { LiveRecordFeedProps } from './LiveRecordFeed';
+
+// Detail view layout
+export { default as RecordDetail, DetailGrid, DetailSection, MoreDetails, InfoTip, CopyButton, ChipList } from './RecordDetail';
+export type { DetailField, RecordDetailProps } from './RecordDetail';

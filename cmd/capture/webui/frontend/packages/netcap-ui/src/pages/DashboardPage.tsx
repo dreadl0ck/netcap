@@ -203,11 +203,11 @@ export default function DashboardPage() {
     <Layout title={i18nText("ui:m_4030128748ac546a3cc2")}><Stack spacing={2}><Box sx={{
           display: 'flex',
           alignItems: { xs: 'stretch', md: 'center' },
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           flexDirection: { xs: 'column', md: 'row' },
           gap: 2,
           pb: { xs: 0.5, md: 1 },
-        }}><Typography component="h2" variant="h5">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
+        }}><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
           onSelect={setActiveView}
           onCreate={openCreate}
