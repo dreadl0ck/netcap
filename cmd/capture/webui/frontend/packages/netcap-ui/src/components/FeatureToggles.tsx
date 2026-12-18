@@ -6,6 +6,7 @@ import { richText as i18nRichText, translate as i18nText, renderText as i18nRend
 import { usePresentationSWR as useSWR, metadataText } from "../lib/i18n";
 import { renderError, renderUIMessage } from "../lib/i18n";
 import { errorText } from "../lib/i18n";
+import { SettingsSection } from './SettingsSection';
 
 
 
@@ -45,9 +46,17 @@ export function FeatureToggles({ title = true }: FeatureTogglesProps = {}) {
   );
 }
 
-/** FeatureToggles for a Settings section that carries its own title. */
-export function FeatureTogglesPanel() {
-  return <FeatureToggles title={false} />;
+
+/**
+ * Feature switches inside a Settings tab. With `section`, renders its own
+ * titled SettingsSection, so nothing is shown when no feature is available.
+ */
+export function FeatureTogglesPanel({ section }: { section?: { title: string; id?: string } } = {}) {
+  const api = useNetcapApi();
+  const { data, error } = useSWR('features', () => api.getFeatures());
+  if (section && !error && (!data || data.features.length === 0)) return null;
+  const panel = <FeatureToggles title={false} />;
+  return section ? <SettingsSection title={section.title} id={section.id}>{panel}</SettingsSection> : panel;
 }
 
 export default FeatureToggles;

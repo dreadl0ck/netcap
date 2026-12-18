@@ -18,6 +18,7 @@
  */
 
 import { useState } from 'react';
+import { SettingsSection } from '../components/SettingsSection';
 import {
   Alert,
   Box,
@@ -65,8 +66,12 @@ function ConfigState({ error }: { error: unknown }) {
   return <Box sx={{ display: 'flex', justifyContent: 'center', my: 4 }}><CircularProgress /></Box>;
 }
 
-/** The engine switches that can change at runtime (debug logging, payload capture). */
-export function DebugSwitchesPanel() {
+/**
+ * The engine switches that can change at runtime (debug logging, payload
+ * capture). With `section`, renders its own titled SettingsSection and
+ * nothing at all when the engine offers no switch.
+ */
+export function DebugSwitchesPanel({ section }: { section?: { title: string; id?: string } } = {}) {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const { data: configData, error, mutate } = useConfig();
@@ -91,10 +96,10 @@ export function DebugSwitchesPanel() {
     }
   };
 
-  if (!configData) return <ConfigState error={error} />;
+  if (!configData) return section && !error ? null : <ConfigState error={error} />;
   const switches = configData.options.filter(option => option.isEditable && option.type === 'bool' && ['debug', 'payload'].includes(option.name));
   if (switches.length === 0) return null;
-  return (
+  const body = (
     <Box>{i18nRenderText(updateSuccess) && (
         <Alert severity="success" sx={{ mb: 2 }}>{i18nRenderText(updateSuccess)}</Alert>
       )}{i18nRenderText(updateError) && (
@@ -106,6 +111,7 @@ export function DebugSwitchesPanel() {
             label={optionLabel(option)} /><Typography variant="body2" color="text.secondary" sx={{ ml: 6 }}>{metadataText(option, "description")}</Typography></Box>
       ))}</Box></Box>
   );
+  return section ? <SettingsSection title={section.title} id={section.id}>{body}</SettingsSection> : body;
 }
 
 export interface EngineOptionsPanelProps {
