@@ -5321,5 +5321,21 @@
   "m_f4ecec90d0192774227c": "SSLv2 Cipher Specs",
   "m_57b443433d319a9a471f": "SSLv2 Connection ID",
   "m_a60ed40a16b592bc085e": "SSLv2 Session ID Hit",
-  "m_cddf7395b847241a50f5": "TXTs"
+  "m_cddf7395b847241a50f5": "TXTs",
+  "m_0b8a22ebfc730f83d94c": "Engine options (read-only)",
+  "m_7db2202fad3ec7fd1b90": "No matching options.",
+  "m_c0649979a0b957a0d69c": "{arg1} of {arg0} enabled",
+  "m_2803690d83a6a5dfa2f4": "No fields.",
+  "m_243c37dc66fb95257246": "Ports",
+  "m_2d8b2020bf966af58a61": "Comma-separated",
+  "m_13d3330ae294809eb995": "No parameters.",
+  "m_46ae43ebf7359d2816d5": "No schemas loaded.",
+  "m_3541eabb231691740f94": "Show alternative types for unknown fields",
+  "m_437c909870fa6c4869a8": "No mappings. A mapping sets the message type for a port.",
+  "m_2517e3ddebf4395ad33d": "No message types loaded.",
+  "m_614066fc08ba5b3b2635": "e.g. tcp port 443",
+  "m_e5c5203fdaa66d2dcf7a": "BPF expression applied to new captures, e.g. tcp port 443 or host 192.168.1.1.",
+  "m_be32117900a7d054281e": "Examples (click to use):",
+  "m_5110d61818f627114301": "No decoding errors.",
+  "m_bfc3d38456b19d135a82": "{arg0, plural, one {# unique error} other {# unique errors}}"
 }

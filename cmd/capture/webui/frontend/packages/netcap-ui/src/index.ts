@@ -90,6 +90,7 @@ export {
   CommunityIDFilterBar,
   RelatedEvidence,
   SettingsSection,
+  FeatureTogglesPanel,
   findSettingsTab,
 } from './components';
 

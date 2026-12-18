@@ -38,7 +38,7 @@ test('BPF page keeps an unsaved canonical filter and deferred response across al
     expect(screen.getByRole('textbox')).toBe(input);
     expect(input.textContent).toBe('host 192.0.2.1 and tcp port 12345');
     expect(screen.getByRole('textbox', { name: translate('ui:m_3057da6e637180a241fd') })).toBe(input);
-    expect(input.getAttribute('data-learn')).toBe(translate('ui:m_e4a5dbd178398b78b7b1'));
+    expect(input.getAttribute('data-learn')).toBe(translate('ui:m_e5c5203fdaa66d2dcf7a'));
     expect(screen.getByRole('button', { name: translate('ui:m_cceb1f9ea725d00261ba') })).toBeTruthy();
     expect(screen.getByText(translate('common.copy'))).toBeTruthy();
   }
@@ -66,7 +66,7 @@ test('cached config and feature metadata switches language while search, CLI nam
     expect(screen.getAllByText('Close', { exact: true })).toHaveLength(2);
     expect(screen.getByText('RAW_CUSTOM_CLI_VALUE')).toBeTruthy();
     expect(screen.getByText('/captures/Close.pcap')).toBeTruthy();
-    const search = screen.getByRole('textbox', { name: translate('ui:m_588eb6ab1c7da1684c83') });
+    const search = screen.getByRole('textbox', { name: translate('ui:common.search') });
     fireEvent.change(search, { target: { value: metadataText(option, 'label') } });
     expect(screen.getByText('/captures/Close.pcap')).toBeTruthy();
     fireEvent.change(search, { target: { value: '' } });

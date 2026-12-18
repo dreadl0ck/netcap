@@ -5321,5 +5321,21 @@
   "m_f4ecec90d0192774227c": "Especificaciones de cifrado SSLv2",
   "m_57b443433d319a9a471f": "ID de conexión SSLv2",
   "m_a60ed40a16b592bc085e": "Acierto de ID de sesión SSLv2",
-  "m_cddf7395b847241a50f5": "Registros TXT"
+  "m_cddf7395b847241a50f5": "Registros TXT",
+  "m_0b8a22ebfc730f83d94c": "Opciones del motor (solo lectura)",
+  "m_7db2202fad3ec7fd1b90": "No hay opciones coincidentes.",
+  "m_c0649979a0b957a0d69c": "{arg1} de {arg0} habilitados",
+  "m_2803690d83a6a5dfa2f4": "Sin campos.",
+  "m_243c37dc66fb95257246": "Puertos",
+  "m_2d8b2020bf966af58a61": "Separados por comas",
+  "m_13d3330ae294809eb995": "Sin parámetros.",
+  "m_46ae43ebf7359d2816d5": "No hay esquemas cargados.",
+  "m_3541eabb231691740f94": "Mostrar tipos alternativos para campos desconocidos",
+  "m_437c909870fa6c4869a8": "Sin mapeos. Un mapeo define el tipo de mensaje para un puerto.",
+  "m_2517e3ddebf4395ad33d": "No hay tipos de mensajes cargados.",
+  "m_614066fc08ba5b3b2635": "ej. tcp port 443",
+  "m_e5c5203fdaa66d2dcf7a": "Expresión BPF aplicada a nuevas capturas, ej. tcp port 443 o host 192.168.1.1.",
+  "m_be32117900a7d054281e": "Ejemplos (clic para usar):",
+  "m_5110d61818f627114301": "Sin errores de decodificación.",
+  "m_bfc3d38456b19d135a82": "{arg0, plural, one {# error único} other {# errores únicos}}"
 }

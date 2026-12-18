@@ -207,6 +207,47 @@ Main layout component with navigation sidebar:
 </Layout>
 ```
 
+#### Settings
+
+`settings` on the provider moves the sidebar's System section behind a footer
+Settings button. On a tab's `path`, or any route in its `match`, the app bar
+shows `settings.label` and a tab bar names the section. `hiddenRoutes` drops
+built-in routes from the sidebar and the Data dock.
+
+Each settings page body is exported without `Layout`, so one tab can stack
+several under `SettingsSection` headings. The `*Page` exports still render one
+body inside `Layout`.
+
+| Panel | Content |
+| --- | --- |
+| `FeatureTogglesPanel` | optional feature switches |
+| `DebugSwitchesPanel` | debug logging and payload capture |
+| `EngineOptionsPanel` | read-only engine options; `collapsed` starts it closed |
+| `ConfigPanel` | the three above (the Config page) |
+| `BpfPanel` | BPF filter for new captures |
+| `DecodersPanel`, `DpiPanel`, `ProtobufPanel` | decoding |
+| `HarvestersPanel`, `ServiceSignaturesPanel` | extraction |
+| `DatabasesPanel` | database files and geolocation providers |
+| `ErrorsPanel` | decoding error logs |
+
+```tsx
+<ReactRouterNetcapProvider backendUrl="" hiddenRoutes={['/investigation-evidence']} settings={{
+  label: 'Settings',
+  tabs: [
+    { path: '/settings/capture', label: 'Capture', match: ['/bpf'] },
+    { path: '/settings/decoding', label: 'Decoding', match: ['/decoders', '/dpi', '/protobuf'] },
+  ],
+}}>
+  <Route path="/settings/decoding" element={
+    <Layout title="Decoding">
+      <SettingsSection title="Decoders"><DecodersPanel /></SettingsSection>
+      <SettingsSection title="DPI"><DpiPanel /></SettingsSection>
+      <SettingsSection title="Protobuf Schemas"><ProtobufPanel /></SettingsSection>
+    </Layout>
+  } />
+</ReactRouterNetcapProvider>
+```
+
 #### `FileSelectorHeader`
 
 PCAP file selector for page headers:

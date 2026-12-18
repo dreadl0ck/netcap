@@ -31,7 +31,8 @@ export type { FileSelectorHeaderProps } from './FileSelectorHeader';
 
 // Evidence
 export { default as RelatedEvidence } from './RelatedEvidence';
-export { default as FeatureToggles } from './FeatureToggles';
+export { default as FeatureToggles, FeatureTogglesPanel } from './FeatureToggles';
+export type { FeatureTogglesProps } from './FeatureToggles';
 
 // Settings
 export { default as SettingsSection } from './SettingsSection';

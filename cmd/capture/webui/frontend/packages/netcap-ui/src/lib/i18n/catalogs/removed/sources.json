@@ -1862,5 +1862,22 @@
   "m_d012860c82f9f9df433c": "Open capture files with the native file chooser on macOS, Windows and Linux. Linux drag and drop now uses native file paths, with clear feedback for accepted and rejected files.",
   "pro.wireshark.notInstalled": "Wireshark was not found. Install Wireshark to open this traffic in it.",
   "pro.wireshark.noCapture": "No capture file is loaded.",
-  "pro.wireshark.openedPackets": "{count, plural, one {Opened # packet in Wireshark} other {Opened # packets in Wireshark}}"
+  "pro.wireshark.openedPackets": "{count, plural, one {Opened # packet in Wireshark} other {Opened # packets in Wireshark}}",
+  "m_d4bf0d2161c812500e66": "Saved automatically. Applies to new analyses.",
+  "m_59ea7acf1abfe8ccc603": "No modules enabled.",
+  "m_ea12d880a1352d90cb6e": "No protocol list for this module.",
+  "m_68410dbf6164f3fa5049": "Results appear in the <tag0>{code0}</tag0> field of Connection, Service, DeviceProfile and Host records.",
+  "m_b65dc316dd85f18baf91": "Protocol identification (nDPI)",
+  "m_8a9aac5aa3402208b024": "Lightweight identification (libprotoident)",
+  "m_fbe2cddd094423b3aafa": "Go heuristics",
+  "m_a8938c2020f4095d50a1": "Update started.",
+  "m_8fda310b162596f59183": "Saved. Applies to new captures.",
+  "m_93400d31e172cd0a0485": "Update databases",
+  "m_63b413f7d6d5427fdba7": "Location and ASN fall back in this order. Applies to new captures.",
+  "m_09c542527715977ed36c": "DB-IP Lite is bundled. GeoLite2 needs <tag0>{code0}</tag0> and <tag1>{code1}</tag1>. City names are approximate.",
+  "m_0c631fa3616b766246ca": "No databases installed. Click Update databases.",
+  "m_ddc9be0b472b4e791b54": "Read-only protocol catalogue with source evidence. Every rule is active.",
+  "m_acc10d04cac82d78f0e0": "Local AI clients connect here while NETCAP Pro is open.",
+  "m_1e01679af78173b4d357": "Connected clients can read extracted secrets and capture paths, start reanalysis and change rules. Connect only clients you trust.",
+  "m_3a58a084f3d04d55da89": "Sent as a Bearer token. Keep it private."
 }

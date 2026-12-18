@@ -21,8 +21,6 @@ import { useState } from 'react';
 import {
   Alert,
   Box,
-  Card,
-  CardContent,
   Chip,
   CircularProgress,
   Table,
@@ -41,7 +39,6 @@ import {
   FormControlLabel,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import InfoIcon from '@mui/icons-material/Info';
 
 import Layout from '../components/Layout';
 import FeatureToggles from '../components/FeatureToggles';
@@ -54,190 +51,119 @@ import { errorText, recordTypeLabel } from "../lib/i18n";
 import { metadataMessage } from "../lib/i18n";
 import { rawCode } from "../lib/i18n";
 
-
-
-
-
-
-
 const optionLabel = (option: ConfigOption) => option.labelI18n ? renderUIMessage(option.labelI18n) : option.name;
 
-export default function Config() {
+const CODE_SX = { fontFamily: 'monospace', fontSize: '0.9rem' };
+
+function useConfig() {
+  const api = useNetcapApi();
+  return useSWR('config', () => api.getConfig());
+}
+
+function ConfigState({ error }: { error: unknown }) {
+  if (error) return <Alert severity="error">{i18nRichText("ui:m_c0abf7a909f579ca67fc", { arg0: renderError(error) })}</Alert>;
+  return <Box sx={{ display: 'flex', justifyContent: 'center', my: 4 }}><CircularProgress /></Box>;
+}
+
+/** The engine switches that can change at runtime (debug logging, payload capture). */
+export function DebugSwitchesPanel() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
-  const { data: configData, error: configError, mutate } = useSWR('config', () => api.getConfig());
-  const [searchTerm, setSearchTerm] = useState('');
+  const { data: configData, error, mutate } = useConfig();
   const [updating, setUpdating] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<UIMessageText | null>(null);
   const [updateSuccess, setUpdateSuccess] = useState<UIMessageText | null>(null);
 
-  const handleDebugToggle = async (currentValue: boolean) => {
-    setUpdating('debug');
+  const toggle = async (option: ConfigOption) => {
+    const enabled = !option.value;
+    setUpdating(option.name);
     setUpdateError(null);
     setUpdateSuccess(null);
-    
     try {
-      const result = await api.setDebugState(!currentValue);
+      const result = option.name === 'debug' ? await api.setDebugState(enabled) : await api.setPayloadState(enabled);
       setUpdateSuccess(metadataMessage(result, 'message'));
-      // Refresh config data
       mutate();
-      // Clear success message after 3 seconds
       setTimeout(() => setUpdateSuccess(null), 3000);
     } catch (err) {
-      setUpdateError(err instanceof Error ? errorText(err) : i18nMessage("ui:m_35acfd61c9df2942f511"));
+      setUpdateError(err instanceof Error ? errorText(err) : i18nMessage(option.name === 'debug' ? "ui:m_35acfd61c9df2942f511" : "ui:m_935a56335d0ca74dbd05"));
     } finally {
       setUpdating(null);
     }
   };
 
-  const handlePayloadToggle = async (currentValue: boolean) => {
-    setUpdating('payload');
-    setUpdateError(null);
-    setUpdateSuccess(null);
-    
-    try {
-      const result = await api.setPayloadState(!currentValue);
-      setUpdateSuccess(metadataMessage(result, 'message'));
-      // Refresh config data
-      mutate();
-      // Clear success message after 3 seconds
-      setTimeout(() => setUpdateSuccess(null), 3000);
-    } catch (err) {
-      setUpdateError(err instanceof Error ? errorText(err) : i18nMessage("ui:m_935a56335d0ca74dbd05"));
-    } finally {
-      setUpdating(null);
-    }
-  };
-
-  if (configError) {
-    return (
-      <Layout title={i18nText("ui:m_b759ee55e0dc37df549e")}><Alert severity="error">
-          {i18nRichText("ui:m_c0abf7a909f579ca67fc", { arg0: renderError(configError) })}
-        </Alert></Layout>
-    );
-  }
-
-  if (!configData) {
-    return (
-      <Layout title={i18nText("ui:m_b759ee55e0dc37df549e")}><Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box></Layout>
-    );
-  }
-
-  // Filter options by search term
-  const filteredOptions = configData.options.filter((option) => {
-    const term = searchTerm.toLowerCase();
-    return (
-      [option.name, option.description, option.category, optionLabel(option), metadataText(option, 'description'), metadataText(option, 'category')]
-        .some(value => value.toLowerCase().includes(term))
-    );
-  });
-
-  // Group options by category
-  const groupedOptions = filteredOptions.reduce((acc, option) => {
-    if (!acc[option.category]) {
-      acc[option.category] = [];
-    }
-    acc[option.category].push(option);
-    return acc;
-  }, {} as Record<string, ConfigOption[]>);
-
-  // Format value for display
-  const formatValue = (value: unknown, type: string): string => {
-    if (value === null || value === undefined || value === '') {
-      return i18nText("ui:m_15b0e97f8eec056f3739");
-    }
-    if (type === 'bool') {
-      return value ? i18nText("ui:m_f3b6de25b6936558f126") : i18nText("ui:m_f2a9e8b340ba8d251edc");
-    }
-    if (typeof value === 'number') {
-      return value.toString();
-    }
-    return String(value);
-  };
-
-  // Get chip color for type
-  const getTypeColor = (type: string): 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' => {
-    switch (type) {
-      case 'bool':
-        return 'primary';
-      case 'int':
-      case 'int64':
-        return 'secondary';
-      case 'string':
-        return 'info';
-      case 'duration':
-        return 'warning';
-      default:
-        return 'default';
-    }
-  };
-
+  if (!configData) return <ConfigState error={error} />;
+  const switches = configData.options.filter(option => option.isEditable && option.type === 'bool' && ['debug', 'payload'].includes(option.name));
+  if (switches.length === 0) return null;
   return (
-    <Layout title={i18nText("ui:m_b759ee55e0dc37df549e")}>{i18nRenderText(updateSuccess) && (
+    <Box>{i18nRenderText(updateSuccess) && (
         <Alert severity="success" sx={{ mb: 2 }}>{i18nRenderText(updateSuccess)}</Alert>
       )}{i18nRenderText(updateError) && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setUpdateError(null)}>{i18nRenderText(updateError)}</Alert>
-      )}<FeatureToggles /><Box sx={{ mb: 3 }}><TextField data-learn={i18nText("ui:m_e78c493c81e2a3eb1a8c")}
-           fullWidth
-           label={i18nText("ui:m_588eb6ab1c7da1684c83")}
-           placeholder={i18nText("ui:m_588eb6ab1c7da1684c83")}
+      )}<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{switches.map(option => (
+        <Box key={option.name}><FormControlLabel control={<Switch checked={Boolean(option.value)} onChange={() => toggle(option)}
+              disabled={updating === option.name}
+              slotProps={{ input: { 'aria-label': optionLabel(option) } }} />}
+            label={optionLabel(option)} /><Typography variant="body2" color="text.secondary" sx={{ ml: 6 }}>{metadataText(option, "description")}</Typography></Box>
+      ))}</Box></Box>
+  );
+}
+
+export interface EngineOptionsPanelProps {
+  /** Starts collapsed; the table is read-only either way. */
+  collapsed?: boolean;
+}
+
+/** Read-only table of the engine's startup options, searchable and grouped by category. */
+export function EngineOptionsPanel({ collapsed = false }: EngineOptionsPanelProps) {
+  const __uiLocale = useUILocale();
+  const { data: configData, error } = useConfig();
+  const [searchTerm, setSearchTerm] = useState('');
+
+  if (!configData) return <ConfigState error={error} />;
+
+  const term = searchTerm.toLowerCase();
+  const filteredOptions = configData.options.filter(option => !(option.isEditable && option.type === 'bool')
+    && [option.name, option.description, option.category, optionLabel(option), metadataText(option, 'description'), metadataText(option, 'category')]
+      .some(value => value.toLowerCase().includes(term)));
+  const groupedOptions = filteredOptions.reduce((acc, option) => {
+    (acc[option.category] ??= []).push(option);
+    return acc;
+  }, {} as Record<string, ConfigOption[]>);
+
+  const formatValue = (value: unknown, type: string): string => {
+    if (value === null || value === undefined || value === '') return i18nText("ui:m_15b0e97f8eec056f3739");
+    if (type === 'bool') return value ? i18nText("ui:m_f3b6de25b6936558f126") : i18nText("ui:m_f2a9e8b340ba8d251edc");
+    return String(value);
+  };
+
+  return (
+    <Accordion defaultExpanded={!collapsed} variant="outlined"><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="subtitle1" component="h3">{i18nText("ui:m_0b8a22ebfc730f83d94c")}</Typography></AccordionSummary><AccordionDetails><TextField fullWidth size="small" sx={{ mb: 2 }}
+          label={i18nText("ui:common.search")}
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)} /></Box>{Object.keys(groupedOptions).length === 0 ? (
-        <Alert severity="info">{i18nText("ui:m_0bfdbc24161f21997579")}</Alert>
+          onChange={(e) => setSearchTerm(e.target.value)} />{Object.keys(groupedOptions).length === 0 ? (
+        <Typography variant="body2" color="text.secondary">{i18nText("ui:m_7db2202fad3ec7fd1b90")}</Typography>
       ) : (
         Object.entries(groupedOptions).map(([category, options]) => (
-          <Accordion key={category} defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6">{metadataText(options[0], 'category', category)}<Chip label={options.length} size="small" sx={{ ml: 1 }} /></Typography></AccordionSummary><AccordionDetails><TableContainer component={Paper} variant="outlined"><Table><TableHead><TableRow><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_68433d7d3146799c379b")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_3da346bd3b7d84ce65d6")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_86ec80687ed80be80da0")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_5a75b21808225492d936")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell></TableRow></TableHead><TableBody>{options.map((option) => (
-                      <TableRow key={option.name} hover><TableCell><Typography variant="body2">{optionLabel(option)}</Typography><Typography component="code"
-                            sx={{
-                              fontFamily: 'monospace',
-                              fontSize: '0.9rem',
-                              backgroundColor: 'action.hover',
-                              px: 1,
-                              py: 0.5,
-                              borderRadius: 1,
-                            }}>{option.name}</Typography></TableCell><TableCell><Chip label={recordTypeLabel(option.type)} size="small" color={getTypeColor(option.type)} /></TableCell><TableCell>{option.isEditable && option.type === 'bool' ? (
-                            <FormControlLabel control={<Switch checked={Boolean(option.value)}
-                                  onChange={() => {
-                                    if (option.name === 'debug') {
-                                      handleDebugToggle(Boolean(option.value));
-                                    } else if (option.name === 'payload') {
-                                      handlePayloadToggle(Boolean(option.value));
-                                    }
-                                  }}
-                                   disabled={updating === option.name}
-                                   slotProps={{ input: { 'aria-label': optionLabel(option) } }}
-                                   color="primary" />}
-                              label={option.value ? i18nText("ui:m_23052c4fec9eb3ac70e9") : i18nText("ui:m_5e51003ed903b62900ec")} />
-                          ) : (
-                            <Typography component="code"
-                              sx={{
-                                fontFamily: 'monospace',
-                                fontSize: '0.9rem',
-                                color: option.value === option.default ? 'text.secondary' : 'primary.main',
-                                fontWeight: option.value === option.default ? 'normal' : 'bold',
-                              }}>{formatValue(option.value, option.type)}</Typography>
-                          )}</TableCell><TableCell><Typography component="code"
-                            sx={{
-                              fontFamily: 'monospace',
-                              fontSize: '0.9rem',
-                              color: 'text.secondary',
-                            }}>{formatValue(option.default, option.type)}</Typography></TableCell><TableCell><Typography variant="body2" color="text.secondary">{metadataText(option, "description")}</Typography></TableCell></TableRow>
-                    ))}</TableBody></Table></TableContainer></AccordionDetails></Accordion>
+          <Box key={category} sx={{ mb: 3 }}><Typography variant="subtitle2" sx={{ mb: 1 }}>{metadataText(options[0], 'category', category)}<Chip label={options.length} size="small" sx={{ ml: 1 }} /></Typography><TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_68433d7d3146799c379b")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_3da346bd3b7d84ce65d6")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_86ec80687ed80be80da0")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_5a75b21808225492d936")}</TableCell><TableCell sx={{ fontWeight: 'bold' }}>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell></TableRow></TableHead><TableBody>{options.map((option) => (
+                <TableRow key={option.name} hover><TableCell><Typography variant="body2">{optionLabel(option)}</Typography><Typography component="code" sx={{ ...CODE_SX, color: 'text.secondary' }}>{option.name}</Typography></TableCell><TableCell><Chip label={recordTypeLabel(option.type)} size="small" variant="outlined" /></TableCell><TableCell><Typography component="code"
+                      sx={{ ...CODE_SX, color: option.value === option.default ? 'text.secondary' : 'primary.main', fontWeight: option.value === option.default ? 'normal' : 'bold' }}>{formatValue(option.value, option.type)}</Typography></TableCell><TableCell><Typography component="code" sx={{ ...CODE_SX, color: 'text.secondary' }}>{formatValue(option.default, option.type)}</Typography></TableCell><TableCell><Typography variant="body2" color="text.secondary">{metadataText(option, "description")}</Typography></TableCell></TableRow>
+              ))}</TableBody></Table></TableContainer></Box>
         ))
-      )}<Card sx={{ mt: 3 }}><CardContent><Typography variant="h6" gutterBottom>
-            {i18nText("ui:m_8ad56babdbfcf13cdda9")}
-          </Typography><Typography variant="body2" color="text.secondary" paragraph>
-            {i18nText("ui:m_000cf0c25f0d69deb28b")}
-          </Typography><Box component="pre"
-            sx={{
-              backgroundColor: 'action.hover',
-              p: 2,
-              borderRadius: 1,
-              overflow: 'auto',
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
-            }}>{configData.isServiceMode ? rawCode("net try -http :7070 -dpi -max-file-size 52428800 ...") : rawCode("net capture -read input.pcap -out output -workers 8 -dpi ...")}</Box><Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            {((__codeValues: Record<string, unknown>) => i18nRichText("ui:m_aee19f9f31d9fb91ed18", { ...__codeValues, code0: rawCode("net capture -h", __codeValues), code1: rawCode("net try -h", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
-          </Typography></CardContent></Card></Layout>
+      )}{configData.isServiceMode && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          {((__codeValues: Record<string, unknown>) => i18nRichText("ui:m_aee19f9f31d9fb91ed18", { ...__codeValues, code0: rawCode("net capture -h", __codeValues), code1: rawCode("net try -h", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
+        </Typography>
+      )}</AccordionDetails></Accordion>
   );
+}
+
+/** Features, runtime switches and engine options: the body of the Config page. */
+export function ConfigPanel() {
+  return (
+    <Box sx={{ minWidth: 0 }}><FeatureToggles /><Box sx={{ mb: 3 }}><DebugSwitchesPanel /></Box><EngineOptionsPanel /></Box>
+  );
+}
+
+export default function ConfigPage() {
+  return <Layout title={i18nText("ui:m_0114c9faec2c72b9f502")}><ConfigPanel /></Layout>;
 }
