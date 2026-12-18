@@ -1,0 +1,404 @@
+package collector
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sort"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/dreadl0ck/netcap/internal/decoder/config"
+	"github.com/dreadl0ck/netcap/internal/decoder/packet"
+	"github.com/dreadl0ck/netcap/types"
+	"github.com/gogo/protobuf/proto"
+	"github.com/gopacket/gopacket"
+	"github.com/gopacket/gopacket/layers"
+)
+
+func TestSnapshotWatermarkIsSeededAndMonotonic(t *testing.T) {
+	c := &Collector{config: &Config{ConnectionSnapshotInterval: time.Second, DecoderConfig: &config.Config{}}}
+	c.snapshots.decoder = &packet.Decoder{}
+	if !c.beforeSnapshotPacket(time.Time{}, false) {
+		t.Fatal("seed rejected a zero timestamp")
+	}
+	c.setConnectionCheckpoint("interval", time.Time{}, false, 0)
+	first := c.snapshots.decoder.Checkpoint
+	if first == nil || !first.HasWatermark || first.SnapshotAtNS <= 0 || first.AvailableInputPacketOrdinal == 0 {
+		t.Fatalf("unset watermark checkpoint: %+v", first)
+	}
+	later := time.Unix(0, first.SnapshotAtNS).Add(time.Second)
+	c.snapshots.ordinal = 4
+	c.setConnectionCheckpoint("interval", later, false, 4)
+	c.setConnectionCheckpoint("eof", time.Unix(0, 1), true, 1)
+	got := c.snapshots.decoder.Checkpoint
+	if !got.HasWatermark || got.SnapshotAtNS < first.SnapshotAtNS || got.SnapshotAtNS < later.UnixNano() || got.AvailableInputPacketOrdinal < 4 {
+		t.Fatalf("checkpoint clock regressed: first=%+v later=%s got=%+v", first, later, got)
+	}
+}
+
+func TestLiveScheduleAdmission(t *testing.T) {
+	cases := []struct {
+		kind     string
+		interval time.Duration
+		packets  uint64
+		evidence bool
+		devices  bool
+		ok       bool
+	}{
+		{kind: "live", interval: time.Second, ok: true},
+		{kind: "live", evidence: true, ok: true},
+		{kind: "live", packets: 10, ok: false},
+		{kind: "live", interval: time.Second, devices: true, ok: false},
+		{kind: "file", interval: time.Second, evidence: true, ok: true},
+		{kind: "file", packets: 4, ok: true},
+		{kind: "", interval: time.Second, ok: false},
+	}
+	for _, tc := range cases {
+		c := &Collector{captureKind: tc.kind, config: &Config{
+			ConnectionSnapshotInterval: tc.interval,
+			ConnectionSnapshotPackets:  tc.packets,
+			DecoderConfig:              &config.Config{ProtocolEvidence: tc.evidence, DeviceProfileSnapshots: tc.devices, Proto: true},
+		}}
+		err := c.validateConnectionSchedule()
+		if (err == nil) != tc.ok {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+	}
+}
+
+func scheduleRows(t *testing.T, input string, live bool, mutate func(*Config)) []*types.Connection {
+	t.Helper()
+	cfg := ultimateCaptureConfig(t.TempDir(), 1, 0)
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	cfg.ReassembleConnections = false
+	cfg.ConnectionSnapshotInterval = 2 * time.Second
+	cfg.ConnectionScheduleIdle = -1
+	cfg.LiveMaintenanceInterval = -1
+	cfg.LiveFlushInterval = 0
+	if mutate != nil {
+		mutate(&cfg)
+	}
+	var mu sync.Mutex
+	var rows []*types.Connection
+	cfg.DecoderConfig.RecordObserver = func(m proto.Message) {
+		row, ok := m.(*types.Connection)
+		if !ok {
+			return
+		}
+		mu.Lock()
+		rows = append(rows, proto.Clone(row).(*types.Connection))
+		mu.Unlock()
+	}
+	collector := New(cfg)
+	var err error
+	if live {
+		err = collector.CollectLive("replay0", "", context.Background())
+	} else {
+		err = collector.CollectPcap(input)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func canonicalConnections(rows []*types.Connection) []*types.Connection {
+	out := make([]*types.Connection, len(rows))
+	for i, row := range rows {
+		clone := proto.Clone(row).(*types.Connection)
+		clone.RunID = ""
+		out[i] = clone
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.ObservationID != b.ObservationID {
+			return a.ObservationID < b.ObservationID
+		}
+		if a.SnapshotSequence != b.SnapshotSequence {
+			return a.SnapshotSequence < b.SnapshotSequence
+		}
+		if a.Checkpoint == nil || b.Checkpoint == nil {
+			return a.Checkpoint != nil
+		}
+		return a.Checkpoint.AvailableInputPacketOrdinal < b.Checkpoint.AvailableInputPacketOrdinal
+	})
+	return out
+}
+
+func TestLiveIntervalScheduleMatchesOfflineReplay(t *testing.T) {
+	wire, input := newBookCapture(t)
+	for i, seconds := range []int{0, 1, 2, 1, 8, 9} {
+		wire.offset = time.Duration(seconds)*time.Second - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i + 1), Window: 65535}, "x", false)
+	}
+	offline := canonicalConnections(scheduleRows(t, input, false, nil))
+	previous := openLivePackets
+	openLivePackets = func(string) (livePacketReader, error) { return openCaptureReplay(input) }
+	t.Cleanup(func() { openLivePackets = previous })
+	live := canonicalConnections(scheduleRows(t, input, true, nil))
+	if len(offline) == 0 || len(live) != len(offline) {
+		t.Fatalf("offline %d live %d", len(offline), len(live))
+	}
+	for i := range offline {
+		if !proto.Equal(offline[i], live[i]) {
+			t.Fatalf("row %d\noffline %v\nlive %v", i, offline[i], live[i])
+		}
+		mark := offline[i].Checkpoint
+		if mark == nil || !mark.HasWatermark || mark.SnapshotAtNS <= 0 || mark.AvailableInputPacketOrdinal == 0 {
+			t.Fatalf("row %d missing watermark: %+v", i, mark)
+		}
+	}
+}
+
+type gatingReader struct {
+	inner   livePacketReader
+	after   int
+	n       int
+	paused  chan struct{}
+	release chan struct{}
+	held    bool
+}
+
+func (g *gatingReader) ReadPacketData() ([]byte, gopacket.CaptureInfo, error) {
+	if !g.held && g.n >= g.after {
+		g.held = true
+		close(g.paused)
+		<-g.release
+	}
+	data, ci, err := g.inner.ReadPacketData()
+	if err == nil {
+		g.n++
+	}
+	return data, ci, err
+}
+
+func (g *gatingReader) Close() error { return g.inner.Close() }
+
+func TestLiveIntervalIdleFlush(t *testing.T) {
+	wire, input := newBookCapture(t)
+	for i := range 2 {
+		wire.offset = time.Duration(i)*100*time.Millisecond - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i + 1), Window: 65535}, "x", false)
+	}
+	inner, err := openCaptureReplay(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &gatingReader{inner: inner, after: 2, paused: make(chan struct{}), release: make(chan struct{})}
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate.release) }) }
+	t.Cleanup(release)
+	previous := openLivePackets
+	openLivePackets = func(string) (livePacketReader, error) { return gate, nil }
+	t.Cleanup(func() { openLivePackets = previous })
+	idleSeen := make(chan *types.Connection, 1)
+	cfg := ultimateCaptureConfig(t.TempDir(), 1, 0)
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	cfg.ReassembleConnections = false
+	cfg.ConnectionSnapshotInterval = 2 * time.Second
+	cfg.ConnectionScheduleIdle = 20 * time.Millisecond
+	cfg.LiveMaintenanceInterval = -1
+	cfg.LiveFlushInterval = 0
+	cfg.DecoderConfig.RecordObserver = func(m proto.Message) {
+		row, ok := m.(*types.Connection)
+		if !ok || row.Checkpoint == nil || row.Checkpoint.Reason != "idle" {
+			return
+		}
+		select {
+		case idleSeen <- proto.Clone(row).(*types.Connection):
+		default:
+		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- New(cfg).CollectLive("replay0", "", context.Background())
+	}()
+	select {
+	case <-gate.paused:
+	case <-time.After(5 * time.Second):
+		t.Fatal("live replay did not pause")
+	}
+	var idle *types.Connection
+	select {
+	case idle = <-idleSeen:
+	case <-time.After(2 * time.Second):
+		t.Fatal("idle flush did not publish a checkpoint")
+	}
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("live replay did not finish")
+	}
+	mark := idle.Checkpoint
+	if mark == nil || mark.Final || !mark.HasWatermark || mark.SnapshotAtNS <= 0 || mark.AvailableInputPacketOrdinal == 0 || mark.Reason != "idle" {
+		t.Fatalf("idle checkpoint: %+v", mark)
+	}
+}
+
+func TestConnectionBarrierLatency(t *testing.T) {
+	const packets = 4000
+	wire, input := newBookCapture(t)
+	for i := range packets {
+		wire.offset = time.Duration(i)*20*time.Microsecond - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i + 1), Window: 65535}, "x", false)
+	}
+	var mu sync.Mutex
+	var samples []time.Duration
+	cfg := ultimateCaptureConfig(t.TempDir(), 4, 0)
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	cfg.ReassembleConnections = false
+	cfg.ConnectionSnapshotInterval = time.Millisecond
+	cfg.ConnectionScheduleIdle = -1
+	cfg.ConnectionBarrierLatency = func(d time.Duration) {
+		mu.Lock()
+		samples = append(samples, d)
+		mu.Unlock()
+	}
+	if err := New(cfg).CollectPcap(input); err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) < 20 {
+		t.Fatalf("measured %d barriers", len(samples))
+	}
+	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
+	index := int(math.Ceil(0.95*float64(len(samples)))) - 1
+	p95 := samples[index]
+	t.Logf("barriers=%d p95=%s max=%s", len(samples), p95, samples[len(samples)-1])
+	if p95 >= 100*time.Millisecond {
+		t.Fatalf("barrier latency p95 %s, want < 100ms", p95)
+	}
+}
+
+func TestScheduledClockMonotonicInEmissionOrder(t *testing.T) {
+	wire, input := newBookCapture(t)
+	steps := []struct {
+		sec  int
+		port uint16
+	}{
+		{0, 10000},
+		{3, 10000},
+		{1, 10002},
+		{4, 10000},
+		{8, 10000},
+	}
+	for i, step := range steps {
+		wire.offset = time.Duration(step.sec)*time.Second - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: layers.TCPPort(step.port), DstPort: 80, ACK: true, Seq: uint32(i + 1), Window: 65535}, "x", false)
+	}
+	rows := scheduleRows(t, input, false, nil)
+	if len(rows) < 3 {
+		t.Fatalf("rows %d", len(rows))
+	}
+	var lastAt int64
+	var lastOrdinal uint64
+	for i, row := range rows {
+		mark := row.Checkpoint
+		if mark == nil || !mark.HasWatermark || mark.SnapshotAtNS <= 0 || mark.AvailableInputPacketOrdinal == 0 {
+			t.Fatalf("row %d: %+v", i, mark)
+		}
+		if i > 0 && (mark.SnapshotAtNS < lastAt || mark.AvailableInputPacketOrdinal < lastOrdinal) {
+			t.Fatalf("row %d regressed: at %d->%d ordinal %d->%d", i, lastAt, mark.SnapshotAtNS, lastOrdinal, mark.AvailableInputPacketOrdinal)
+		}
+		lastAt, lastOrdinal = mark.SnapshotAtNS, mark.AvailableInputPacketOrdinal
+	}
+}
+
+func TestEndOfCaptureUsesClosingPacket(t *testing.T) {
+	for _, budget := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("budget-%d", budget), func(t *testing.T) {
+			wire, input := newBookCapture(t)
+			send := func(src, dst string, sport, dport uint16, seq, ack uint32, syn, ackFlag, rst bool) {
+				t.Helper()
+				wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: layers.TCPPort(dport), Seq: seq, Ack: ack, SYN: syn, ACK: ackFlag, RST: rst, Window: 65535}, "", false)
+			}
+			send("192.0.2.1", "192.0.2.2", 10000, 80, 1000, 0, true, false, false)
+			send("192.0.2.2", "192.0.2.1", 80, 10000, 5000, 1001, true, true, false)
+			send("192.0.2.1", "192.0.2.2", 10000, 80, 1001, 0, false, false, true)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1000, 0, true, false, false)
+			send("192.0.2.4", "192.0.2.3", 80, 20000, 5000, 1001, true, true, false)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1001, 5001, false, true, false)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1002, 5001, false, true, false)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1003, 5001, false, true, false)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1004, 5001, false, true, false)
+			send("192.0.2.3", "192.0.2.4", 20000, 80, 1005, 0, false, false, true)
+			send("192.0.2.5", "192.0.2.6", 30000, 81, 1000, 0, true, false, false)
+			send("192.0.2.6", "192.0.2.5", 81, 30000, 5000, 1001, true, true, false)
+			send("192.0.2.5", "192.0.2.6", 30000, 81, 1001, 5001, false, true, false)
+			rows := scheduleRows(t, input, false, func(cfg *Config) {
+				cfg.ConnectionSnapshotInterval = 24 * time.Hour
+				cfg.DecoderConfig.MaxAggregateStateBytes = budget
+			})
+			finals := map[string]uint64{}
+			for _, row := range rows {
+				mark := row.Checkpoint
+				if mark == nil || !mark.Final {
+					continue
+				}
+				if !mark.HasWatermark || mark.SnapshotAtNS <= 0 || mark.AvailableInputPacketOrdinal == 0 {
+					t.Fatalf("final row missing watermark: %+v", mark)
+				}
+				finals[row.SrcIP] = mark.AvailableInputPacketOrdinal
+			}
+			if finals["192.0.2.1"] != 3 || finals["192.0.2.3"] != 10 || finals["192.0.2.5"] != 13 {
+				t.Fatalf("availability %+v", finals)
+			}
+		})
+	}
+}
+
+func TestEndOfCaptureOpenConnectionUsesFinalOrdinal(t *testing.T) {
+	wire, input := newBookCapture(t)
+	send := func(src, dst string, sport, dport uint16, seq, ack uint32, syn, ackFlag bool) {
+		t.Helper()
+		wire.packet(src, dst, &layers.TCP{SrcPort: layers.TCPPort(sport), DstPort: layers.TCPPort(dport), Seq: seq, Ack: ack, SYN: syn, ACK: ackFlag, Window: 65535}, "x", false)
+	}
+	send("192.0.2.1", "192.0.2.2", 10000, 80, 1000, 0, true, false)
+	send("192.0.2.2", "192.0.2.1", 80, 10000, 5000, 1001, true, true)
+	send("192.0.2.1", "192.0.2.2", 10000, 80, 1001, 5001, false, true)
+	rows := scheduleRows(t, input, false, func(cfg *Config) {
+		cfg.ConnectionSnapshotInterval = 24 * time.Hour
+		cfg.DecoderConfig.ConnTimeOut = time.Hour
+	})
+	var got uint64
+	var final bool
+	for _, row := range rows {
+		if row.Checkpoint != nil && row.Checkpoint.Final {
+			got, final = row.Checkpoint.AvailableInputPacketOrdinal, row.Checkpoint.Final
+		}
+	}
+	if !final || got != 3 {
+		t.Fatalf("open connection availability %d final %v", got, final)
+	}
+}
+
+func TestEndOfCaptureTimeoutUsesLastPacket(t *testing.T) {
+	wire, input := newBookCapture(t)
+	wire.offset = -0
+	wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, SYN: true, Seq: 1000, Window: 65535}, "", false)
+	wire.offset = -100 * time.Microsecond
+	wire.packet("192.0.2.3", "192.0.2.4", &layers.TCP{SrcPort: 20000, DstPort: 80, SYN: true, Seq: 1000, Window: 65535}, "", false)
+	wire.offset = 3*time.Second - 200*time.Microsecond
+	wire.packet("192.0.2.3", "192.0.2.4", &layers.TCP{SrcPort: 20000, DstPort: 80, ACK: true, Seq: 1001, Ack: 1, Window: 65535}, "x", false)
+	rows := scheduleRows(t, input, false, func(cfg *Config) {
+		cfg.ConnectionSnapshotInterval = 24 * time.Hour
+		cfg.DecoderConfig.ConnTimeOut = 2 * time.Second
+	})
+	got := map[string]uint64{}
+	for _, row := range rows {
+		if row.Checkpoint != nil && row.Checkpoint.Final {
+			got[row.SrcIP] = row.Checkpoint.AvailableInputPacketOrdinal
+			if !row.Checkpoint.Final {
+				t.Fatalf("final cleared: %+v", row.Checkpoint)
+			}
+		}
+	}
+	if got["192.0.2.1"] != 1 || got["192.0.2.3"] != 3 {
+		t.Fatalf("timeout availability %+v", got)
+	}
+}

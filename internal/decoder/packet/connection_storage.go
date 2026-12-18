@@ -27,6 +27,7 @@ type connectionDiskState struct {
 	SYNACKSequence                                                            uint32
 	SequenceEnd                                                               [2]uint32
 	SequenceSeen                                                              [2]bool
+	TerminalOrdinal                                                           uint64
 }
 
 func marshalConnection(c *connection) ([]byte, error) {
@@ -46,7 +47,7 @@ func marshalConnection(c *connection) ([]byte, error) {
 			flags |= 1 << i
 		}
 	}
-	state := connectionDiskState{flags, c.synTTL, c.packetsClientToServer, c.packetsServerToClient, c.windowSum, c.windowSamples, c.startedAt, c.endedAt, c.generation, c.synTimestamp, c.synAckTimestamp, c.clientHelloTimestamp, c.serverHelloTimestamp, c.tcpSynSequence, c.handshakeACKTimestamp, c.resetTimestamp, c.prefixLastNS, c.synAckSequence, c.seqEnd, c.seqSeen}
+	state := connectionDiskState{flags, c.synTTL, c.packetsClientToServer, c.packetsServerToClient, c.windowSum, c.windowSamples, c.startedAt, c.endedAt, c.generation, c.synTimestamp, c.synAckTimestamp, c.clientHelloTimestamp, c.serverHelloTimestamp, c.tcpSynSequence, c.handshakeACKTimestamp, c.resetTimestamp, c.prefixLastNS, c.synAckSequence, c.seqEnd, c.seqSeen, c.terminalOrdinal}
 	var buffer bytes.Buffer
 	buffer.Grow(len(wire) + 160 + len(c.clientIP) + len(c.clientPort) + len(c.sni))
 	if err = binary.Write(&buffer, binary.LittleEndian, uint32(len(wire))); err != nil {
@@ -106,7 +107,7 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	if reader.Len() != 0 {
 		return nil, fmt.Errorf("trailing connection state bytes")
 	}
-	c := &connection{Connection: &record, clientIP: string(texts[0]), clientPort: string(texts[1]), sni: string(texts[2]), packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0, helloDone: state.Flags&64 != 0, handshakeACKTimestamp: state.HandshakeACKTimestamp, resetTimestamp: state.ResetTimestamp, prefixLastNS: state.PrefixLast, synAckSequence: state.SYNACKSequence, seqEnd: state.SequenceEnd, seqSeen: state.SequenceSeen}
+	c := &connection{Connection: &record, clientIP: string(texts[0]), clientPort: string(texts[1]), sni: string(texts[2]), packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0, helloDone: state.Flags&64 != 0, handshakeACKTimestamp: state.HandshakeACKTimestamp, resetTimestamp: state.ResetTimestamp, prefixLastNS: state.PrefixLast, synAckSequence: state.SYNACKSequence, seqEnd: state.SequenceEnd, seqSeen: state.SequenceSeen, terminalOrdinal: state.TerminalOrdinal}
 	var err error
 	if c.hello, err = unmarshalHelloAssembly(texts[3]); err != nil {
 		return nil, err
@@ -204,6 +205,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 		}
 		if !c.archived && connectionNewSYN(c, p) {
 			c.archived, c.endedAt = true, at
+			noteTerminal(c, p)
 			if err := putStoredConnection(tx, connectionHistoryKey(prefix, c.startedAt, c.generation), c); err != nil {
 				return err
 			}

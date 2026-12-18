@@ -74,7 +74,10 @@ type (
 		flushFailure       atomic.Pointer[error]
 		Checkpoint         *types.ConnectionCheckpoint
 		ReadProtocolCounts func(string, bool) (*types.ConnectionProtocolCounts, error)
-		deviceSnapshots    *deviceSnapshotState
+		// Last scheduled row written by this decoder, used to keep snapshot clocks monotonic.
+		lastEmittedSnapshotAt int64
+		lastEmittedAvailable  uint64
+		deviceSnapshots       *deviceSnapshotState
 
 		// Name of the decoder
 		Name string

@@ -117,6 +117,7 @@ type connection struct {
 	// flushed is set by a live flush and cleared by every later update.
 	flushed              bool
 	tcpClosed            bool
+	terminalOrdinal      uint64
 	tcpSynSeen           bool
 	tcpSynSequence       uint32
 	finClient, finServer bool
@@ -294,10 +295,7 @@ func writeInitialSnapshots(decoder *Decoder) (int64, error) {
 	})
 	var n int64
 	for _, s := range pending {
-		mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
-		if s.timestamps {
-			mark.HasWatermark, mark.WatermarkNS, mark.SnapshotAtNS = true, s.at, s.at
-		}
+		mark := initialCheckpoint(decoder, s)
 		s.record.Checkpoint = mark
 		// Counts read at this boundary describe the first packet only while the
 		// connection is unchanged; a superseded initial row carries none.
@@ -503,6 +501,7 @@ retry:
 			}
 			conn.archived, conn.flushed = true, false
 			conn.endedAt = p.Metadata().Timestamp.UnixNano()
+			noteTerminal(conn, p)
 			conns.History[key] = append(conns.History[key], conn)
 			conns.Items[key+"/"+strconv.FormatUint(conn.generation, 10)] = conn
 			conns.Items[key] = makeConnection(p, connID, ll, nl, tl, conn.generation+1)
@@ -933,7 +932,114 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	}
 	state.SnapshotSequence = conn.SnapshotSequence
 	atomic.AddInt64(&d.NumRecordsWritten, 1)
+	d.noteScheduledEmission(conn.Checkpoint)
 	return nil
+}
+
+// initialCheckpoint is the first-packet row. Its clock never goes backwards
+// relative to a row already emitted in this run, and it is never unmarked.
+func initialCheckpoint(decoder *Decoder, s initialSnapshot) *types.ConnectionCheckpoint {
+	mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
+	if s.timestamps && s.at > 0 {
+		mark.HasWatermark, mark.WatermarkNS, mark.SnapshotAtNS = true, s.at, s.at
+	}
+	if mark.SnapshotAtNS <= 0 || !mark.HasWatermark {
+		mark.HasWatermark = true
+		switch {
+		case decoder.lastEmittedSnapshotAt > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = decoder.lastEmittedSnapshotAt, decoder.lastEmittedSnapshotAt
+		case s.at > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = s.at, s.at
+		case decoder.Checkpoint != nil && decoder.Checkpoint.SnapshotAtNS > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = decoder.Checkpoint.WatermarkNS, decoder.Checkpoint.SnapshotAtNS
+		default:
+			mark.WatermarkNS, mark.SnapshotAtNS = 1, 1
+		}
+	}
+	if decoder.lastEmittedSnapshotAt > mark.SnapshotAtNS {
+		mark.HasWatermark = true
+		mark.SnapshotAtNS = decoder.lastEmittedSnapshotAt
+		if mark.WatermarkNS <= 0 {
+			mark.WatermarkNS = mark.SnapshotAtNS
+		}
+	}
+	if mark.AvailableInputPacketOrdinal == 0 {
+		switch {
+		case decoder.lastEmittedAvailable > 0:
+			mark.AvailableInputPacketOrdinal = decoder.lastEmittedAvailable
+		case decoder.Checkpoint != nil && decoder.Checkpoint.AvailableInputPacketOrdinal > 0:
+			mark.AvailableInputPacketOrdinal = decoder.Checkpoint.AvailableInputPacketOrdinal
+		default:
+			mark.AvailableInputPacketOrdinal = 1
+		}
+	}
+	if mark.InputPacketOrdinal == 0 {
+		mark.InputPacketOrdinal = mark.AvailableInputPacketOrdinal
+	}
+	return mark
+}
+
+func (d *Decoder) noteScheduledEmission(mark *types.ConnectionCheckpoint) {
+	if mark == nil {
+		return
+	}
+	if mark.SnapshotAtNS > d.lastEmittedSnapshotAt {
+		d.lastEmittedSnapshotAt = mark.SnapshotAtNS
+	}
+	if mark.AvailableInputPacketOrdinal > d.lastEmittedAvailable {
+		d.lastEmittedAvailable = mark.AvailableInputPacketOrdinal
+	}
+}
+
+func noteTerminal(conn *connection, p gopacket.Packet) {
+	if conn.terminalOrdinal != 0 {
+		return
+	}
+	if ordinal := packetOrdinal(p); ordinal != 0 {
+		conn.terminalOrdinal = ordinal
+	}
+}
+
+func packetOrdinal(p gopacket.Packet) uint64 {
+	context := packetview.FromCapture(p.Metadata().CaptureInfo)
+	if context == nil {
+		return 0
+	}
+	var ordinal uint64
+	for _, ref := range context.Packets {
+		if ref.Ordinal > ordinal {
+			ordinal = ref.Ordinal
+		}
+	}
+	return ordinal
+}
+
+// closingOrdinal is the packet that closed, replaced or timed the observation
+// out. Zero leaves the capture-final ordinal in place for a connection that is
+// still open at EOF.
+func (conn *connection) closingOrdinal(mark *types.ConnectionCheckpoint) uint64 {
+	if mark == nil || !mark.Final {
+		return 0
+	}
+	if conn.terminalOrdinal > 0 {
+		return conn.terminalOrdinal
+	}
+	if conn.tcpClosed || conn.archived {
+		if conn.Activity != nil {
+			return conn.Activity.LastPacketOrdinal
+		}
+		return 0
+	}
+	if conf == nil || conf.ConnTimeOut <= 0 || conn.TimestampLast <= 0 || mark.WatermarkNS <= conn.TimestampLast {
+		return 0
+	}
+	if time.Duration(mark.WatermarkNS-conn.TimestampLast) < conf.ConnTimeOut {
+		return 0
+	}
+	if conn.Activity != nil {
+		return conn.Activity.LastPacketOrdinal
+	}
+	return 0
 }
 
 // writeConnectionRecord writes a connection's current state.
@@ -949,6 +1055,9 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 	if decoder.Checkpoint != nil {
 		checkpoint := *decoder.Checkpoint
 		checkpoint.ObservationGeneration = conn.generation
+		if ordinal := conn.closingOrdinal(&checkpoint); ordinal > 0 {
+			checkpoint.AvailableInputPacketOrdinal = ordinal
+		}
 		conn.Checkpoint = &checkpoint
 		defer func() { conn.Checkpoint = nil }()
 	}

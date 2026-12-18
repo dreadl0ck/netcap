@@ -51,6 +51,9 @@ func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resu
 		c.cleanup(false)
 		resultErr = c.liveCaptureResult(resultErr)
 	}()
+	if hooked, hookErr := c.replayLive(ctx); hooked {
+		return hookErr
+	}
 
 	// use raw socket to fetch packet on linux live mode; LiveBufferBytes does not apply to it
 	handle, err := pcapgo.NewEthernetHandle(i)
@@ -75,6 +78,8 @@ func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resu
 	if err := c.initialize(true); err != nil {
 		return err
 	}
+	stopIdle := c.startConnectionScheduleIdleFlush()
+	defer close(stopIdle)
 
 	stopProgress := c.printProgressInterval()
 	stopPeriodicFlush := c.startPeriodicFlush()
