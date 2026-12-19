@@ -37,7 +37,6 @@ import {
   Typography,
   Alert,
   Collapse,
-  Tabs,
   Tab,
   ToggleButtonGroup,
   ToggleButton,
@@ -58,6 +57,7 @@ import {
   Cable as CableIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import PageTabs from '../components/PageTabs';
 import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import type { CaptureRef } from '../lib/captureSelection';
 import CommunityIDChip from '../components/CommunityIDChip';
@@ -409,7 +409,7 @@ export default function VulnerabilitiesPage() {
                   style={{ width: '100%', height: '100%', border: 'none' }}
                   title={i18nText("ui:m_ab88b597d28eef11aa9b")} /></CardContent></Card></Grid></Grid>
         )}{/* Tabs and Table - Only show in table mode */}{viewMode === 'table' && (
-        <><Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}><Tabs value={tabValue} onChange={handleTabChange}><Tab label={i18nText("ui:m_dcd77622dbed6480723d")} /><Tab label={i18nText("ui:m_47fd8c82c21e38ddc327")} /><Tab label={i18nText("ui:m_644712028d971ef007b5")} /></Tabs></Box><Box sx={{ mb: 2, display: 'flex', gap: 2 }}><SearchInput value={searchQuery}
+        <><PageTabs value={tabValue} onChange={handleTabChange}><Tab label={i18nText("ui:m_dcd77622dbed6480723d")} /><Tab label={i18nText("ui:m_47fd8c82c21e38ddc327")} /><Tab label={i18nText("ui:m_644712028d971ef007b5")} /></PageTabs><Box sx={{ mb: 2, display: 'flex', gap: 2 }}><SearchInput value={searchQuery}
             onChange={setSearchQuery}
             placeholder={i18nText("ui:m_d5a75ba69fa3b6de0393")}
             learnHint={translate("ui:m_4162288a8e9666492456")} /><Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh}>{i18nText("ui:m_230fc1b63eb3ef4e6a34")}</Button></Box><ResponsiveDataView data={paginatedData}
