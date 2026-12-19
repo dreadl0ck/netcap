@@ -17,7 +17,7 @@ function setup(options: { invalid?: boolean; report?: OfflineReport; unavailable
     router: { pathname: '/rules', query: {}, isReady: true, push: vi.fn(), replace: vi.fn() },
     Link: ({ href, children }) => <a href={href}>{children}</a>,
   }}><OfflineRulesPanel status={{ activeInputFile: '/fixture.pcap', outputDir: '/fixture', isProcessing: false, isLiveMode: false } as StatusResponse} /></NetcapProvider>);
-  return { executeOfflinePack, validateOfflinePack };
+  return { executeOfflinePack, validateOfflinePack, getOfflinePacks: api.getOfflinePacks };
 }
 
 describe('offline rules panel', () => {
@@ -54,10 +54,22 @@ describe('offline rules panel', () => {
     expect(screen.getByText(/record limit reached/)).toBeInTheDocument();
     expect(screen.queryByText('Offline evaluation completed')).not.toBeInTheDocument();
   });
+  it('renders the pack controls as a toolbar without a section heading or explanation', async () => {
+    setup();
+    expect(await screen.findByRole('button', { name: 'Fixture pack' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Upload offline YAML pack')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Validate pack' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Evaluate capture' })).toBeDisabled();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByText('Offline Evaluation')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('About offline evaluation')).not.toBeInTheDocument();
+  });
   it('does not fall back to legacy execution when capability returns 404', async () => {
     const calls = setup({ unavailable: true });
-    expect(await screen.findByText(/unavailable on this backend/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Evaluate capture' })).not.toBeInTheDocument());
+    await waitFor(() => expect(calls.getOfflinePacks).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByLabelText('Upload offline YAML pack')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Evaluate capture' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(calls.executeOfflinePack).not.toHaveBeenCalled();
   });
   it('explains the disabled example and prevents a no-op default execution', async () => {

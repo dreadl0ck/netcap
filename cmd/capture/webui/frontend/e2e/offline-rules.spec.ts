@@ -87,9 +87,22 @@ async function validate(page: Page) {
 test('ui-mocked: capability 404 never falls back to legacy execution', async ({ page, baseURL }) => {
   const b = await backend(page, baseURL!); b.state.available = false;
   await page.goto('/rules');
-  await expect(page.getByText('Offline evaluation is unavailable on this backend.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create Rule', exact: true })).toBeVisible();
+  await expect.poll(() => b.calls.some(c => c.path.endsWith('/offline/packs'))).toBe(true);
+  await expect(page.getByLabel('Upload offline YAML pack')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Evaluate capture', exact: true })).toHaveCount(0);
   expect(b.calls.filter(call => call.method === 'POST')).toEqual([]);
+  await b.clean();
+});
+
+test('ui-mocked: rules page shows pack controls without an Offline Evaluation heading', async ({ page, baseURL }) => {
+  const b = await backend(page, baseURL!);
+  await page.goto('/rules');
+  await expect(page.getByRole('button', { name: 'Upload YAML pack', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Evaluate capture', exact: true })).toBeDisabled();
+  await expect(page.getByText('Offline Evaluation', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('About offline evaluation')).toHaveCount(0);
+  await expect(page.getByText('Evaluation limits', { exact: true })).toHaveCount(0);
   await b.clean();
 });
 
