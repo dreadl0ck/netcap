@@ -74,6 +74,11 @@ func marshalConnection(c *connection) ([]byte, error) {
 		return nil, err
 	}
 	buffer.Write(httpState)
+	ics := marshalICS(c.ics)
+	if err = binary.Write(&buffer, binary.LittleEndian, uint32(len(ics))); err != nil {
+		return nil, err
+	}
+	buffer.Write(ics)
 	return buffer.Bytes(), nil
 }
 
@@ -97,7 +102,7 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	if err := binary.Read(reader, binary.LittleEndian, &state); err != nil {
 		return nil, err
 	}
-	var texts [5][]byte
+	var texts [6][]byte
 	for i := range texts {
 		if err := binary.Read(reader, binary.LittleEndian, &length); err != nil {
 			return nil, err
@@ -119,6 +124,9 @@ func unmarshalConnection(data []byte) (*connection, error) {
 		return nil, err
 	}
 	if c.http, err = unmarshalHTTPAssembly(texts[4]); err != nil {
+		return nil, err
+	}
+	if c.ics, err = unmarshalICS(texts[5]); err != nil {
 		return nil, err
 	}
 	if len(record.Applications) > 0 {
