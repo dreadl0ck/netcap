@@ -5,6 +5,7 @@ import { GeoComponent, GraphicComponent, LegendComponent, TitleComponent, Toolbo
 import { SVGRenderer } from 'echarts/renderers';
 import world from './world.json';
 import { chartOptions, type DisplayChart } from './displayChart';
+import { countryName } from './countries';
 
 use([SVGRenderer, GeoComponent, EffectScatterChart, TitleComponent, TooltipComponent, LegendComponent, ToolboxComponent, GraphicComponent]);
 // jsdom has no canvas; text width only affects labels, not the geo box.
@@ -48,5 +49,28 @@ describe('geo chart layout', () => {
   it('keeps the same aspect at every size', () => {
     const a = viewRect(1600, 700), b = viewRect(600, 900);
     expect(a.width / a.height).toBeCloseTo(b.width / b.height, 3);
+  });
+});
+
+describe('clickable geo countries', () => {
+  const traffic: DisplayChart = { ...geo, series: [{ name: 'IP Locations', data: [{ name: 'BR', value: [-51.93, -14.24, 3] }, { name: 'MO', value: [113.54, 22.2, 1] }] }] };
+  type Region = { name: string; country?: string; silent?: boolean; tooltip?: { formatter: string } };
+
+  it('leaves the map unchanged without a click handler', () => {
+    expect((chartOptions(traffic, 'dark', 'en', 800, false) as { geo: { regions?: unknown } }).geo.regions).toBeUndefined();
+  });
+
+  it('marks only countries with data and adds the hint to their tooltips', () => {
+    const option = chartOptions(traffic, 'dark', 'de', 800, false, true, 'Klicken') as { geo: { regions: Region[] }; series: { tooltip: { formatter: (p: object) => string } }[] };
+    const clickable = option.geo.regions.filter(region => !region.silent);
+    expect(clickable).toEqual([{ name: 'Brazil', country: 'BR', tooltip: { formatter: 'Brasilien\nKlicken' } }]);
+    expect(option.geo.regions.find(region => region.name === 'Germany')).toEqual({ name: 'Germany', silent: true });
+    // Macau has no region on this map; its point still names the country.
+    expect(option.series[0].tooltip.formatter({ name: 'MO', value: [0, 0, 1200] })).toBe(`${countryName('MO', 'de')}: 1.200\nKlicken`);
+    const chart = init(null, undefined, { renderer: 'svg', ssr: true, width: 800, height: 400 });
+    chart.setOption(option);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((chart as any).getModel().getComponent('geo').getRegionModel('Brazil').option.country).toBe('BR');
+    chart.dispose();
   });
 });

@@ -4,7 +4,7 @@
  * License: GNU General Public License v3.0
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -26,10 +26,11 @@ import TerminalIcon from '@mui/icons-material/Terminal';
 import { formatBytes, getBackendUrl } from '../lib/api';
 import { appearanceTokens } from '../lib/appearance';
 
-import { useNetcapApi } from '../hooks';
+import { useNetcapApi, useNetcapRouter } from '../hooks';
 import { useMultiCapture } from './CaptureChips';
 
-import { DataChart } from './DataChart';
+import { DataChart, type ChartItem } from './DataChart';
+import { countryCode } from '../lib/countries';
 import { chartText } from '../lib/displayChart';
 import { ShowcaseStory } from './ShowcaseStory';
 import StatBox, { StatBoxGrid } from './StatBox';
@@ -49,6 +50,12 @@ interface Props {
   scope: string;
 }
 
+/** The connections page filtered to a clicked map country, or null for a country without data. */
+export function countryConnectionsPath(item: ChartItem): string | null {
+  const code = item.componentType === 'geo' ? countryCode(item.region?.country) : item.componentType === 'series' ? countryCode(item.name) : null;
+  return code ? `/connections?country=${code}` : null;
+}
+
 export default function OverviewView({ scope }: Props) {
   // Tile mode: the card carries the title and the download button.
   const [mapDetails, setMapDetails] = useState<{ note: string; save: () => void }>();
@@ -56,6 +63,12 @@ export default function OverviewView({ scope }: Props) {
   const api = useNetcapApi();
   const multi = useMultiCapture();
   const canvas = appearanceTokens(useTheme().palette.mode).canvas;
+  const router = useNetcapRouter();
+  // The connections page keeps the capture selection; router.push carries a URL session.
+  const openCountry = useCallback((item: ChartItem) => {
+    const path = countryConnectionsPath(item);
+    if (path) router.push(path);
+  }, [router]);
 
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus(), { refreshInterval: 2000 });
   const liveCapture = useActiveLiveCapture();
@@ -130,7 +143,7 @@ export default function OverviewView({ scope }: Props) {
         <StatBox icon={<TerminalIcon color="success" />} label={i18nText("ui:m_645dd13a0d169310324b")} value={logFiles?.length || 0} />
       </StatBoxGrid>{totalAuditRecords > 0 && (
         <Card data-testid="overview-geo-map" sx={MAP_CARD_SX(canvas)}><CardContent sx={MAP_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography>{mapDetails && <Tooltip title={chartText(getUILocale(), 'Save as Image')}><IconButton size="small" sx={{ my: -0.75 }} onClick={mapDetails.save}><DownloadIcon fontSize="small" /></IconButton></Tooltip>}</Box><Box sx={{ flex: 1, minHeight: 0 }}><DataChart key={scope}
-                  src={geoSrc} onDetails={setMapDetails}
+                  src={geoSrc} onDetails={setMapDetails} onItemClick={openCountry} clickHint={i18nText("ui:m_8d6d07dd6e37d3f0b574")}
                   style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
                   title={i18nText("ui:m_26416df1cb50ccf4334b")} /></Box></CardContent></Card>
       )}</Box>

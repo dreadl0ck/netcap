@@ -7354,7 +7354,8 @@
       "ui:m_d9a3a61361c8a44c2d65": "已选择 {arg1} 个中的 {arg0} 个",
       "ui:m_f9d809ff87f82ceec27e": "请选择一个捕获以使用此操作。",
       "ui:m_f847c3fb60912f4fbbb1": "此操作一次仅适用于一个捕获。请在标题栏中选择一个捕获。",
-      "ui:m_50dd1f28b3f19f0518e7": "选取捕获"
+      "ui:m_50dd1f28b3f19f0518e7": "选取捕获",
+      "ui:m_8d6d07dd6e37d3f0b574": "点击查看连接"
     }
   },
   "sourceMessages": {
@@ -14710,7 +14711,8 @@
     "ui:m_d9a3a61361c8a44c2d65": "{arg0} of {arg1} selected",
     "ui:m_f9d809ff87f82ceec27e": "Select one capture to use this action.",
     "ui:m_f847c3fb60912f4fbbb1": "This action works on one capture at a time. Pick one capture in the title bar.",
-    "ui:m_50dd1f28b3f19f0518e7": "Pick capture"
+    "ui:m_50dd1f28b3f19f0518e7": "Pick capture",
+    "ui:m_8d6d07dd6e37d3f0b574": "Click to show connections"
   },
   "provenance": [
     {
@@ -31475,6 +31477,26 @@
             "tokenCount": 1113
           }
         ],
+        "serviceTier": "standard"
+      }
+    },
+    {
+      "locale": "zh-Hans",
+      "keys": [
+        "ui:m_8d6d07dd6e37d3f0b574"
+      ],
+      "modelVersion": "gemini-3.1-pro-preview",
+      "usage": {
+        "promptTokenCount": 772,
+        "candidatesTokenCount": 29,
+        "totalTokenCount": 1043,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 772
+          }
+        ],
+        "thoughtsTokenCount": 242,
         "serviceTier": "standard"
       }
     }

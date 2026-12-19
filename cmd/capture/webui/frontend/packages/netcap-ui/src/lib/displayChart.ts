@@ -3,6 +3,7 @@ import { appearanceTokens, type AppearanceMode } from './appearance';
 import { chineseFontFallback } from './i18n/locales';
 import catalog from './chartTranslations.json';
 import type { BehaviorTopology } from './behavior';
+import { countryCode, countryName, countryRegion, WORLD_REGION_NAMES } from './countries';
 
 type Text = string | {text: string; params?: Record<string, Text | number>};
 interface Point {
@@ -33,7 +34,8 @@ export function topologyChart(topology: BehaviorTopology): DisplayChart {
     links: topology.links, series: [{name:'Observed', data}], notes:{}};
 }
 
-export function chartOptions(c: DisplayChart, mode: AppearanceMode, locale: string, width: number, rotating: boolean, tile=false): EChartsCoreOption {
+/** `clickHint` makes a geo chart's countries with data clickable and adds the hint to their tooltips. */
+export function chartOptions(c: DisplayChart, mode: AppearanceMode, locale: string, width: number, rotating: boolean, tile=false, clickHint?: string): EChartsCoreOption {
   const colors = appearanceTokens(mode);
   const tr = (key?: string) => chartText(locale,key);
   function owned(v: Text): string {
@@ -165,8 +167,19 @@ export function chartOptions(c: DisplayChart, mode: AppearanceMode, locale: stri
     }
     // All four edges plus preserveAspect scale the map to the largest box that
     // fits; with only top/bottom ECharts derives the width from the height.
-    case 'geo': return {...base,geo:{map:'world',roam:true,top,bottom,left:8,right:8,preserveAspect:'contain',itemStyle:{areaColor:colors.surface,borderColor:colors.muted}},
-      series:[{type:'effectScatter',coordinateSystem:'geo',name,data:points.map(item),symbolSize:(a:number[])=>Math.min(40,5+Math.sqrt(a[2]))}]};
+    case 'geo': {
+      const geo={map:'world',roam:true,top,bottom,left:8,right:8,preserveAspect:'contain',itemStyle:{areaColor:colors.surface,borderColor:colors.muted}};
+      const scatter={type:'effectScatter',coordinateSystem:'geo',name,data:points.map(item),symbolSize:(a:number[])=>Math.min(40,5+Math.sqrt(a[2]))};
+      if (clickHint === undefined) return {...base,geo,series:[scatter]};
+      // Regions of countries with data carry their code; all others stay silent.
+      const codes=new Set(points.map(p=>countryCode(p.name)).filter((code):code is string=>Boolean(code)));
+      const regionCodes=new Map([...codes].flatMap(code=>{const region=countryRegion(code);return region?[[region,code] as const]:[];}));
+      const hint=(code:string,count?:number)=>`${countryName(code,locale)}${count===undefined?'':`: ${count.toLocaleString(locale)}`}\n${clickHint}`;
+      return {...base,geo:{...geo,tooltip:{show:true},regions:WORLD_REGION_NAMES.map(region=>{
+        const code=regionCodes.get(region);
+        return code ? {name:region,country:code,tooltip:{formatter:hint(code)}} : {name:region,silent:true};
+      })},series:[{...scatter,tooltip:{formatter:({name:code,value}:{name:string;value:number[]})=>hint(code,value?.[2])}}]};
+    }
     case 'bar3d': case 'scatter3d': {
       const axis=(key?:string,data?:string[])=>({name:tr(key),type:data?'category':'value',data,axisLabel:label,nameTextStyle:label});
       return {...base,grid3D:{viewControl:{autoRotate:rotating}},xAxis3D:axis(c.xName,c.categories),yAxis3D:axis(c.yName,c.groups?.map(tr)),zAxis3D:axis(c.zName),

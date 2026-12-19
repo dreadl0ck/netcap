@@ -5502,5 +5502,6 @@
   "m_d9a3a61361c8a44c2d65": "{arg0} sur {arg1} sélectionnées",
   "m_f9d809ff87f82ceec27e": "Sélectionnez une seule capture pour utiliser cette action.",
   "m_f847c3fb60912f4fbbb1": "Cette action ne fonctionne que sur une capture à la fois. Choisissez une seule capture dans la barre de titre.",
-  "m_50dd1f28b3f19f0518e7": "Choisir une capture"
+  "m_50dd1f28b3f19f0518e7": "Choisir une capture",
+  "m_8d6d07dd6e37d3f0b574": "Cliquer pour afficher les connexions"
 }
