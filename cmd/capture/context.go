@@ -159,6 +159,7 @@ var (
 	flagDeviceProfileSnapshots         bool
 	flagMaxRetainedTCPStateBytes       int64
 	flagMaxAggregateStateBytes         int64
+	flagAggregateScratchDir            string
 	flagLinkProfiles                   string
 	flagCaptureTimeIdleExpiry          bool
 	flagCompressionBlockSize           int
@@ -319,6 +320,12 @@ func setFlagsFromContext(c *cli.Command) {
 	flagDeviceProfileSnapshots = c.Bool("device-profile-snapshots")
 	flagMaxRetainedTCPStateBytes = c.Int64("max-retained-tcp-state-bytes")
 	flagMaxAggregateStateBytes = c.Int64("max-aggregate-state-bytes")
+	flagAggregateScratchDir = c.String("aggregate-scratch-dir")
+	if flagAggregateScratchDir != "" {
+		if absolute, err := filepath.Abs(flagAggregateScratchDir); err == nil {
+			flagAggregateScratchDir = absolute
+		}
+	}
 	flagLinkProfiles = c.String("link-profiles")
 	if flagLinkProfiles != "" {
 		if absolute, err := filepath.Abs(flagLinkProfiles); err == nil {

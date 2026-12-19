@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -215,8 +216,15 @@ func (c *Collector) initialize(producer bool) (err error) {
 	c.config.DecoderConfig.AggregateStore = nil
 	c.config.DecoderConfig.ProtocolRecordAccepted = nil
 	resetDecoderCaches()
+	var scratchDir string
+	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 || c.config.DecoderConfig.ProtocolEvidence {
+		scratchDir, err = aggregateScratchDirectory(c.config.DecoderConfig.AggregateScratchDir)
+		if err != nil {
+			return err
+		}
+	}
 	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 {
-		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(c.config.DecoderConfig.Out, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
+		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(scratchDir, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
 		if err != nil {
 			return err
 		}
@@ -228,7 +236,7 @@ func (c *Collector) initialize(producer bool) (err error) {
 		}()
 	}
 	if c.config.DecoderConfig.ProtocolEvidence {
-		c.snapshots.protocolCounts, err = aggregate.Open(c.config.DecoderConfig.Out, 8<<20, c.runCancel)
+		c.snapshots.protocolCounts, err = aggregate.Open(scratchDir, 8<<20, c.runCancel)
 		if err != nil {
 			return err
 		}
@@ -418,4 +426,22 @@ func (c *Collector) releaseDecoders() {
 			dpi.Reset(c.config.DPIModules)
 		}
 	}
+}
+
+// aggregateScratchDirectory returns the directory for private aggregate SQLite
+// files. An empty configured path selects the process temporary directory so
+// spill traffic stays off the capture output volume.
+func aggregateScratchDirectory(configured string) (string, error) {
+	dir := configured
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("aggregate scratch directory: %w", err)
+	}
+	if err = os.MkdirAll(absolute, 0o700); err != nil {
+		return "", fmt.Errorf("create aggregate scratch directory: %w", err)
+	}
+	return absolute, nil
 }

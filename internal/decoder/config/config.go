@@ -123,6 +123,9 @@ type Config struct {
 	TorCertificates        *torobserve.Index `json:"-" yaml:"-"`
 	AggregateStore         *aggregate.Store  `json:"-" yaml:"-"`
 	MaxAggregateStateBytes int64
+	// AggregateScratchDir is the directory for private aggregate SQLite files.
+	// Empty selects os.TempDir so spill I/O stays off the capture output volume.
+	AggregateScratchDir    string
 	LinkProfilesPath       string
 	TLSSecrets             *tlsdecrypt.Secrets               `json:"-" yaml:"-"`
 	RecordObserver         func(proto.Message)               `json:"-" yaml:"-"`

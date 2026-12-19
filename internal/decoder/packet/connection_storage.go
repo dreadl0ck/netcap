@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -14,6 +15,10 @@ import (
 	"github.com/gogo/protobuf/proto"
 	"github.com/gopacket/gopacket"
 )
+
+// storedDirty tracks aggregate-store connection keys updated since the previous
+// changed-only flush. Store operations are serialized, so the map needs no lock.
+var storedDirty map[string]struct{}
 
 type connectionDiskState struct {
 	Flags, SYNTTL                                                             uint8
@@ -151,23 +156,109 @@ func connectionCurrentKey(base string) string {
 	return "connection/current/" + base64.RawURLEncoding.EncodeToString([]byte(base))
 }
 
+type connectionSortItem struct {
+	ident string
+	order string
+}
+
+func connectionKeysLocked() []string {
+	idents := make([]string, 0, len(conns.Items))
+	for ident := range conns.Items {
+		idents = append(idents, ident)
+	}
+	return idents
+}
+
+func markConnectionDirtyLocked(key string, c *connection) {
+	if c != nil {
+		c.ident = key
+	}
+	if conns.dirty == nil {
+		conns.dirty = make(map[string]struct{})
+	}
+	conns.dirty[key] = struct{}{}
+}
+
+func markConnectionDirty(c *connection) {
+	if c == nil || c.ident == "" || (conf != nil && conf.AggregateStore != nil) {
+		return
+	}
+	conns.Lock()
+	markConnectionDirtyLocked(c.ident, c)
+	conns.Unlock()
+}
+
+func takeDirtyConnectionKeysLocked() []string {
+	idents := make([]string, 0, len(conns.dirty))
+	for ident := range conns.dirty {
+		idents = append(idents, ident)
+	}
+	conns.dirty = make(map[string]struct{})
+	return idents
+}
+
+func restoreDirtyConnections(items []*connection) {
+	conns.Lock()
+	for _, conn := range items {
+		if conn != nil && conn.ident != "" {
+			markConnectionDirtyLocked(conn.ident, conn)
+		}
+	}
+	conns.Unlock()
+}
+
+func markStoredDirty(key string) {
+	if storedDirty == nil {
+		storedDirty = make(map[string]struct{})
+	}
+	storedDirty[key] = struct{}{}
+}
+
+func takeStoredDirtyKeys() []string {
+	keys := make([]string, 0, len(storedDirty))
+	for key := range storedDirty {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	storedDirty = make(map[string]struct{})
+	return keys
+}
+
+func snapshotOrderKey(checkpoint bool, ident string, c *connection) string {
+	if !checkpoint {
+		return ident
+	}
+	if c.snapshotOrder != "" {
+		return c.snapshotOrder
+	}
+	var order string
+	if c.archived {
+		base := ident[:strings.LastIndexByte(ident, '/')]
+		order = connectionHistoryKey(connectionHistoryPrefix(base), c.startedAt, c.generation)
+	} else {
+		order = connectionCurrentKey(ident)
+	}
+	c.snapshotOrder = order
+	return order
+}
+
 // Match EachStable order for scheduled memory snapshots, including archived tuples.
 func sortConnectionKeys(d *Decoder, keys []string) {
-	if d.Checkpoint == nil {
+	checkpoint := d != nil && d.Checkpoint != nil
+	if !checkpoint {
 		sort.Strings(keys)
 		return
 	}
-	order := make(map[string]string, len(keys))
-	for _, key := range keys {
-		c := conns.Items[key]
-		if c.archived {
-			base := key[:strings.LastIndexByte(key, '/')]
-			order[key] = connectionHistoryKey(connectionHistoryPrefix(base), c.startedAt, c.generation)
-		} else {
-			order[key] = connectionCurrentKey(key)
-		}
+	items := make([]connectionSortItem, len(keys))
+	for i, key := range keys {
+		items[i] = connectionSortItem{ident: key, order: snapshotOrderKey(true, key, conns.Items[key])}
 	}
-	sort.Slice(keys, func(i, j int) bool { return order[keys[i]] < order[keys[j]] })
+	slices.SortFunc(items, func(a, b connectionSortItem) int {
+		return strings.Compare(a.order, b.order)
+	})
+	for i := range items {
+		keys[i] = items[i].ident
+	}
 }
 
 func putStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
@@ -176,6 +267,14 @@ func putStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
 		return err
 	}
 	return tx.Put(key, wire)
+}
+
+func putDirtyStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
+	if err := putStoredConnection(tx, key, c); err != nil {
+		return err
+	}
+	markStoredDirty(key)
+	return nil
 }
 
 func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
@@ -190,7 +289,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 			return err
 		}
 		if !found {
-			return putStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, 0))
+			return putDirtyStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, 0))
 		}
 		c, err := unmarshalConnection(wire)
 		if err != nil {
@@ -223,15 +322,77 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 		if !c.archived && connectionNewSYN(c, p) {
 			c.archived, c.endedAt = true, at
 			noteTerminal(c, p)
-			if err := putStoredConnection(tx, connectionHistoryKey(prefix, c.startedAt, c.generation), c); err != nil {
+			if err := putDirtyStoredConnection(tx, connectionHistoryKey(prefix, c.startedAt, c.generation), c); err != nil {
 				return err
 			}
-			return putStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, c.generation+1))
+			return putDirtyStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, c.generation+1))
 		}
 		updateConnection(c, p, ll, nl, tl)
 		credit = c.takeHelloCredit()
-		return putStoredConnection(tx, key, c)
+		return putDirtyStoredConnection(tx, key, c)
 	})
+}
+
+func seedStoredConnectionTor(tx *aggregate.Tx) error {
+	if !conf.TorCertificates.NeedsCorrelation() {
+		return nil
+	}
+	return tx.EachStable("connection/", func(_ string, wire []byte) error {
+		c, err := unmarshalConnection(wire)
+		if err == nil {
+			seedConnectionTor(c)
+		}
+		return err
+	})
+}
+
+func writeStoredConnection(d *Decoder, tx *aggregate.Tx, key string, wire []byte, changedOnly bool) (bool, error) {
+	// Check the fixed state flags before decoding unchanged protobufs.
+	if changedOnly && storedConnectionFlushed(wire) {
+		return false, nil
+	}
+	c, err := unmarshalConnection(wire)
+	if err != nil {
+		return false, err
+	}
+	if err := writeConnectionRecord(d, c, !changedOnly); err != nil {
+		return false, err
+	}
+	if !changedOnly && d.Checkpoint != nil && d.Checkpoint.Final {
+		return true, nil // No subsequent update can consume the terminal state.
+	}
+	c.flushed = changedOnly
+	return true, putStoredConnection(tx, key, c)
+}
+
+func flushDirtyStoredConnections(d *Decoder, tx *aggregate.Tx) (int64, error) {
+	keys := takeStoredDirtyKeys()
+	var count int64
+	for i, key := range keys {
+		wire, found, err := tx.Get(key)
+		if err != nil {
+			restoreStoredDirtyKeys(keys[i:])
+			return count, err
+		}
+		if !found {
+			continue
+		}
+		wrote, err := writeStoredConnection(d, tx, key, wire, true)
+		if err != nil {
+			restoreStoredDirtyKeys(keys[i:])
+			return count, err
+		}
+		if wrote {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func restoreStoredDirtyKeys(keys []string) {
+	for _, key := range keys {
+		markStoredDirty(key)
+	}
 }
 
 // flushStoredConnections writes every stored connection, or with changedOnly
@@ -239,35 +400,21 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 func flushStoredConnections(d *Decoder, changedOnly bool) (int64, error) {
 	var count int64
 	err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
-		if conf.TorCertificates.NeedsCorrelation() {
-			if err := tx.EachStable("connection/", func(_ string, wire []byte) error {
-				c, err := unmarshalConnection(wire)
-				if err == nil {
-					seedConnectionTor(c)
-				}
-				return err
-			}); err != nil {
-				return err
-			}
+		if err := seedStoredConnectionTor(tx); err != nil {
+			return err
 		}
+		if changedOnly {
+			var err error
+			count, err = flushDirtyStoredConnections(d, tx)
+			return err
+		}
+		storedDirty = nil
 		return tx.EachStable("connection/", func(key string, wire []byte) error {
-			// Check the fixed state flags before decoding unchanged protobufs.
-			if changedOnly && storedConnectionFlushed(wire) {
-				return nil
+			wrote, err := writeStoredConnection(d, tx, key, wire, false)
+			if wrote {
+				count++
 			}
-			c, err := unmarshalConnection(wire)
-			if err != nil {
-				return err
-			}
-			if err := writeConnectionRecord(d, c, !changedOnly); err != nil {
-				return err
-			}
-			count++
-			if !changedOnly && d.Checkpoint != nil && d.Checkpoint.Final {
-				return nil // No subsequent update can consume the terminal state.
-			}
-			c.flushed = changedOnly
-			return putStoredConnection(tx, key, c)
+			return err
 		})
 	})
 	return count, err
