@@ -204,137 +204,37 @@ type ChartFieldInfo struct {
 	DescriptionI18n UIMessage `json:"descriptionI18n"`
 }
 
-// resolveChartScopeDirs returns one or more output directories matching the
-// requested scope. Possible scope values:
-//   - "" or "current": the currently-active output dir (legacy behavior).
-//   - "all": every completed session/file's output dir.
-//   - any other value: treated as a pcap selector (session id in service mode,
-//     or input file path / id in local mode).
-//
-// The returned status is the HTTP status to use if err is non-nil.
+// resolveChartScopeDirs returns the output directories of the request's
+// capture selection (see resolveCaptureSources). scope is used when the URL
+// carries none; the returned status is the HTTP status to use if err is
+// non-nil.
 func (s *Server) resolveChartScopeDirs(scope string, r *http.Request) ([]string, int, error) {
-	s.mu.RLock()
-	isServiceMode := s.isServiceMode
-	outDir := s.outDir
-	baseOutDir := s.baseOutDir
-	inputFiles := append([]string(nil), s.inputFiles...)
-	fileOutputDirs := make(map[string]string, len(s.fileOutputDirs))
-	for k, v := range s.fileOutputDirs {
-		fileOutputDirs[k] = v
+	sources, err := s.chartScopeSources(scope, r)
+	if err != nil {
+		if typed, ok := err.(*captureSelectionError); ok {
+			return nil, typed.Status, err
+		}
+		return nil, http.StatusInternalServerError, err
 	}
-	fileIDToPath := make(map[string]string, len(s.fileIDToPath))
-	for k, v := range s.fileIDToPath {
-		fileIDToPath[k] = v
+	dirs := make([]string, len(sources))
+	for i, src := range sources {
+		dirs[i] = src.OutputDir
 	}
-	s.mu.RUnlock()
+	return dirs, http.StatusOK, nil
+}
 
-	// Helper: derive an output dir for an input file in local mode
-	deriveLocalOutDir := func(inputFile string) string {
-		if dir, ok := fileOutputDirs[inputFile]; ok {
-			return dir
-		}
-		if len(inputFiles) == 1 {
-			return baseOutDir
-		}
-		base := filepath.Base(inputFile)
-		for _, ext := range []string{".pcap", ".pcapng", ".cap", ".dmp"} {
-			if before, ok := strings.CutSuffix(base, ext); ok {
-				base = before
-				break
-			}
-		}
-		return filepath.Join(baseOutDir, base)
+func (s *Server) chartScopeSources(scope string, r *http.Request) ([]captureSource, error) {
+	if selected, ok := r.Context().Value(captureSelectionKey{}).(captureSelection); ok && len(selected.Sources) > 0 {
+		return selected.Sources, nil
 	}
-
-	switch scope {
-	case "", "current":
-		selected, err := s.resolveCaptureSelection(r)
-		if err != nil {
-			if typed, ok := err.(*captureSelectionError); ok {
-				return nil, typed.Status, err
-			}
-			return nil, 500, err
-		}
-		dir := selected.OutputDir
-		if dir == "" {
-			return nil, http.StatusServiceUnavailable, fmt.Errorf("no output directory available")
-		}
-		return []string{dir}, http.StatusOK, nil
-	case "all":
-		var dirs []string
-		seen := make(map[string]bool)
-		add := func(d string) {
-			if d == "" || seen[d] {
-				return
-			}
-			seen[d] = true
-			dirs = append(dirs, d)
-		}
-		if isServiceMode && s.sessionManager != nil {
-			// Own sessions plus the preloaded demo pcaps -- never every
-			// visitor's uploads, which is what GetAllSessions would return.
-			for _, sess := range s.visibleSessions(r) {
-				if sess.Status == StatusCompleted && sess.OutputDir != "" {
-					add(sess.OutputDir)
-				}
-			}
-		} else {
-			for _, in := range inputFiles {
-				add(deriveLocalOutDir(in))
-			}
-			if len(dirs) == 0 && outDir != "" {
-				add(outDir)
-			}
-		}
-		if len(dirs) == 0 {
-			return nil, http.StatusServiceUnavailable, fmt.Errorf("no completed captures available")
-		}
-		return dirs, http.StatusOK, nil
-	default:
-		// Treat scope as a pcap identifier. Accept several forms because the
-		// frontend may send any of: session id, full input file path, or just
-		// the file's basename.
-		if isServiceMode && s.sessionManager != nil {
-			// Direct session-id lookup is the cheapest, but must still be
-			// ownership-checked: GetSession resolves any id in the manager, so
-			// without this a visitor holding another visitor's session id could
-			// chart their capture.
-			if sess, ok := s.sessionManager.GetSession(scope); ok {
-				if !sessionVisible(r, sess) {
-					return nil, http.StatusNotFound, fmt.Errorf("unknown scope: %s", scope)
-				}
-				if sess.OutputDir == "" {
-					return nil, http.StatusNotFound, fmt.Errorf("session has no output directory yet")
-				}
-				return []string{sess.OutputDir}, http.StatusOK, nil
-			}
-			// Fall back to scanning: PcapsPage / scope selector uses InputFile
-			// (full path) as the value, so match by InputFile, InputFilename,
-			// and basename. Scoped to accessible sessions -- matching on
-			// basename across every session let one visitor read another's
-			// capture by guessing an ordinary filename.
-			scopeBase := filepath.Base(scope)
-			for _, sess := range s.visibleSessions(r) {
-				if sess.OutputDir == "" {
-					continue
-				}
-				if sess.InputFile == scope || sess.InputFilename == scope ||
-					filepath.Base(sess.InputFile) == scopeBase {
-					return []string{sess.OutputDir}, http.StatusOK, nil
-				}
-			}
-		}
-		// Local mode: scope may be a file path, file id, or basename.
-		if path, ok := fileIDToPath[scope]; ok {
-			return []string{deriveLocalOutDir(path)}, http.StatusOK, nil
-		}
-		for _, in := range inputFiles {
-			if in == scope || filepath.Base(in) == scope {
-				return []string{deriveLocalOutDir(in)}, http.StatusOK, nil
-			}
-		}
-		return nil, http.StatusNotFound, fmt.Errorf("unknown scope: %s", scope)
+	values, err := scopeValues(r.URL.Query())
+	if err != nil {
+		return nil, err
 	}
+	if values == nil && scope != "" && scope != "current" {
+		values = []string{scope}
+	}
+	return s.resolveScopeValues(r, values)
 }
 
 var jsonChartSlots = make(chan struct{}, 2)

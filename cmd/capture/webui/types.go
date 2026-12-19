@@ -56,6 +56,8 @@ type FileInfo struct {
 	// local mode, rendered no way to read a failure and offered only a retry
 	// that failed identically.
 	ErrorLogID string `json:"errorLogId,omitempty"`
+	// Captures lists the captures a row of a multi-capture response comes from.
+	Captures []captureRef `json:"captures,omitempty"`
 }
 
 // AuditFileInfo extends FileInfo with audit record specific metadata
