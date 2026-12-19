@@ -86,6 +86,7 @@ import { useNetcapRouter, useNetcapApi, useViewMode, useTableKeyboardNavigation 
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
 import { DataChart } from '../components/DataChart';
+import { countryCode, countryName } from '../lib/countries';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate, formatQuantity } from "../lib/i18n";
@@ -239,10 +240,21 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
   const observationId = typeof router.query.observationId === 'string' ? router.query.observationId : '';
   const snapshotSequence = typeof router.query.snapshotSequence === 'string' ? router.query.snapshotSequence : '';
   const evidenceInputFile = typeof router.query.inputFile === 'string' ? router.query.inputFile : '';
+  // ?country=BR, e.g. from a click on the overview map; the server matches either endpoint.
+  const country = countryCode(typeof router.query.country === 'string' ? router.query.country : '');
+  useEffect(() => { setPage(0); }, [country]);
+  const clearCountry = useCallback(() => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(router.query)) if (key !== 'country' && typeof value === 'string') params.set(key, value);
+    const query = params.toString();
+    (router.replace ?? router.push)(`/connections${query ? `?${query}` : ''}`);
+  }, [router]);
+  const chartQuery = (path: string) => country ? `${path}${path.includes('?') ? '&' : '?'}country=${country}` : path;
   const { data: connectionsData, error, mutate } = useSWR<ConnectionsResponse>(
-    ['connections', layerFilter, ipVersionFilter, communityIds, observationId, snapshotSequence, evidenceInputFile],
+    ['connections', layerFilter, ipVersionFilter, communityIds, observationId, snapshotSequence, evidenceInputFile, country],
     () => {
       const params = new URLSearchParams({ layer: layerFilter, ipVersion: ipVersionFilter });
+      if (country) params.set('country', country);
       communityIds.forEach(id => params.append('communityId', id));
       if (observationId || snapshotSequence) { params.set('observationId', observationId); params.set('snapshotSequence', snapshotSequence); }
       if (evidenceInputFile) params.set('inputFile', evidenceInputFile);
@@ -697,7 +709,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
               }}
               size="small"><ToggleButton value="all">
                 {i18nRichText("ui:m_e4ca25bee4f9ac142fd8", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span">{chunks}</Box> })}
-              </ToggleButton><ToggleButton value="ipv4"><Box component="span">IPv4</Box></ToggleButton><ToggleButton value="ipv6"><Box component="span">IPv6</Box></ToggleButton></ToggleButtonGroup></Box>{/* View Mode Toggle */}<ToggleButtonGroup value={viewMode}
+              </ToggleButton><ToggleButton value="ipv4"><Box component="span">IPv4</Box></ToggleButton><ToggleButton value="ipv6"><Box component="span">IPv6</Box></ToggleButton></ToggleButtonGroup>{country && <Chip data-testid="connections-country-filter" color="primary" label={i18nText("ui:m_8a39b41595d646f6fa22", { arg0: countryName(country, __uiLocale) })} onDelete={clearCountry} sx={{ alignSelf: 'center' }} />}</Box>{/* View Mode Toggle */}<ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -721,7 +733,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
         <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`top-by-traffic-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/connections/top-by-traffic`}
+                  src={chartQuery(`${getBackendUrl()}/api/connections/top-by-traffic`)}
                   style={{
                     width: '100%',
                     height: '100%',
@@ -729,7 +741,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                   }}
                   title={i18nText("ui:m_ca4b005e19b0ef531990")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`protocols-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/connections/protocols?showLegend=false`}
+                  src={chartQuery(`${getBackendUrl()}/api/connections/protocols?showLegend=false`)}
                   style={{
                     width: '100%',
                     height: '100%',
@@ -737,7 +749,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                   }}
                   title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`applications-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/connections/applications`}
+                  src={chartQuery(`${getBackendUrl()}/api/connections/applications`)}
                   style={{
                     width: '100%',
                     height: '100%',
@@ -745,7 +757,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                   }}
                   title={i18nText("ui:m_ae0a28dbe2f164151ca0")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`duration-${chartRefreshKey}`}
-                  src={`${getBackendUrl()}/api/connections/duration`}
+                  src={chartQuery(`${getBackendUrl()}/api/connections/duration`)}
                   style={{
                     width: '100%',
                     height: '100%',

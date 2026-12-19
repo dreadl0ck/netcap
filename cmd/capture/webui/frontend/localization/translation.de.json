@@ -7354,7 +7354,8 @@
       "ui:m_d9a3a61361c8a44c2d65": "{arg0} von {arg1} ausgewählt",
       "ui:m_f9d809ff87f82ceec27e": "Wählen Sie eine einzelne Aufzeichnung aus, um diese Aktion zu nutzen.",
       "ui:m_f847c3fb60912f4fbbb1": "Diese Aktion ist nur für eine Aufzeichnung gleichzeitig möglich. Wählen Sie eine einzelne Aufzeichnung in der Titelleiste aus.",
-      "ui:m_50dd1f28b3f19f0518e7": "Aufzeichnung wählen"
+      "ui:m_50dd1f28b3f19f0518e7": "Aufzeichnung wählen",
+      "ui:m_8d6d07dd6e37d3f0b574": "Klicken, um Verbindungen anzuzeigen"
     }
   },
   "sourceMessages": {
@@ -14710,7 +14711,8 @@
     "ui:m_d9a3a61361c8a44c2d65": "{arg0} of {arg1} selected",
     "ui:m_f9d809ff87f82ceec27e": "Select one capture to use this action.",
     "ui:m_f847c3fb60912f4fbbb1": "This action works on one capture at a time. Pick one capture in the title bar.",
-    "ui:m_50dd1f28b3f19f0518e7": "Pick capture"
+    "ui:m_50dd1f28b3f19f0518e7": "Pick capture",
+    "ui:m_8d6d07dd6e37d3f0b574": "Click to show connections"
   },
   "provenance": [
     {
@@ -33621,6 +33623,26 @@
             "tokenCount": 1177
           }
         ],
+        "serviceTier": "standard"
+      }
+    },
+    {
+      "locale": "de",
+      "keys": [
+        "ui:m_8d6d07dd6e37d3f0b574"
+      ],
+      "modelVersion": "gemini-3.1-pro-preview",
+      "usage": {
+        "promptTokenCount": 770,
+        "candidatesTokenCount": 34,
+        "totalTokenCount": 977,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 770
+          }
+        ],
+        "thoughtsTokenCount": 173,
         "serviceTier": "standard"
       }
     }

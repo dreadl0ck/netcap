@@ -53,6 +53,7 @@ The API is not documented as an OpenAPI spec. Use your browser's network tab to 
 | `/api/features`                         | Current feature flags. Changes apply to later analyses only.           |
 | `/api/evidence/related`                 | Records related to a given record                                      |
 | `/api/flows/query`                      | Connection rankings                                                    |
+| `/api/connections?country=BR`           | Connections with an endpoint whose host geolocates to that ISO code; the connection chart routes take it too |
 | `/api/behavior`, `/api/behavior/health` | Baseline state and coverage                                            |
 | `/api/alerts/stream`                    | Live alert feed, resumable after a disconnect                          |
 | `/api/analyst/capabilities`             | Capabilities and limits of the catalogue and workspace                 |

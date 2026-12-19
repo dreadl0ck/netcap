@@ -17459,6 +17459,12 @@
           "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/CertificatesPage.tsx",
           "line": 913,
           "source": "Country: {arg0}"
+        },
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ConnectionsPage.tsx",
+          "line": 1,
+          "source": "Country: {arg0}"
         }
       ]
     },
@@ -115184,6 +115190,20 @@
           "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
           "line": 1,
           "source": "Pick capture"
+        }
+      ]
+    },
+    "ui:m_8d6d07dd6e37d3f0b574": {
+      "namespace": "ui",
+      "key": "m_8d6d07dd6e37d3f0b574",
+      "message": "Click to show connections",
+      "context": "Tooltip line under a country name on the dashboard world map: clicking the country opens the Connections page filtered to that country. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/OverviewView.tsx",
+          "line": 1,
+          "source": "Click to show connections"
         }
       ]
     }

@@ -118,6 +118,7 @@ type ConnectionsResponse struct {
 // - ?layer=all|transport|network to filter by layer type
 // - ?ipVersion=all|ipv4|ipv6 to filter by IP version
 // - ?communityId=... (repeatable), ?host=..., ?srcIP=..., ?dstIP=..., ?protocol=... for exact facets
+// - ?country=BR for connections with an endpoint that geolocates there
 // - ?limit=1..1000&offset=... for optional server-side pagination
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -141,6 +142,9 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !applyCountryFilter(w, r, outDir, &filter) {
+		return
+	}
 	release := admitConnectionResponse(w, r)
 	if release == nil {
 		return

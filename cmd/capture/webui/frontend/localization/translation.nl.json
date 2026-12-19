@@ -7354,7 +7354,8 @@
       "ui:m_d9a3a61361c8a44c2d65": "{arg0} van {arg1} geselecteerd",
       "ui:m_f9d809ff87f82ceec27e": "Selecteer één opname om deze actie te gebruiken.",
       "ui:m_f847c3fb60912f4fbbb1": "Deze actie werkt voor slechts één opname tegelijk. Kies één opname in de titelbalk.",
-      "ui:m_50dd1f28b3f19f0518e7": "Opname kiezen"
+      "ui:m_50dd1f28b3f19f0518e7": "Opname kiezen",
+      "ui:m_8d6d07dd6e37d3f0b574": "Klik om verbindingen te tonen"
     }
   },
   "sourceMessages": {
@@ -14710,7 +14711,8 @@
     "ui:m_d9a3a61361c8a44c2d65": "{arg0} of {arg1} selected",
     "ui:m_f9d809ff87f82ceec27e": "Select one capture to use this action.",
     "ui:m_f847c3fb60912f4fbbb1": "This action works on one capture at a time. Pick one capture in the title bar.",
-    "ui:m_50dd1f28b3f19f0518e7": "Pick capture"
+    "ui:m_50dd1f28b3f19f0518e7": "Pick capture",
+    "ui:m_8d6d07dd6e37d3f0b574": "Click to show connections"
   },
   "provenance": [
     {
@@ -35864,6 +35866,26 @@
             "tokenCount": 1533
           }
         ],
+        "serviceTier": "standard"
+      }
+    },
+    {
+      "locale": "nl",
+      "keys": [
+        "ui:m_8d6d07dd6e37d3f0b574"
+      ],
+      "modelVersion": "gemini-3.1-pro-preview",
+      "usage": {
+        "promptTokenCount": 770,
+        "candidatesTokenCount": 34,
+        "totalTokenCount": 1106,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 770
+          }
+        ],
+        "thoughtsTokenCount": 302,
         "serviceTier": "standard"
       }
     }

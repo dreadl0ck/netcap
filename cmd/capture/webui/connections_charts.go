@@ -50,7 +50,11 @@ func (s *Server) handleConnectionsTopByTraffic(w http.ResponseWriter, r *http.Re
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsTopByTrafficChart(snapshot.currentRows(), showLegend)
+	rows, ok := countryChartRows(w, r, outDir, snapshot.currentRows())
+	if !ok {
+		return
+	}
+	chart := generateConnectionsTopByTrafficChart(rows, showLegend)
 	writeDisplay(w, r, chart)
 }
 
@@ -81,7 +85,11 @@ func (s *Server) handleConnectionsProtocols(w http.ResponseWriter, r *http.Reque
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsProtocolsChart(snapshot.currentRows(), showLegend)
+	rows, ok := countryChartRows(w, r, outDir, snapshot.currentRows())
+	if !ok {
+		return
+	}
+	chart := generateConnectionsProtocolsChart(rows, showLegend)
 	writeDisplay(w, r, chart)
 }
 
@@ -112,7 +120,11 @@ func (s *Server) handleConnectionsApplications(w http.ResponseWriter, r *http.Re
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsApplicationsChart(snapshot.currentRows(), showLegend)
+	rows, ok := countryChartRows(w, r, outDir, snapshot.currentRows())
+	if !ok {
+		return
+	}
+	chart := generateConnectionsApplicationsChart(rows, showLegend)
 	writeDisplay(w, r, chart)
 }
 
@@ -143,7 +155,11 @@ func (s *Server) handleConnectionsDuration(w http.ResponseWriter, r *http.Reques
 	if snapshot == nil {
 		return
 	}
-	chart := generateConnectionsDurationChart(snapshot.currentRows(), showLegend)
+	rows, ok := countryChartRows(w, r, outDir, snapshot.currentRows())
+	if !ok {
+		return
+	}
+	chart := generateConnectionsDurationChart(rows, showLegend)
 	writeDisplay(w, r, chart)
 }
 

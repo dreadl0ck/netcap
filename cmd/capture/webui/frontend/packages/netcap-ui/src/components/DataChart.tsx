@@ -18,10 +18,17 @@ interface Props {
   style?: CSSProperties;
   onEmpty?: (empty:boolean)=>void;
   onDetails?: (details?: {note:string;save:()=>void})=>void;
+  /** Called on a click on a chart item; geo charts then mark clickable countries. */
+  onItemClick?: (item: ChartItem)=>void;
+  /** Tooltip line on clickable items, e.g. what a click opens. */
+  clickHint?: string;
   'data-learn'?:string;
 }
 
-export function DataChart({src,topology,hostView,onEmpty,onDetails,title,style,...rest}:Props) {
+/** The clicked ECharts item. `region` is the geo region option, `country` set on clickable ones. */
+export interface ChartItem { name: string; componentType: string; seriesType?: string; data?: unknown; region?: {country?: string} }
+
+export function DataChart({src,topology,hostView,onEmpty,onDetails,onItemClick,clickHint,title,style,...rest}:Props) {
   const url=src ? scopeCaptureURL(src) : undefined;
   const locale=useLocale();
   const mode=useTheme().palette.mode;
@@ -47,12 +54,12 @@ export function DataChart({src,topology,hostView,onEmpty,onDetails,title,style,.
   return <div {...rest} style={{width:'100%',height:'100%',position:'relative',backgroundColor:appearanceTokens(mode).canvas,...style}}>
     {current?.failed ? <><span role="alert">{i18nText('ui:m_81d5222e8d9541adb4f7')}</span><pre>{current.failed}</pre></>
       : data===null ? <ChartPlaceholder state="empty" detail={i18nText('ui:m_b7d6ef18736c5a923259')}/>
-      : data ? <Plot key={url??'topology'} data={hostView ? {...data,kind:hostView} : data} title={title} onDetails={onDetails}/>
+      : data ? <Plot key={url??'topology'} data={hostView ? {...data,kind:hostView} : data} title={title} onDetails={onDetails} onItemClick={onItemClick} clickHint={clickHint}/>
       : url ? <ChartPlaceholder state="loading"/> : null}
   </div>;
 }
 
-function Plot({data,title,onDetails}:{data:DisplayChart;title:string;onDetails?:Props['onDetails']}) {
+function Plot({data,title,onDetails,onItemClick,clickHint}:{data:DisplayChart;title:string;onDetails?:Props['onDetails'];onItemClick?:Props['onItemClick'];clickHint?:string}) {
   const node=useRef<HTMLDivElement>(null);
   const mode=useTheme().palette.mode;
   const locale=useLocale();
@@ -61,6 +68,7 @@ function Plot({data,title,onDetails}:{data:DisplayChart;title:string;onDetails?:
   const [chart,setChart]=useState<ECharts>();
   const [width,setWidth]=useState(0);
   const gl=data.kind==='bar3d'||data.kind==='scatter3d';
+  const clickable=Boolean(onItemClick);
   useEffect(()=>{
     const el=node.current!;
     let instance:ECharts|undefined;
@@ -73,6 +81,8 @@ function Plot({data,title,onDetails}:{data:DisplayChart;title:string;onDetails?:
       await runtime.prepare(data.kind);
       if(!active)return;
       instance=runtime.init(el);
+      // Test hook: browser tests reach the instance to click a projected point.
+      (el as HTMLDivElement & {netcapChart?:ECharts}).netcapChart=instance;
       setWidth(el.clientWidth);
       setChart(instance);
     }).catch(()=>{if(active)setFailed(true);});
@@ -84,7 +94,7 @@ function Plot({data,title,onDetails}:{data:DisplayChart;title:string;onDetails?:
   useEffect(()=>{
     if(!chart || chart.isDisposed() || !width)return;
     try {
-      const option=chartOptions(data,mode,locale,width,rotating,Boolean(onDetails));
+      const option=chartOptions(data,mode,locale,width,rotating,Boolean(onDetails),clickable?clickHint??'':undefined);
       chart.setOption(option);
       const glyphs=JSON.stringify(option).match(/[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/gu);
       if(glyphs && document.fonts){
@@ -93,7 +103,16 @@ function Plot({data,title,onDetails}:{data:DisplayChart;title:string;onDetails?:
         if(!document.fonts.check(font,text))void document.fonts.load(font,text).then(()=>{if(!chart.isDisposed())chart.resize();},()=>{});
       }
     }catch{setFailed(true);}
-  },[chart,data,mode,locale,width,rotating,onDetails]);
+  },[chart,data,mode,locale,width,rotating,onDetails,clickable,clickHint]);
+  const click=useRef(onItemClick);
+  click.current=onItemClick;
+  useEffect(()=>{
+    if(!chart || chart.isDisposed())return;
+    const handler=(params:{name?:string;componentType?:string;seriesType?:string;data?:unknown;region?:{country?:string}})=>
+      click.current?.({name:params.name??'',componentType:params.componentType??'',seriesType:params.seriesType,data:params.data,region:params.region});
+    chart.on('click',handler);
+    return ()=>{if(!chart.isDisposed())chart.off('click',handler);};
+  },[chart]);
   const note=data.notes[locale]??data.notes.en;
   useEffect(()=>{
     if (!chart || !onDetails || failed || !width) return;
