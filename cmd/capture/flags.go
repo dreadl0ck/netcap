@@ -726,6 +726,11 @@ func GetFlags() []cli.Flag {
 				return nil
 			},
 		},
+		&cli.StringFlag{
+			Name:    "aggregate-scratch-dir",
+			Usage:   "directory for private aggregate SQLite scratch files (default: OS temporary directory)",
+			Sources: cli.EnvVars("NC_AGGREGATE_SCRATCH_DIR"),
+		},
 		&cli.IntFlag{
 			Name:    "compression-block-size",
 			Value:   defaults.CompressionBlockSize,

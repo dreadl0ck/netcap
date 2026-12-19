@@ -81,6 +81,54 @@ func TestOfflineConnectionSchedule(t *testing.T) {
 	}
 }
 
+func TestMultiConnectionSnapshotOrderMatchesMemoryAndSpill(t *testing.T) {
+	wire, input := newBookCapture(t)
+	for i, seconds := range []int{0, 1, 2, 3, 4, 5} {
+		wire.offset = time.Duration(seconds)*time.Second - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i + 1)}, "a", false)
+		wire.packet("192.0.2.3", "192.0.2.4", &layers.TCP{SrcPort: 10001, DstPort: 80, ACK: true, Seq: uint32(i + 1)}, "b", false)
+		wire.packet("198.51.100.1", "198.51.100.2", &layers.TCP{SrcPort: 10002, DstPort: 443, ACK: true, Seq: uint32(i + 1)}, "c", false)
+	}
+	var reference []string
+	for _, workers := range []int{1, 4} {
+		for _, budget := range []int64{0, 1, 2048} {
+			cfg := ultimateCaptureConfig(t.TempDir(), workers, 0)
+			cfg.DecoderConfig.IncludeDecoders = "Connection"
+			cfg.DecoderConfig.MaxAggregateStateBytes = budget
+			cfg.ReassembleConnections = false
+			cfg.ConnectionSnapshotInterval = 2 * time.Second
+			var rows []*types.Connection
+			cfg.DecoderConfig.RecordObserver = func(m proto.Message) {
+				if row, ok := m.(*types.Connection); ok {
+					clone := proto.Clone(row).(*types.Connection)
+					clone.RunID = ""
+					rows = append(rows, clone)
+				}
+			}
+			if err := New(cfg).CollectPcap(input); err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				t.Fatal("no snapshots")
+			}
+			got := make([]string, len(rows))
+			for i, row := range rows {
+				if row.Checkpoint == nil {
+					t.Fatal(row)
+				}
+				got[i] = row.String()
+			}
+			if reference == nil {
+				reference = got
+				continue
+			}
+			if !reflect.DeepEqual(got, reference) {
+				t.Fatalf("workers %d budget %d snapshot order or content diverged", workers, budget)
+			}
+		}
+	}
+}
+
 func TestConnectionPrefixRange(t *testing.T) {
 	for n, ok := range map[int]bool{-1: false, 0: true, 30: true, 64: true, 65: false} {
 		c := &Collector{config: &Config{DecoderConfig: &config.Config{ConnectionPrefixPackets: n}}}

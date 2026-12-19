@@ -115,7 +115,11 @@ type connection struct {
 	generation            uint64
 	archived              bool
 	// flushed is set by a live flush and cleared by every later update.
-	flushed              bool
+	flushed bool
+	// ident is the Items key used to mark this connection dirty after an update.
+	ident string
+	// snapshotOrder caches the checkpoint sort key derived from ident.
+	snapshotOrder        string
 	tcpClosed            bool
 	terminalOrdinal      uint64
 	terminalPacketNS     int64
@@ -159,6 +163,7 @@ type atomicConnMap struct {
 	operations sync.RWMutex
 	Items      map[string]*connection
 	History    map[string][]*connection
+	dirty      map[string]struct{}
 }
 
 // Size returns the number of elements in the Items map.
@@ -196,7 +201,9 @@ func ResetConnections() {
 	conns.Lock()
 	conns.Items = make(map[string]*connection)
 	conns.History = make(map[string][]*connection)
+	conns.dirty = nil
 	conns.Unlock()
+	storedDirty = nil
 	resetCausalDevices()
 	initialSnapshots.Lock()
 	initialSnapshots.pending, initialSnapshots.index = nil, nil
@@ -255,6 +262,7 @@ func touchConnection(c *connection) {
 		initialSnapshots.Unlock()
 	}
 	c.flushed = false
+	markConnectionDirty(c)
 }
 
 // queueInitialSnapshot freezes the state of a connection created by its first
@@ -347,10 +355,7 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		conns.Lock()
 		defer conns.Unlock()
 		// stable output order: Items is a map
-		idents := make([]string, 0, len(conns.Items))
-		for ident := range conns.Items {
-			idents = append(idents, ident)
-		}
+		idents := connectionKeysLocked()
 		sortConnectionKeys(decoder, idents)
 
 		if conf.TorCertificates.NeedsCorrelation() {
@@ -387,28 +392,28 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 		}
 		numFlushed := numInitial
 
-		// Take a snapshot of items under lock to avoid race conditions
+		// Snapshot only connections dirtied since the previous flush. Clearing
+		// the dirty set first lets concurrent updates re-queue themselves.
 		conns.Lock()
-		idents := make([]string, 0, len(conns.Items))
-		for ident := range conns.Items {
-			idents = append(idents, ident)
-		}
-		// stable output order: Items is a map
+		idents := takeDirtyConnectionKeysLocked()
 		sortConnectionKeys(decoder, idents)
 
 		items := make([]*connection, 0, len(idents))
 		for _, ident := range idents {
-			items = append(items, conns.Items[ident])
+			if conn := conns.Items[ident]; conn != nil {
+				items = append(items, conn)
+			}
 		}
 		conns.Unlock()
 
 		// Write connections changed since the previous flush without clearing
-		for _, conn := range items {
+		for i, conn := range items {
 			conn.Lock()
 			if !conn.flushed {
 				// Write the connection record directly without going through the worker pool
 				if err := writeConnectionRecord(decoder, conn, false); err != nil {
 					conn.Unlock()
+					restoreDirtyConnections(items[i:])
 					decoder.recordFlushError(err)
 					return numFlushed
 				}
@@ -513,10 +518,15 @@ retry:
 			}
 			conn.archived, conn.flushed = true, false
 			conn.endedAt = p.Metadata().Timestamp.UnixNano()
+			conn.snapshotOrder = ""
 			noteTerminal(conn, p)
 			conns.History[key] = append(conns.History[key], conn)
-			conns.Items[key+"/"+strconv.FormatUint(conn.generation, 10)] = conn
-			conns.Items[key] = makeConnection(p, connID, ll, nl, tl, conn.generation+1)
+			archivedKey := key + "/" + strconv.FormatUint(conn.generation, 10)
+			conns.Items[archivedKey] = conn
+			markConnectionDirtyLocked(archivedKey, conn)
+			next := makeConnection(p, connID, ll, nl, tl, conn.generation+1)
+			conns.Items[key] = next
+			markConnectionDirtyLocked(key, next)
 			conns.Unlock()
 			conn.Unlock()
 			return nil
@@ -527,7 +537,9 @@ retry:
 		conn.Unlock()
 		credit.apply()
 	} else {
-		conns.Items[key] = makeConnection(p, connID, ll, nl, tl, 0)
+		created := makeConnection(p, connID, ll, nl, tl, 0)
+		conns.Items[key] = created
+		markConnectionDirtyLocked(key, created)
 		conns.Unlock()
 	}
 	return nil
