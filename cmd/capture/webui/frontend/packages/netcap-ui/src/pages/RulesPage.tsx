@@ -64,7 +64,8 @@ import BlockIcon from '@mui/icons-material/Block';
 import CloseIcon from '@mui/icons-material/Close';
 import { useNetcapRouter, useNetcapApi, useIsMobile } from '../hooks';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { SingleCaptureAction, SingleCaptureAlert, useMultiCapture } from '../components/CaptureChips';
+import { isSingleCaptureRequired } from '../lib/api';
 import { Rule, CreateRuleRequest, UpdateRuleRequest, ResponseAction, formatBytes } from '../lib/api';
 import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
@@ -110,7 +111,6 @@ export default function RulesPage() {
   const [mitreInput, setMitreInput] = useState('');
   const [tagInput, setTagInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [executingRule, setExecutingRule] = useState<string | null>(null);
   const [executingAllRules, setExecutingAllRules] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -126,6 +126,8 @@ export default function RulesPage() {
   }>>({});
   const [errorDialogOpen, setErrorDialogOpen] = useState(false);
   const [selectedError, setSelectedError] = useState<{ ruleName: string; error: UIMessageText } | null>(null);
+  const multiCapture = useMultiCapture();
+  const [singleCaptureError, setSingleCaptureError] = useState<unknown>(null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: UIMessageText; severity: 'success' | 'error' }>({
     open: false,
     message: '',
@@ -315,31 +317,6 @@ export default function RulesPage() {
     setFormData({ ...formData, tags: formData.tags.filter((t) => t !== tag) });
   };
 
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      setSnackbar({ open: true, message: i18nMessage("ui:m_dd3e40f7911220ab0dd7", { arg0: filePath.split(/[\\/]/).pop() }), severity: 'success' });
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      setSnackbar({ open: true, message: i18nMessage("ui:m_7ab800e4d59917b1d34c"), severity: 'error' });
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateStatus, __uiLocale]);
-
   const handleExecuteRule = async (ruleId: string) => {
     if (!status?.activeInputFile) {
       setSnackbar({ open: true, message: i18nMessage("ui:m_b59aadf6be932aff6b2b"), severity: 'error' });
@@ -364,6 +341,7 @@ export default function RulesPage() {
       // Refresh alerts to show new ones
       await globalMutate('alertStats');
     } catch (err) {
+      if (isSingleCaptureRequired(err)) { setSingleCaptureError(err); return; }
       // Store error for display in table
       setRuleExecutionData(prev => ({
         ...prev,
@@ -419,6 +397,7 @@ export default function RulesPage() {
       // Refresh alerts to show new ones
       await globalMutate('alertStats');
     } catch (err) {
+      if (isSingleCaptureRequired(err)) { setSingleCaptureError(err); return; }
       setSnackbar({ open: true, message: err instanceof Error ? errorText(err) : i18nMessage("ui:m_f5671b434db8d6900157"), severity: 'error' });
     } finally {
       setExecutingAllRules(false);
@@ -467,25 +446,15 @@ export default function RulesPage() {
     setPage(0);
   }, [searchQuery, selectedTags]);
 
-  // Get only completed files for the selector
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_bea0066334604c21d3e0")} />
-  );
-
   return (
-    <Layout title={i18nText("ui:m_a6abc207b58ddbf5f8bf")} headerAction={fileSelector}><Box><OfflineRulesPanel status={status} /><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}><Typography variant="body2" color="text.secondary">
+    <Layout title={i18nText("ui:m_a6abc207b58ddbf5f8bf")}><Box><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} /><OfflineRulesPanel status={status} /><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_e6698a56358cd1d80d90", { arg0: rules.length, arg2: rules.filter(r => r.enabled).length })}
-          </Typography><Box sx={{ display: 'flex', gap: 1 }}><Button data-learn={i18nText("ui:m_99348b55e9b07f9820cf")}
+          </Typography><Box sx={{ display: 'flex', gap: 1 }}><SingleCaptureAction><Button data-learn={i18nText("ui:m_99348b55e9b07f9820cf")}
               variant="outlined"
               color="success"
               startIcon={executingAllRules ? <CircularProgress size={20} /> : <PlayArrowIcon />}
               onClick={handleExecuteAllRules}
-              disabled={executingAllRules || !status?.activeInputFile || rules.filter(r => r.enabled).length === 0}>{executingAllRules ? i18nText("ui:m_7b608bec5b5cf9cae5cb") : i18nText("ui:m_cd31817446589ecf9e60")}</Button><Button data-learn={i18nText("ui:m_b9d6d275c74f2050d6a6")}
+              disabled={executingAllRules || !status?.activeInputFile || rules.filter(r => r.enabled).length === 0}>{executingAllRules ? i18nText("ui:m_7b608bec5b5cf9cae5cb") : i18nText("ui:m_cd31817446589ecf9e60")}</Button></SingleCaptureAction><Button data-learn={i18nText("ui:m_b9d6d275c74f2050d6a6")}
               variant="contained"
               color="primary"
               startIcon={<AddIcon />}
@@ -610,14 +579,14 @@ export default function RulesPage() {
                             e.stopPropagation();
                             handleDelete(rule.id);
                           }} 
-                          color="error"><DeleteIcon /></IconButton></Box></TableCell><TableCell align="right"><Tooltip title={i18nText("ui:m_977bd98675a19d9d0f5e")}><span><IconButton data-learn={i18nText("ui:m_44288451b64a5e152589")}
+                          color="error"><DeleteIcon /></IconButton></Box></TableCell><TableCell align="right"><Tooltip title={multiCapture ? i18nText("ui:m_f9d809ff87f82ceec27e") : i18nText("ui:m_977bd98675a19d9d0f5e")}><span><IconButton data-learn={i18nText("ui:m_44288451b64a5e152589")}
                             size="small" 
                             onClick={(e) => {
                               e.stopPropagation();
                               handleExecuteRule(rule.id);
                             }} 
                             color="success"
-                            disabled={!rule.enabled || executingRule === rule.id || !status?.activeInputFile}>{executingRule === rule.id ? (
+                            disabled={multiCapture || !rule.enabled || executingRule === rule.id || !status?.activeInputFile}>{executingRule === rule.id ? (
                               <CircularProgress size={20} />
                             ) : (
                               <PlayArrowIcon />

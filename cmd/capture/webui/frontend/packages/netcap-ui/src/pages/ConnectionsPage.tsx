@@ -68,10 +68,11 @@ import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { DetailGrid, MoreDetails } from '../components/RecordDetail';
 import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import DirectionalTraffic from '../components/DirectionalTraffic';
 import ConversationModal from '../components/ConversationModal';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
@@ -88,13 +89,15 @@ import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate, formatQuantity } from "../lib/i18n";
-import { scopeCaptureURL } from '../lib/captureSelection';
+import { rowCaptureId, scopeCaptureURL } from '../lib/captureSelection';
 import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
 
 export interface ConnectionSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   dnsResolvedName?: string;
   dnsResolvedAtNs?: string;
   dnsResolutionState?: string;
@@ -198,6 +201,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -205,7 +209,6 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<ConnectionDetailTab>('overview');
   useEffect(() => { setDetailTab('overview'); }, [expandedRow]);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<ConnectionSortField>('bytes');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -429,33 +432,6 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate, mutateSecrets]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      await mutateSecrets();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, mutateSecrets, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
@@ -583,7 +559,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
       const downloadUrl = `${getBackendUrl()}/api/connections/download-pcap?${params}`;
       
       // Fetch the file as a blob
-      const response = await fetch(scopeCaptureURL(downloadUrl));
+      const response = await fetch(scopeCaptureURL(downloadUrl, rowCaptureId(conn)));
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -676,18 +652,9 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                                             sx={{ fontSize: '0.75rem' }} />
                                         ))}</Box></Grid>
                                   )}{conn.dnsResolutionState && <Grid item xs={12}><Typography variant="subtitle2">{i18nText("ui:m_a9e08002f11817e777a6")}</Typography><Typography variant="body2" color="text.secondary">{conn.dnsResolutionState === 'resolved' ? i18nText("ui:m_e7bef36cde640c08ffb5", { arg0: conn.dnsResolvedName, arg1: conn.dnsResolvedAtNs }) : i18nText("ui:m_94878c933e87ed00f80a")}</Typography></Grid>}</Grid>}{visibleDetailTab(conn, detailTab) === 'hosts' && <Box>{conn.srcIP && <BehaviorAssetContext asset={conn.srcIP} />}{conn.dstIP && <BehaviorAssetContext asset={conn.dstIP} />}</Box>}{visibleDetailTab(conn, detailTab) === 'evidence' && <Grid container spacing={2}>{conn.observationId && (
-                                    <Grid item xs={12}><RelatedEvidence selector={{ observationId: conn.observationId }} inputFile={evidenceInputFile || undefined} /></Grid>
+                                    <Grid item xs={12}><RelatedEvidence selector={{ observationId: conn.observationId }} inputFile={evidenceInputFile || undefined} captureId={rowCaptureId(conn)} /></Grid>
                                   )}{(conn.bytesClientToServer > 0 || conn.bytesServerToClient > 0) && <Grid item xs={12}><ProducerConsumerEvidence produced={conn.bytesClientToServer} consumed={conn.bytesServerToClient} /></Grid>}</Grid>}</Box>;
   };
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Memoize summary statistics to avoid recalculation on every render
   const stats = useMemo(() => ({
@@ -700,12 +667,12 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_e2895a1bb90a495f91fe")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_72e874f523952da49aa7", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_e2895a1bb90a495f91fe")}><Alert severity="error">{i18nRichText("ui:m_72e874f523952da49aa7", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_e2895a1bb90a495f91fe")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle and Layer Filter */}<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>{/* Filter Toggles */}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{/* Layer Filter Toggle */}<ToggleButtonGroup value={layerFilter}
+    <Layout title={i18nText("ui:m_e2895a1bb90a495f91fe")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle and Layer Filter */}<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>{/* Filter Toggles */}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{/* Layer Filter Toggle */}<ToggleButtonGroup value={layerFilter}
               exclusive
               onChange={(_e, newValue) => {
                 if (newValue !== null) {
@@ -866,7 +833,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                       </TableSortLabel></TableCell><TableCell data-learn={i18nText("ui:m_878a1f20f87dcb00c61f")}>
                       {i18nText("ui:m_157a9e96d1598652fe50")}
                     </TableCell><TableCell data-learn={i18nText("ui:m_1afaabc0842844d8f29f")}>SNI
-                    </TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell></TableRow></TableHead><TableBody>{paginatedConnections.map((conn, idx) => {
+                    </TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedConnections.map((conn, idx) => {
                     const rowKey = `${conn.srcIP}-${conn.srcPort}-${conn.dstIP}-${conn.dstPort}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -945,7 +912,7 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
                                   size="small"
                                   color="info"
                                   sx={{ fontSize: '0.7rem', height: 20 }} />
-                              )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit>{renderConnectionDetail(conn, rowKey)}</Collapse></TableCell></TableRow></>
+                              )}</Box></TableCell><CaptureCell captures={conn.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit>{renderConnectionDetail(conn, rowKey)}</Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>
@@ -960,7 +927,8 @@ export default function ConnectionsPage({ rowActions }: ConnectionsPageProps = {
           onNavigatePrevious={handleNavigatePreviousConnection}
           onNavigateNext={handleNavigateNextConnection}
           hasPrevious={hasPreviousWithPayload}
-          hasNext={hasNextWithPayload} />
+          hasNext={hasNextWithPayload}
+          captureId={rowCaptureId(selectedConnection)} />
       )}</Layout>
   );
 }

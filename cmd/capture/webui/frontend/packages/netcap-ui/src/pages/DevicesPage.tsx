@@ -56,10 +56,11 @@ import {
   BarChart as BarChartIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { ChipList, DetailGrid, MoreDetails } from '../components/RecordDetail';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import SearchInput from '../components/SearchInput';
@@ -79,6 +80,8 @@ import { message as finalCopyMessage } from "../lib/i18n";
 
 
 export interface DeviceProfileSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   macAddr: string;
   deviceManufacturer: string;
   numDeviceIPs: number;
@@ -113,11 +116,11 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<DeviceSortField>('macAddr');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
@@ -238,48 +241,13 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((macAddr: string) => {
     setExpandedRow(prev => prev === macAddr ? null : macAddr);
   }, []);
 
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_fe54b159bf70335806ad", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")}><Alert severity="error">{i18nRichText("ui:m_fe54b159bf70335806ad", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
@@ -304,7 +272,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
   );
 
   return (
-    <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_96f53788dbcf443fbaab")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -438,7 +406,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
                         direction={sortField === 'contacts' ? sortOrder : 'asc'}
                         onClick={() => handleSort('contacts')}>
                         {i18nText("ui:m_37b96a6801cf532b1a0a")}
-                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_69c9a62452b99a53fb02")}</TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell></TableRow></TableHead><TableBody>{paginatedDevices.map((device) => (
+                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_69c9a62452b99a53fb02")}</TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedDevices.map((device) => (
                     <><TableRow key={device.macAddr}
                         data-row-key={device.macAddr}
                         hover
@@ -482,7 +450,7 @@ export default function DevicesPage({ rowActions }: DevicesPageProps = {}) {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderDeviceDetail(device)}</Box></Collapse></TableCell></TableRow></>
+                            )}</Box></TableCell><CaptureCell captures={device.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9 + captureColumns}><Collapse in={expandedRow === device.macAddr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderDeviceDetail(device)}</Box></Collapse></TableCell></TableRow></>
                   ))}</TableBody></Table></TableContainer>} />
         )}</>
         )}</Box></Layout>

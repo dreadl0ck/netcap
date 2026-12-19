@@ -58,7 +58,8 @@ import {
   Cable as CableIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
+import type { CaptureRef } from '../lib/captureSelection';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import ResponsiveDataView from '../components/ResponsiveDataView';
@@ -90,6 +91,8 @@ interface SoftwareInfo {
 }
 
 interface VulnerabilitySummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   id: string;
   description: string;
   severity: string;
@@ -142,13 +145,13 @@ export default function VulnerabilitiesPage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [tabValue, setTabValue] = useState(0);
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<string>('count');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -286,23 +289,6 @@ export default function VulnerabilitiesPage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
@@ -352,16 +338,7 @@ export default function VulnerabilitiesPage() {
     }
   }, [router]);
 
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
-  if (error) return <Layout title={i18nText("ui:m_dcd77622dbed6480723d")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_d47fa33706b87799ca0e", { arg0: renderError(error) })}</Alert></Layout>;
+  if (error) return <Layout title={i18nText("ui:m_dcd77622dbed6480723d")}><Alert severity="error">{i18nRichText("ui:m_d47fa33706b87799ca0e", { arg0: renderError(error) })}</Alert></Layout>;
 
   // CVEs and exploits share one detail layout; only the type-specific fields differ.
   const detailKind = tabValue === 0 ? 'cve' : 'exploit';
@@ -393,7 +370,7 @@ export default function VulnerabilitiesPage() {
   };
 
   return (
-    <Layout title={i18nText("ui:m_dcd77622dbed6480723d")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+    <Layout title={i18nText("ui:m_dcd77622dbed6480723d")}><Box sx={{ minWidth: 0 }}><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {i18nRichText("ui:m_0372390272e422433fa5", { arg0: vulnerabilitiesData?.kevStatus === 'available' ? i18nText("ui:m_560b680c17314344f9dc") : vulnerabilitiesData?.kevStatus === 'invalid-or-stale' ? i18nText("ui:m_9afebdd68212d9c70955") : i18nText("ui:m_ddddc9fec2c62ce5d4b3") })}
         </Typography>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
@@ -488,7 +465,7 @@ export default function VulnerabilitiesPage() {
                   <><TableCell width={40} /><TableCell onClick={() => handleSort('id')} sx={{ cursor: 'pointer' }}>{i18nText("ui:m_6a146c4aa07a5bf6c87a")}</TableCell><TableCell>{i18nText("ui:m_3da346bd3b7d84ce65d6")}</TableCell><TableCell>{i18nText("ui:m_c40842521044a48c10eb")}</TableCell><TableCell>{i18nText("ui:m_99c431556bb898cfc4c6")}</TableCell><TableCell onClick={() => handleSort('count')} sx={{ cursor: 'pointer' }} align="right">{i18nText("ui:m_9cc2c6f927f2cbb0421c")}</TableCell></>
                 )}{tabValue === 2 && (
                   <><TableCell onClick={() => handleSort('host')} sx={{ cursor: 'pointer' }}>{i18nText("ui:m_d36e3ee418e39309c3c7")}</TableCell><TableCell onClick={() => handleSort('vulnerabilities')} sx={{ cursor: 'pointer' }} align="right">{i18nText("ui:m_1bcb7c103c1346dba247")}</TableCell><TableCell align="right">{i18nText("ui:m_47fd8c82c21e38ddc327")}</TableCell><TableCell>{i18nText("ui:m_1fcfaabddc5e0aa6d209")}</TableCell></>
-                )}</TableRow></TableHead><TableBody>{paginatedData.map((row: any, idx) => {
+                )}<CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedData.map((row: any, idx) => {
                 const key = tabValue === 0 ? row.id : tabValue === 1 ? row.id : row.host;
                 return (
                   <><TableRow key={key + idx} data-row-key={key} hover onClick={() => tabValue !== 2 && handleRowClick(key)} sx={{ cursor: tabValue !== 2 ? 'pointer' : 'default' }}>{tabValue === 0 && (
@@ -520,8 +497,8 @@ export default function VulnerabilitiesPage() {
                                 size="small" 
                                 color="default" />
                             )}</TableCell></>
-                      )}</TableRow>{(tabValue === 0 || tabValue === 1) && (
-                      <TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === key} timeout="auto" unmountOnExit><Box sx={{ py: 2, px: 2 }}>{renderVulnerabilityDetail(row, detailKind)}</Box></Collapse></TableCell></TableRow>
+                      )}<CaptureCell captures={row.captures} /></TableRow>{(tabValue === 0 || tabValue === 1) && (
+                      <TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6 + captureColumns}><Collapse in={expandedRow === key} timeout="auto" unmountOnExit><Box sx={{ py: 2, px: 2 }}>{renderVulnerabilityDetail(row, detailKind)}</Box></Collapse></TableCell></TableRow>
                     )}</>
                 );
               })}</TableBody></Table></TableContainer>} /></>

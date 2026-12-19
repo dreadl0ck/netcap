@@ -42,7 +42,7 @@ import {
   KeyboardArrowUp as KeyboardArrowUpIcon,
   KeyboardArrowDown as KeyboardArrowDownIcon,
 } from '@mui/icons-material';
-import { api, ConversationData } from '../lib/api';
+import { api as defaultApi, apiForCapture, ConversationData } from '../lib/api';
 import { alpha, useTheme } from '@mui/material/styles';
 import { message as i18nMessage, translate as i18nText, richText as i18nRichText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { translate } from "../lib/i18n";
@@ -64,6 +64,8 @@ interface ConversationModalProps {
   onNavigateNext?: () => void;
   hasPrevious?: boolean;
   hasNext?: boolean;
+  /** Capture of the connection in a multi-capture view. */
+  captureId?: string;
 }
 
 interface ParsedSegment {
@@ -215,8 +217,10 @@ export default function ConversationModal({
   onNavigateNext,
   hasPrevious = false,
   hasNext = false,
+  captureId,
 }: ConversationModalProps) {
   const __uiLocale = useUILocale();
+  const api = useMemo(() => apiForCapture(defaultApi, captureId), [captureId]);
   const theme = useTheme();
   const isMobile = useIsMobile();
   const [loading, setLoading] = useState(false);

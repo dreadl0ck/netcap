@@ -59,6 +59,7 @@ import { parseSearchQuery, matchesSingleValue } from '../lib/tableSearch';
 import ReportIssueDialog from '../components/ReportIssueDialog';
 import SearchInput from '../components/SearchInput';
 import ReproductionDownload from '../components/ReproductionDownload';
+import { setCaptureScope } from '../lib/captureSelection';
 import { LIVE_REFRESH_MS, captureLabel, formatPacketRate, liveCoverageText, livePartsByInput, liveStopId } from '../lib/liveCapture';
 import { translate as i18nText, renderText as i18nRenderText, richText as i18nRichText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
@@ -238,10 +239,14 @@ export default function PCAPs() {
     };
   }, [files, mutate]);
 
+  // Opening one capture from this list leaves an All/custom selection.
+  const focusSingleCapture = () => setCaptureScope({ mode: 'single', ids: [] }, { persistLocal: !status?.isServiceMode });
+
   const handleSelectFile = async (file: string) => {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -270,6 +275,7 @@ export default function PCAPs() {
     if (!parent) return;
     try {
       await api.setActiveDirectory(parent.path);
+      focusSingleCapture();
       await mutateStatus();
       window.dispatchEvent(new CustomEvent('directory-changed'));
     } catch (err) {
@@ -281,6 +287,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -301,6 +308,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -332,6 +340,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       

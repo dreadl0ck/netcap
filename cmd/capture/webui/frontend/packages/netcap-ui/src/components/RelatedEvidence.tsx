@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert as MuiAlert, Box, Button, Chip, CircularProgress, Paper, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import { DetailSection } from './RecordDetail';
 import { useNetcapApi } from '../hooks';
-import type { RelatedEvidenceResponse } from '../lib/api';
+import { apiForCapture, type RelatedEvidenceResponse } from '../lib/api';
 import { linkKindLabels, type EvidenceRecord, type EvidenceSelector } from '../lib/evidenceLinks';
 import { translate as i18nText, richText as i18nRichText, useLocale as useUILocale } from "../lib/i18n";
 import { translate } from "../lib/i18n";
@@ -23,9 +23,10 @@ const summary = (record: EvidenceRecord) => (record.summary || []).map(f => `${f
 const kindColor = { 'same-connection': 'default', 'same-flow': 'default', alert: 'error', 'dns-resolution': 'info', 'resolved-connection': 'info' } as const;
 
 /** Records linked to one record across protocols, as a session timeline. */
-export function RelatedEvidence({ selector, inputFile }: { selector: EvidenceSelector | null; inputFile?: string }) {
+export function RelatedEvidence({ selector, inputFile, captureId }: { selector: EvidenceSelector | null; inputFile?: string; captureId?: string }) {
   const __uiLocale = useUILocale();
-  const api = useNetcapApi();
+  const baseApi = useNetcapApi();
+  const api = useMemo(() => apiForCapture(baseApi, captureId), [baseApi, captureId]);
   const [response, setResponse] = useState<RelatedEvidenceResponse | null>(null);
   const [focus, setFocus] = useState<{ root: string; id: string } | null>(null);
   const key = JSON.stringify(selector);
@@ -39,7 +40,7 @@ export function RelatedEvidence({ selector, inputFile }: { selector: EvidenceSel
       .catch(e => { if (current) setResponse({ status: 'unavailable', error: String(e?.message || e) }); });
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, inputFile, focusedId]);
+  }, [key, inputFile, focusedId, captureId]);
   if (!selector) return null;
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }} data-testid="related-evidence"

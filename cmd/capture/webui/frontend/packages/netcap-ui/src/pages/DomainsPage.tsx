@@ -57,9 +57,10 @@ import {
   BarChart as BarChartIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { ChipList, DetailGrid, InfoTip, MoreDetails } from '../components/RecordDetail';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
@@ -82,6 +83,8 @@ import { message as finalCopyMessage } from "../lib/i18n";
 
 
 export interface DomainSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   domain: string;
   queryCount: number;
   uniqueClients: number;
@@ -113,13 +116,13 @@ export interface DomainsPageProps {
 export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'root' | 'subdomain'>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<DomainSortField>('queries');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -248,44 +251,9 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((domain: string) => {
     setExpandedRow(prev => prev === domain ? null : domain);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Memoize summary statistics to avoid recalculation on every render
   const stats = useMemo(() => ({
@@ -299,7 +267,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_ef349205fde9161a7005")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_53e45576a74ba00502f7", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_ef349205fde9161a7005")}><Alert severity="error">{i18nRichText("ui:m_53e45576a74ba00502f7", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
@@ -333,7 +301,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
   };
 
   return (
-    <Layout title={i18nText("ui:m_ef349205fde9161a7005")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_ef349205fde9161a7005")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -470,7 +438,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                         direction={sortField === 'rtt' ? sortOrder : 'asc'}
                         onClick={() => handleSort('rtt')}>
                         {i18nText("ui:m_d61888c3356f8c73b988")}
-                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_2532227a0436e915130b")}</TableCell><TableCell>{i18nText("ui:m_bc5a0f02fec085cf31e8")}</TableCell></TableRow></TableHead><TableBody>{paginatedDomains.map((domain) => (
+                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_2532227a0436e915130b")}</TableCell><TableCell>{i18nText("ui:m_bc5a0f02fec085cf31e8")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedDomains.map((domain) => (
                     <><TableRow key={domain.domain}
                         data-row-key={domain.domain}
                         hover
@@ -519,7 +487,7 @@ export default function DomainsPage({ rowActions }: DomainsPageProps = {}) {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}><Collapse in={expandedRow === domain.domain} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderDomainDetail(domain)}</Box></Collapse></TableCell></TableRow></>
+                            )}</Box></TableCell><CaptureCell captures={domain.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9 + captureColumns}><Collapse in={expandedRow === domain.domain} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderDomainDetail(domain)}</Box></Collapse></TableCell></TableRow></>
                   ))}</TableBody></Table></TableContainer>} />
         )}</>
         )}</Box></Layout>

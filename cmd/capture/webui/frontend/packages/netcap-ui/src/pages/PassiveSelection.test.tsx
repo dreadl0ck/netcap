@@ -9,7 +9,6 @@ import ConnectionsPage from './ConnectionsPage';
 import RecordsPage from './RecordsPage';
 
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
 vi.mock('../components/ArtifactAnalysisPanel', () => ({ default: () => null }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ desktopTable }: { desktopTable: React.ReactNode }) => desktopTable }));
 vi.mock('../contexts/CommunityIDFilterContext', () => ({ useCommunityIDFilter: () => ({ selectedCommunityIDs: new Set(), isFilterActive: false }) }));

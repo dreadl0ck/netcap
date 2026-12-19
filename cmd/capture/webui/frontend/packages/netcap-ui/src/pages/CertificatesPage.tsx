@@ -58,10 +58,11 @@ import {
 } from '@mui/icons-material';
 import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import { CertificateAssessmentNotice, certificateAssessmentKnown, certificateValidityLabel } from '../components/RecordSemantics';
 import RecordDetail, { ChipList, DetailGrid, DetailSection } from '../components/RecordDetail';
 import ResponsiveDataView from '../components/ResponsiveDataView';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import SearchInput from '../components/SearchInput';
 import CommunityIDChip from '../components/CommunityIDChip';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -74,13 +75,15 @@ import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
-import { scopeCaptureURL } from '../lib/captureSelection';
+import { rowCaptureId, scopeCaptureURL } from '../lib/captureSelection';
 import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
 
 export interface CertificateSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   assessmentBasis?: string; assessmentTimeNs?: string; validityState?: string;
   selfSignatureState?: string; certificateSender?: string;
   notBeforeRFC3339?: string; notAfterRFC3339?: string;
@@ -150,13 +153,13 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<CertificateFilterType>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<CertificateSortField>('seenCount');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -307,26 +310,6 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
@@ -349,7 +332,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
       });
       const downloadUrl = `${getBackendUrl()}/api/certificates/download-pcap?${params}`;
       
-      const response = await fetch(scopeCaptureURL(downloadUrl));
+      const response = await fetch(scopeCaptureURL(downloadUrl, rowCaptureId(cert)));
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -373,14 +356,6 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
       alert(i18nText("ui:m_c63b36b2fde6b1f5d69c", { arg0: error }));
     }
   }, [__uiLocale]);
-
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Calculate statistics
   const stats = useMemo(() => ({
@@ -410,7 +385,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_d600f8703e15ddbf7363")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_9ee913c1e3b2079aed4b", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_d600f8703e15ddbf7363")}><Alert severity="error">{i18nRichText("ui:m_9ee913c1e3b2079aed4b", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
@@ -460,7 +435,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
   };
 
   return (
-    <Layout title={i18nText("ui:m_d600f8703e15ddbf7363")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_d600f8703e15ddbf7363")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -605,7 +580,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                         direction={sortField === 'seenCount' ? sortOrder : 'asc'}
                         onClick={() => handleSort('seenCount')}>
                         {i18nText("ui:m_7172f6e66222f3ec6754")}
-                      </TableSortLabel></TableCell></TableRow></TableHead><TableBody>{paginatedCertificates.map((cert, idx) => {
+                      </TableSortLabel></TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedCertificates.map((cert, idx) => {
                     const rowKey = `${cert.sha256Fingerprint}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -626,7 +601,7 @@ export default function CertificatesPage({ rowActions }: CertificatesPageProps =
                                 'text.primary'}>{certificateValidityLabel(cert)}</Typography></TableCell><TableCell align="right"><Typography variant="body2"
                               color={cert.hasShortKeySize ? 'error' : 'text.primary'}>
                               {i18nRichText("ui:m_e6a86451dc6bdfeabe39", { arg0: cert.publicKeySize })}
-                            </Typography></TableCell><TableCell align="right"><Typography variant="body2">{cert.seenCount.toLocaleString(getUILocale())}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCertificateDetail(cert)}</Box></Collapse></TableCell></TableRow></>
+                            </Typography></TableCell><TableCell align="right"><Typography variant="body2">{cert.seenCount.toLocaleString(getUILocale())}</Typography></TableCell><CaptureCell captures={cert.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCertificateDetail(cert)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

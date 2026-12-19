@@ -52,7 +52,7 @@ import GridOn from '@mui/icons-material/GridOn';
 import HubIcon from '@mui/icons-material/Hub';
 import { InfoTip } from '../components/RecordDetail';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useCaptureSelection } from '../hooks/useCaptureSelection';
 import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import { getBackendUrl, type ProtocolHierarchyResponse } from '../lib/api';
 
@@ -88,7 +88,7 @@ export default function Visualize() {
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
 
-  const [switchingFile, setSwitchingFile] = useState(false);
+  const { select: selectCapture } = useCaptureSelection();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<UIMessageText | null>(null);
   const [hierarchyData, setHierarchyData] = useState<ProtocolHierarchyResponse | null>(null);
@@ -186,45 +186,14 @@ export default function Visualize() {
     return () => window.removeEventListener('directory-changed', handleDirectoryChange);
   }, [mutateStatus, selectedChartType]);
 
-  // Handler for FileSelectorHeader component (receives path string)
-  const handleFileSelectorChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      await mutateStatus(); // Refresh status
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Clear current visualization
-      setHierarchyData(null);
-      
-      // Refresh chart by incrementing key (forces iframe reload for echarts)
-      setChartRefreshKey(prev => prev + 1);
-      
-      // Load new data based on chart type
-      if (selectedChartType === 'sankey') {
-        await loadHierarchy();
-      }
-      // For other chart types (treemap, bar3d, graph), the iframe will reload automatically due to key change
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateStatus, selectedChartType, __uiLocale]);
-
   // Set initial file from URL parameter
   useEffect(() => {
-    if (urlFile && typeof urlFile === 'string') {
-      handleFileSelectorChange(urlFile);
-    }
-  }, [urlFile, handleFileSelectorChange]);
+    if (typeof urlFile !== 'string' || !urlFile || !status || urlFile === status.activeInputFile) return;
+    selectCapture(urlFile).catch(err => {
+      console.error('Failed to switch file:', err);
+      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
+    });
+  }, [urlFile, status, selectCapture]);
 
   const loadHierarchy = async () => {
     setLoading(true);
@@ -245,15 +214,6 @@ export default function Visualize() {
       loadHierarchy();
     }
   }, [selectedChartType]);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileSelectorChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
 
   // Get layer color
@@ -327,7 +287,7 @@ export default function Visualize() {
   }, [showLegend, maxNodes, maxConnections, graphLayout]);
 
   return (
-    <Layout title={i18nText("ui:m_35fc9c3d21026f579145")} headerAction={fileSelector}>{/* Chart type selector and legend toggle - wraps on mobile */}<Box sx={{ 
+    <Layout title={i18nText("ui:m_35fc9c3d21026f579145")}>{/* Chart type selector and legend toggle - wraps on mobile */}<Box sx={{ 
           mb: selectedChartType === 'sankey' ? 3 : 1,
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },

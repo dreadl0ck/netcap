@@ -5,7 +5,6 @@ import { NetcapProvider } from '../providers/NetcapProvider';
 import DevicesPage, { type DeviceProfileSummary } from './DevicesPage';
 
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
 vi.mock('../components/DataChart', () => ({ DataChart: () => null }));
 vi.mock('../components/BehaviorAssetContext', () => ({ default: () => null }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ desktopTable }: { desktopTable: React.ReactNode }) => desktopTable }));

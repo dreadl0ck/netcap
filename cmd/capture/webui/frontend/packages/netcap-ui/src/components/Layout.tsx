@@ -80,11 +80,12 @@ import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 
 import { useNetcapRouter } from '../hooks/useNetcapRouter';
 import { useNetcapApi } from '../hooks/useNetcapApi';
-import { useNetcapConfig, useNetcapLink, type NavigationItem, type SettingsConfig, type SettingsTab } from '../providers/NetcapProvider';
+import { useNetcapConfig, useNetcapLink, type CaptureSelectorConfig, type NavigationItem, type SettingsConfig, type SettingsTab } from '../providers/NetcapProvider';
 import LearnModeToggle from './LearnModeToggle';
 import LearnModeOverlay from './LearnModeOverlay';
 import CommunityIDFilterBar from './CommunityIDFilterBar';
 import MobileBottomNav from './MobileBottomNav';
+import CaptureScopeSelector from './CaptureScopeSelector';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 import { formatNumber, useTranslate } from '../lib/i18n';
 
@@ -197,6 +198,32 @@ export function isDataPath(pathname: string, navigationItems: readonly Navigatio
 export function findSettingsTab(settings: SettingsConfig | undefined, pathname: string): SettingsTab | undefined {
   const within = (route: string) => pathname === route || pathname.startsWith(`${route}/`);
   return settings?.tabs.find(tab => [tab.path, ...(tab.match ?? [])].some(within));
+}
+
+/** Built-in System section routes; they configure the engine rather than show a capture. */
+export const SYSTEM_ROUTES = ['/decoders', '/protobuf', '/harvesters', '/bpf', '/errors', '/config'] as const;
+
+/**
+ * Whether Layout shows the title bar capture selector on `pathname`: by default
+ * everywhere except System routes, host System/Settings items and Settings tabs.
+ */
+export function showsCaptureSelector(pathname: string, options: {
+  captureSelector?: false | CaptureSelectorConfig;
+  settings?: SettingsConfig;
+  navigationItems?: readonly NavigationItem[];
+} = {}): boolean {
+  const { captureSelector, settings, navigationItems = [] } = options;
+  if (captureSelector === false) return false;
+  const within = (route: string) => pathname === route || (route !== '/' && pathname.startsWith(`${route}/`));
+  if (captureSelector?.hiddenOn?.some(within)) return false;
+  const routes = captureSelector?.routes;
+  if (routes === 'all') return true;
+  if (Array.isArray(routes)) return routes.some(within);
+  const system = [
+    ...SYSTEM_ROUTES,
+    ...navigationItems.filter(item => item.placement === 'system-start' || item.placement === 'system-before-bpf' || item.placement === 'settings').map(item => item.path),
+  ];
+  return !system.some(within) && !findSettingsTab(settings, pathname);
 }
 
 const DATA_MENU_KEY = 'netcap.nav.dataMenuOpen';
@@ -402,7 +429,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   const router = useNetcapRouter();
   const api = useNetcapApi();
   const Link = useNetcapLink();
-  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes = [] } = useNetcapConfig();
+  const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes = [], captureSelector } = useNetcapConfig();
   const settingsTab = findSettingsTab(settings, router.pathname);
   const shown = (path: string) => !hiddenRoutes.includes(path);
   const appBarRef = useRef<HTMLElement | null>(null);
@@ -606,6 +633,10 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // The selector sits in the title bar on every capture page, beside the page's own header actions.
+  const captureScope = showsCaptureSelector(router.pathname, { captureSelector, settings, navigationItems }) ? <CaptureScopeSelector /> : null;
+  const headerContent = captureScope || headerAction ? <>{captureScope}{headerAction}</> : null;
 
   const defaultTopPadding = topPadding || {
     xs: `${appBarHeight + 16}px`,
@@ -1005,7 +1036,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
               {t(settingsTab && settings ? settings.label : title)}
             </Typography>
           </Box>
-          {headerAction && !isMobile && (
+          {headerContent && !isMobile && (
             // Shrinks and wraps rather than overflowing onto the fullscreen button.
             <Box sx={{
               flex: '0 1 auto',
@@ -1016,9 +1047,10 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
               alignItems: 'center',
               justifyContent: 'flex-end',
               rowGap: 1,
+              columnGap: 1,
               '& > *': { maxWidth: '100%', minWidth: 0 },
             }}>
-              {headerAction}
+              {headerContent}
             </Box>
           )}
           {headerActions && <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, ml: 'auto', maxWidth: '100%' }}>
@@ -1035,16 +1067,18 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
             </IconButton>
           )}
         </Toolbar>
-        {headerAction && isMobile && (
+        {headerContent && isMobile && (
           <Box sx={{
             px: 1,
             py: 0.5,
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
+            gap: 1,
             borderTop: '1px solid',
             borderColor: 'divider',
           }}>
-            {headerAction}
+            {headerContent}
           </Box>
         )}
       </AppBar>

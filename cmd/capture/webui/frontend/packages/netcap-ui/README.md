@@ -248,18 +248,30 @@ body inside `Layout`.
 </ReactRouterNetcapProvider>
 ```
 
-#### `FileSelectorHeader`
+#### Capture selection
 
-PCAP file selector for page headers:
+`Layout` puts `CaptureScopeSelector` in the app bar on every route except
+System and Settings pages: one capture, "All captures (N)", or a custom set.
+Pages read the selection with `useCaptureSelection()`; they no longer pass a
+selector as `headerAction`.
+
+| Selection | Capture requests carry | Server state |
+| --- | --- | --- |
+| one capture | nothing (local) or `sessionId` (service) | `POST /api/set-directory` |
+| All captures | `scope=all` | unchanged |
+| custom set | one `scope=<FileInfo.id>` per capture | unchanged |
 
 ```tsx
-<FileSelectorHeader
-  inputFiles={files}
-  status={status}
-  switchingFile={isLoading}
-  onFileChange={handleChange}
-/>
+const { mode, isMulti, active, selected, select, selectAll, selectSet } = useCaptureSelection();
 ```
+
+- `captureSelector` on the provider: `false`, `{ routes: 'all' | string[] }` or `{ hiddenOn: string[] }`.
+- Multi-capture rows carry `captures: [{ id, name }]`; `CaptureHeaderCell`, `CaptureCell` and `CaptureChips` show them.
+- Row actions pin the row's capture: `apiForCapture(api, rowCaptureId(row))` or `scopeCaptureURL(url, rowCaptureId(row))`.
+- Wrap single-capture actions in `SingleCaptureAction`; a 409 `single_capture_required` throws `SingleCaptureRequiredError`, shown by `SingleCaptureAlert` with a "Pick capture" button.
+- A new selection remounts the `ReactRouterNetcapProvider` SWR cache. Hosts with their own `SWRConfig` key it on `captureScopeKey()`.
+
+`FileSelectorHeader` remains exported for hosts that still render it.
 
 #### `NetcapLink`
 

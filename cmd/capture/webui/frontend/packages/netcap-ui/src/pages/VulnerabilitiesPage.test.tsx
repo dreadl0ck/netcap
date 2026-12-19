@@ -7,7 +7,6 @@ import type { KEVStatus } from '../components/VulnerabilityKEV';
 
 const view = vi.hoisted(() => ({ mobile: false }));
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ data, renderCard, desktopTable }: { data: unknown[]; renderCard: (row: unknown) => React.ReactNode; desktopTable: React.ReactNode }) => view.mobile ? <>{data.map(renderCard)}</> : desktopTable }));
 vi.mock('../contexts/CommunityIDFilterContext', () => ({ useCommunityIDFilter: () => ({ selectedCommunityIDs: new Set(), isFilterActive: false }) }));
 vi.mock('../hooks', async importOriginal => ({ ...await importOriginal<typeof import('../hooks')>(), useViewMode: () => ['table', vi.fn()], useTableKeyboardNavigation: () => ({}) }));

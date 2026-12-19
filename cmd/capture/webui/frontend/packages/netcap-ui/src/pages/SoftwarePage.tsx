@@ -54,9 +54,10 @@ import {
   Cable as CableIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { ChipList, DetailGrid, MoreDetails } from '../components/RecordDetail';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -78,6 +79,8 @@ import { message as finalCopyMessage } from "../lib/i18n";
 
 
 interface SoftwareSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   observations?: SoftwareObservation[];
   observationsCapped?: boolean;
   product: string;
@@ -119,12 +122,12 @@ export default function SoftwarePage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<SoftwareSortField>('count');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -250,37 +253,9 @@ export default function SoftwarePage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Calculate summary statistics
   const uniqueProducts = new Set(software.map(sw => sw.product)).size;
@@ -289,7 +264,7 @@ export default function SoftwarePage() {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_99c431556bb898cfc4c6")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_5637367acb5d333d6ba3", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_99c431556bb898cfc4c6")}><Alert severity="error">{i18nRichText("ui:m_5637367acb5d333d6ba3", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
@@ -319,7 +294,7 @@ export default function SoftwarePage() {
   };
 
   return (
-    <Layout title={i18nText("ui:m_99c431556bb898cfc4c6")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_99c431556bb898cfc4c6")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -442,7 +417,7 @@ export default function SoftwarePage() {
                         direction={sortField === 'devices' ? sortOrder : 'asc'}
                         onClick={() => handleSort('devices')}>
                         {i18nText("ui:m_96f53788dbcf443fbaab")}
-                      </TableSortLabel></TableCell><TableCell>OS</TableCell></TableRow></TableHead><TableBody>{paginatedSoftware.map((sw, idx) => {
+                      </TableSortLabel></TableCell><TableCell>OS</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedSoftware.map((sw, idx) => {
                     const rowKey = `${sw.product}-${sw.version}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -464,7 +439,7 @@ export default function SoftwarePage() {
                               size="small"
                               color="info"
                               sx={{ fontSize: '0.7rem' }} />
-                            ) : ''}</TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderSoftwareDetail(sw)}</Box></Collapse></TableCell></TableRow></>
+                            ) : ''}</TableCell><CaptureCell captures={sw.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderSoftwareDetail(sw)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

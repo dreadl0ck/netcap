@@ -52,11 +52,11 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import { useCaptureSelection } from '../hooks/useCaptureSelection';
 import RecordFields from '../components/RecordFields';
 import { formatRecordUnits as convertTimestamps } from '../lib/recordUnits';
 import { useNetcapConfig } from '../providers';
 import { analystRequest, type AnalystSource, type CaptureBinding } from '../lib/analyst';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import LiveRecordFeed from '../components/LiveRecordFeed';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { findCapture, isSelectableCapture } from '../lib/liveCapture';
@@ -135,7 +135,7 @@ export default function AuditRecords() {
     'Other',
     'Unknown Layer'
   ]));
-  const [switchingFile, setSwitchingFile] = useState(false);
+  const { switching: switchingFile } = useCaptureSelection();
   const [autoSelectAttempted, setAutoSelectAttempted] = useState(false);
 
   // Auto-select first completed file if no active file is set
@@ -514,30 +514,6 @@ export default function AuditRecords() {
     });
   };
 
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_03a2ad41452d2a456747"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleDownloadAll = () => {
     console.log('[Audit] Download All clicked');
     console.log('[Audit] Status:', status);
@@ -561,15 +537,6 @@ export default function AuditRecords() {
     console.log('[Audit] Opening download URL:', downloadUrl);
     window.open(downloadUrl, '_blank');
   };
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Group files by layer, filtering out empty files
   // When community ID filter is active, filter by filteredCount instead of recordCount
@@ -621,18 +588,18 @@ export default function AuditRecords() {
 
   if (!files && !error) {
     return (
-      <Layout title={i18nText("ui:m_414eb95bad5754049d47")} headerAction={fileSelector}><Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh"><CircularProgress /></Box></Layout>
+      <Layout title={i18nText("ui:m_414eb95bad5754049d47")}><Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh"><CircularProgress /></Box></Layout>
     );
   }
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_414eb95bad5754049d47")} headerAction={fileSelector}><Box><Typography color="error">{i18nText("ui:m_5e92b00915d41fb64012")}</Typography></Box></Layout>
+      <Layout title={i18nText("ui:m_414eb95bad5754049d47")}><Box><Typography color="error">{i18nText("ui:m_5e92b00915d41fb64012")}</Typography></Box></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_b4278c403d07ec43e879")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}><Box mb={3}><Box display="flex"
+    <Layout title={i18nText("ui:m_b4278c403d07ec43e879")}><Box sx={{ minWidth: 0 }}><Box mb={3}><Box display="flex"
             flexDirection={{ xs: 'column', sm: 'row' }}
             justifyContent="space-between" 
             alignItems={{ xs: 'stretch', sm: 'flex-start' }} 

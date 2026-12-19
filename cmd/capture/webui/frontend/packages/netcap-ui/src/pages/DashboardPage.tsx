@@ -33,18 +33,14 @@ import Layout from '../components/Layout';
 import OverviewView from '../components/OverviewView';
 import CustomDashboardView from '../components/CustomDashboardView';
 import DashboardViewTabs, { OVERVIEW_VIEW_ID } from '../components/DashboardViewTabs';
-import DashboardPcapScopeSelector, { ALL_PCAPS_SCOPE } from '../components/DashboardPcapScopeSelector';
-import { isSelectableCapture } from '../lib/liveCapture';
-import { useNetcapApi, useNetcapRouter } from '../hooks';
+import { useCaptureSelection, useNetcapApi, useNetcapRouter } from '../hooks';
 
 import { DashboardApiError, type Dashboard } from '../lib/api';
-import { setSelectedSession } from '../lib/captureSelection';
 import { translate as i18nText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 
 
 
-const SCOPE_STORAGE_KEY = 'dashboard-pcap-scope';
 const VIEW_STORAGE_KEY = 'dashboard-active-view';
 
 function describeError(err: unknown): string {
@@ -59,31 +55,18 @@ export default function DashboardPage() {
   const router = useNetcapRouter();
 
   const { data: status } = useSWR('status', () => api.getStatus());
-  const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
   const {
     data: dashboards,
     error: dashboardsError,
     mutate: mutateDashboards,
   } = useSWR('dashboards-list', () => api.listDashboards());
 
-  // Service scope belongs to the URL. A bare landing always aggregates, even
-  // in tabs that persisted the old "current" default without a selection.
+  // Charts follow the title bar selection: 'current' is rewritten to the
+  // selected captures by the API client. A service landing without a session
+  // has no single capture, so it aggregates every visible one.
+  const selection = useCaptureSelection();
   const sessionId = typeof router.query.sessionId === 'string' ? router.query.sessionId : undefined;
-  const service = status?.isServiceMode ?? Boolean(sessionId);
-  const [localScope, setLocalScope] = useState(() => {
-    const saved = typeof window === 'undefined' ? null : window.sessionStorage.getItem(SCOPE_STORAGE_KEY);
-    return saved && saved !== 'current' ? saved : ALL_PCAPS_SCOPE;
-  });
-  const localAvailable = inputFiles?.some(file => isSelectableCapture(file) && file.path === localScope);
-  const scopeChoice = service ? sessionId || ALL_PCAPS_SCOPE : localAvailable ? localScope : ALL_PCAPS_SCOPE;
-  const scope = service && sessionId ? 'current' : scopeChoice;
-  const changeScope = (value: string) => {
-    if (service) setSelectedSession(value === ALL_PCAPS_SCOPE ? null : value);
-    else {
-      setLocalScope(value);
-      window.sessionStorage.setItem(SCOPE_STORAGE_KEY, value);
-    }
-  };
+  const scope = !selection.isMulti && status?.isServiceMode && !sessionId ? 'all' : 'current';
 
   // Active tab/view (persisted across reloads).
   const [activeView, setActiveView] = useState<string>(() => {
@@ -200,14 +183,7 @@ export default function DashboardPage() {
   const userDashboards: Dashboard[] = useMemo(() => dashboards || [], [dashboards]);
 
   return (
-    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")}><Stack spacing={2}><Box sx={{
-          display: 'flex',
-          alignItems: { xs: 'stretch', md: 'center' },
-          justifyContent: 'flex-end',
-          flexDirection: { xs: 'column', md: 'row' },
-          gap: 2,
-          pb: { xs: 0.5, md: 1 },
-        }}><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scopeChoice} onChange={changeScope} inputFiles={inputFiles} useSessionIds={service} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
+    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")}><Stack spacing={2}><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
           onSelect={setActiveView}
           onCreate={openCreate}

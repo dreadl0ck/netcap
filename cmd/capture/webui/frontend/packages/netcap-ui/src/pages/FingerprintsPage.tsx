@@ -61,7 +61,7 @@ import {
   Memory as MemoryIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import SearchInput from '../components/SearchInput';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import { CommunityIDChip } from '../components/CommunityIDChip';
@@ -88,6 +88,7 @@ type FingerprintTypeFilter = 'all' | 'JA3' | 'JA3S' | 'JA4' | 'JA4S' | 'JA4H' | 
 export default function FingerprintsPage() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -95,7 +96,6 @@ export default function FingerprintsPage() {
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<FingerprintTypeFilter>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<FingerprintSortField>('count');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -184,37 +184,9 @@ export default function FingerprintsPage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_70b1cc76d35246d3d575")} />
-  );
 
   // Summary statistics provided by the backend over the FULL dataset
   // (independent of the current page or active filters).
@@ -234,12 +206,12 @@ export default function FingerprintsPage() {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_919292d9354daf5b36fd")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_6bf71d4762064edd0a34", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_919292d9354daf5b36fd")}><Alert severity="error">{i18nRichText("ui:m_6bf71d4762064edd0a34", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_919292d9354daf5b36fd")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{fingerprintsData?.partial && <Alert severity="info" sx={{ mb: 2 }}>This inventory reached its scan limit. Counts and search cover only the indexed records.</Alert>}{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_919292d9354daf5b36fd")}><Box sx={{ minWidth: 0 }}>{fingerprintsData?.partial && <Alert severity="info" sx={{ mb: 2 }}>This inventory reached its scan limit. Counts and search cover only the indexed records.</Alert>}{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -465,7 +437,7 @@ export default function FingerprintsPage() {
                         direction={sortField === 'hosts' ? sortOrder : 'asc'}
                         onClick={() => handleSort('hosts')}>
                         {i18nText("ui:m_74ae2e341e215c830a8f")}
-                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell></TableRow></TableHead><TableBody>{paginatedFingerprints.map((fp, idx) => {
+                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedFingerprints.map((fp, idx) => {
                     const rowKey = `${fp.type}-${fp.fingerprint}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -502,7 +474,7 @@ export default function FingerprintsPage() {
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap'
-                            }}>{fp.description}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_a0c45e00870ead528b1f")}><Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                            }}>{fp.description}</Typography></TableCell><CaptureCell captures={fp.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_a0c45e00870ead528b1f")}><Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                       {i18nText("ui:m_ebd9f51d60130ed4f5b7")}
                                     </Typography><Typography variant="body2" color="text.secondary">
                                       {i18nRichText("ui:m_c2f3901b4530d9bcca6c", { arg0: formatTimestamp(fp.firstSeen, 'nanoseconds') })}

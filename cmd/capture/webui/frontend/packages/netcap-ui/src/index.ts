@@ -64,6 +64,7 @@ export type {
   FullscreenAdapter,
   SettingsConfig,
   SettingsTab,
+  CaptureSelectorConfig,
 } from './providers';
 
 // Hooks
@@ -72,10 +73,13 @@ export {
   useNetcapApi,
   useActiveLiveCapture,
   useAuditFollow,
+  useCaptureSelection,
+  isMultiSelectableCapture,
 } from './hooks';
 
 export type {
   NetcapRouter,
+  CaptureSelection,
 } from './hooks';
 
 // Components
@@ -83,6 +87,16 @@ export {
   Layout,
   NetcapLink,
   FileSelectorHeader,
+  CaptureScopeSelector,
+  CaptureSetDialog,
+  CaptureChips,
+  CaptureHeaderCell,
+  CaptureCell,
+  SingleCaptureAction,
+  SingleCaptureAlert,
+  useMultiCapture,
+  showsCaptureSelector,
+  SYSTEM_ROUTES,
   LearnModeToggle,
   LearnModeOverlay,
   ConnectionOverlay,
@@ -104,6 +118,9 @@ export {
 export type {
   LayoutProps,
   FileSelectorHeaderProps,
+  CaptureScopeSelectorProps,
+  CaptureSetDialogProps,
+  CaptureChipsProps,
   ConnectionOverlayProps,
   SettingsSectionProps,
   DetailField,
@@ -126,6 +143,19 @@ export {
   formatBytes,
   formatTimestamp,
   formatDuration,
+  apiForCapture,
+  SingleCaptureRequiredError,
+  isSingleCaptureRequired,
+  throwIfSingleCaptureRequired,
+  getCaptureScope,
+  setCaptureScope,
+  subscribeCaptureScope,
+  captureScopeKey,
+  isMultiCaptureScope,
+  scopeCaptureURL,
+  rowCaptureId,
+  openCaptureSelector,
+  OPEN_CAPTURE_SELECTOR_EVENT,
   highlightFilterExpression,
   highlightBPFExpression,
   highlightRegexPattern,

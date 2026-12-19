@@ -18,7 +18,7 @@
  */
 
 // Layout components
-export { default as Layout, findSettingsTab } from './Layout';
+export { default as Layout, findSettingsTab, showsCaptureSelector, SYSTEM_ROUTES } from './Layout';
 export type { LayoutProps } from './Layout';
 
 // Navigation components
@@ -28,6 +28,12 @@ export { default as GeoIPAttribution } from './GeoIPAttribution';
 // File selector
 export { default as FileSelectorHeader } from './FileSelectorHeader';
 export type { FileSelectorHeaderProps } from './FileSelectorHeader';
+
+// Title bar capture selection and multi-capture rows
+export { default as CaptureScopeSelector, CaptureSetDialog } from './CaptureScopeSelector';
+export type { CaptureScopeSelectorProps, CaptureSetDialogProps } from './CaptureScopeSelector';
+export { default as CaptureChips, CaptureHeaderCell, CaptureCell, SingleCaptureAction, SingleCaptureAlert, useMultiCapture } from './CaptureChips';
+export type { CaptureChipsProps } from './CaptureChips';
 
 // Evidence
 export { default as RelatedEvidence } from './RelatedEvidence';
