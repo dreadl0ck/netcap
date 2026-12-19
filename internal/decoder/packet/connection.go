@@ -127,7 +127,7 @@ type connection struct {
 	seqEnd               [2]uint32 // Highest sequence end per side: client, server
 	seqSeen              [2]bool
 
-	// Handshake timestamps; only ja4plus builds derive JA4L from them.
+	// Handshake timestamps are published on every build; only ja4plus derives JA4L.
 	synTimestamp          int64 // Timestamp when SYN was first seen
 	synAckTimestamp       int64 // Timestamp when SYN-ACK was first seen
 	synTTL                uint8 // TTL from the SYN packet
@@ -145,6 +145,9 @@ type connection struct {
 	helloDone   bool
 	hello       *helloAssembly
 	helloCredit *hostHelloCredit
+
+	// http reassembles HTTP/1 headers so snapshots can carry causal counters.
+	http *httpAssembly
 }
 
 // atomicConnMap contains all connections and provides synchronized access.

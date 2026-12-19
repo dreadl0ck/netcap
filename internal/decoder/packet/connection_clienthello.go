@@ -148,6 +148,7 @@ func (conn *connection) setClientHello(hello *tlsx.ClientHello) {
 	if hello.SNI != "" {
 		conn.sni = hello.SNI
 	}
+	noteClientHelloSummary(conn, hello)
 }
 
 // add appends the next in-order segment and returns the complete record once

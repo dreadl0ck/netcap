@@ -79,6 +79,9 @@ func TestConnectionLifecycleTimingAndProductiveDuration(t *testing.T) {
 		if c.Duration != ms(7) || a.ProductiveDurationNS != ms(6) || a.ProductiveDurationDefinition != productiveDefinition || a.TerminationReason != "fin" {
 			t.Fatalf("duration %d productive %d %s", c.Duration, a.ProductiveDurationNS, a.TerminationReason)
 		}
+		if c.TlsHandshakeNanos != ms(1) || c.ClientHelloTimestamp == 0 || c.ServerHelloTimestamp == 0 {
+			t.Fatalf("handshake timing %d %d %d", c.TlsHandshakeNanos, c.ClientHelloTimestamp, c.ServerHelloTimestamp)
+		}
 		if !a.HasClientPayload || !a.HasServerPayload || a.FirstClientPayloadNS != packets[3].Metadata().Timestamp.UnixNano() || l.SequenceRegressions != 0 || l.SequenceGapBytes != 0 {
 			t.Fatalf("activity %+v lifecycle %+v", a, l)
 		}
