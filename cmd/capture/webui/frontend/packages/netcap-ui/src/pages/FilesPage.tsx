@@ -72,9 +72,10 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import ViewListIcon from '@mui/icons-material/ViewList';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
-import { formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api';
+import { apiForCapture, formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api';
+import { rowCaptureId } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, SingleCaptureAction } from '../components/CaptureChips';
 import { useNetcapApi, useIsMobile } from '../hooks';
 
 import ArtifactAnalysisPanel from '../components/ArtifactAnalysisPanel';
@@ -105,7 +106,6 @@ export default function ExtractedFilesPage() {
   const [mimeTypeFilter, setMimeTypeFilter] = useState<string>('');
   const [protocolFilter, setProtocolFilter] = useState<string>('');
   const [magikaGroupFilter, setMagikaGroupFilter] = useState<string>('');
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [previewFile, setPreviewFile] = useState<ExtractedFileInfo | null>(null);
   const [previewContent, setPreviewContent] = useState<string>('');
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -239,10 +239,10 @@ export default function ExtractedFilesPage() {
   }, [binaryContent, binaryOffset, generateHexRows]);
 
   // Load binary file content
-  const loadBinaryContent = useCallback(async (filePath: string, offset: number = 0) => {
+  const loadBinaryContent = useCallback(async (filePath: string, offset: number = 0, captureId?: string) => {
     setBinaryLoading(true);
     try {
-      const data = await api.getExtractedFileContent(filePath, offset, BINARY_CHUNK_SIZE);
+      const data = await apiForCapture(api, captureId).getExtractedFileContent(filePath, offset, BINARY_CHUNK_SIZE);
       setBinaryContent(data.data);
       setBinaryOffset(data.offset);
       setBinaryTotalSize(data.totalSize);
@@ -259,21 +259,21 @@ export default function ExtractedFilesPage() {
   const handleBinaryNext = useCallback(() => {
     if (previewFile && binaryHasMore) {
       const newOffset = binaryOffset + BINARY_CHUNK_SIZE;
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, binaryHasMore, binaryOffset, loadBinaryContent]);
 
   const handleBinaryPrevious = useCallback(() => {
     if (previewFile && binaryOffset > 0) {
       const newOffset = Math.max(0, binaryOffset - BINARY_CHUNK_SIZE);
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, binaryOffset, loadBinaryContent]);
 
   const handleBinaryPageChange = useCallback((_event: React.ChangeEvent<unknown>, page: number) => {
     if (previewFile) {
       const newOffset = (page - 1) * BINARY_CHUNK_SIZE;
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, loadBinaryContent]);
 
@@ -886,7 +886,7 @@ export default function ExtractedFilesPage() {
     setPreviewTab(file.mimeType === 'text/html' ? 'raw' : 'rendered');
 
     try {
-      const downloadUrl = api.downloadExtractedFile(file.path);
+      const downloadUrl = apiForCapture(api, rowCaptureId(file)).downloadExtractedFile(file.path);
       
       // For text-based files, fetch content as text
       if (isTextFile(file.mimeType)) {
@@ -897,7 +897,7 @@ export default function ExtractedFilesPage() {
       }
       // For binary files (non-text, non-media), load hex dump content
       else if (isBinaryFile(file.mimeType)) {
-        await loadBinaryContent(file.path, 0);
+        await loadBinaryContent(file.path, 0, rowCaptureId(file));
       }
       // For media files (image, video, audio, pdf), we'll display them via iframe/embed
     } catch (err) {
@@ -940,32 +940,8 @@ export default function ExtractedFilesPage() {
     }
   };
 
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
-  const handleDownloadFile = (relativePath: string) => {
-    const downloadUrl = api.downloadExtractedFile(relativePath);
+  const handleDownloadFile = (relativePath: string, captureId?: string) => {
+    const downloadUrl = apiForCapture(api, captureId).downloadExtractedFile(relativePath);
     window.open(downloadUrl, '_blank');
   };
 
@@ -1029,24 +1005,14 @@ export default function ExtractedFilesPage() {
     return <InsertDriveFileIcon fontSize="small" color="action" />;
   };
 
-  // Get only completed files for the selector, sorted alphabetically for consistency
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")} headerAction={fileSelector}><Box><Typography color="error">{i18nRichText("ui:m_58170637c4bb6684df25", { arg0: renderError(error) })}</Typography></Box></Layout>
+      <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")}><Box><Typography color="error">{i18nRichText("ui:m_58170637c4bb6684df25", { arg0: renderError(error) })}</Typography></Box></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{extractedFilesData?.partialMetadata && <Alert severity="info" sx={{ mb: 2 }}>The file list is available, but some files have no indexed metadata.</Alert>}<Box sx={{
+    <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")}><Box sx={{ minWidth: 0 }}>{extractedFilesData?.partialMetadata && <Alert severity="info" sx={{ mb: 2 }}>The file list is available, but some files have no indexed metadata.</Alert>}<Box sx={{
           display: 'flex', 
           flexDirection: { xs: 'column', md: 'row' },
           justifyContent: 'space-between', 
@@ -1096,7 +1062,7 @@ export default function ExtractedFilesPage() {
               size="small"
               sx={{ display: { xs: 'flex', sm: 'inline-flex' } }}>
               {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
-            </Button><Button data-learn={i18nText("ui:m_a0075463c05239f95d26")}
+            </Button><SingleCaptureAction><Button data-learn={i18nText("ui:m_a0075463c05239f95d26")}
               variant="contained" 
               startIcon={<DownloadForOfflineIcon />} 
               onClick={handleDownloadAll}
@@ -1104,7 +1070,7 @@ export default function ExtractedFilesPage() {
               disabled={totalCount === 0}
               sx={{ display: { xs: 'flex', sm: 'inline-flex' } }}>
               {i18nText("ui:m_733fd6c3bfd4d9f84cee")}
-            </Button></Box></Box>{/* Distribution Pie Charts - only show if there's more than one category */}{totalCount > 0 && (mimeTypeDistribution.length > 1 || protocolDistribution.length > 1) && (
+            </Button></SingleCaptureAction></Box></Box>{/* Distribution Pie Charts - only show if there's more than one category */}{totalCount > 0 && (mimeTypeDistribution.length > 1 || protocolDistribution.length > 1) && (
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, gap: 2, mb: 3 }}>{/* MIME Type Distribution - only show if more than one MIME type */}{mimeTypeDistribution.length > 1 && (
               <Paper data-learn={i18nText("ui:m_0fa1dad8635367fc74d8")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
@@ -1218,7 +1184,7 @@ export default function ExtractedFilesPage() {
                         }}
                         onClick={() => handlePreviewFile(file)}><CardMedia component="img"
                           height="200"
-                          image={api.downloadExtractedFile(file.path)}
+                          image={apiForCapture(api, rowCaptureId(file)).downloadExtractedFile(file.path)}
                           alt={file.originalName || file.name}
                           sx={{ 
                             objectFit: 'contain', 
@@ -1253,7 +1219,7 @@ export default function ExtractedFilesPage() {
                               color="primary"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDownloadFile(file.path);
+                                handleDownloadFile(file.path, rowCaptureId(file));
                               }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></CardActions></Card></Grid>
                   ))}</Grid><TablePagination component="div"
                   count={sortedGalleryImages.length}
@@ -1276,7 +1242,7 @@ export default function ExtractedFilesPage() {
             onCardClick={(file) => handlePreviewFile(file)}
             desktopTable={<TableContainer component={Paper} sx={{ overflowX: 'auto', maxWidth: '100%' }}><Table size="small" sx={{ minWidth: { xs: 700, md: 'auto' } }}><TableHead><TableRow><TableCell>{i18nText("ui:m_5d34ee7e08288ec90fcd")}</TableCell><TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{i18nText("ui:m_556c65741b2aed6a7212")}</TableCell><TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{i18nText("ui:m_2d5b0d13af7edb332cfd")}</TableCell>{hasMagikaData && (
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_430987501760eef87ee6")}</TableCell>
-                      )}<TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_6f363cfa683bf9206042")}</TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_a9eeecf9878ff9d6165d")}</TableCell><TableCell align="right">{i18nText("ui:m_9f40c21a49494ff4c88e")}</TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_b335bad6aaf88c35cb6c")}</TableCell><TableCell align="right">{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell></TableRow></TableHead><TableBody>{paginatedFiles.map((file) => (
+                      )}<TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_6f363cfa683bf9206042")}</TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_a9eeecf9878ff9d6165d")}</TableCell><TableCell align="right">{i18nText("ui:m_9f40c21a49494ff4c88e")}</TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_b335bad6aaf88c35cb6c")}</TableCell><TableCell align="right">{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedFiles.map((file) => (
                       <TableRow key={file.path}
                         data-row-key={file.path}
                         hover
@@ -1342,8 +1308,8 @@ export default function ExtractedFilesPage() {
                                 color="primary"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleDownloadFile(file.path);
-                                }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></Box></TableCell></TableRow>
+                                  handleDownloadFile(file.path, rowCaptureId(file));
+                                }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></Box></TableCell><CaptureCell captures={file.captures} /></TableRow>
                     ))}</TableBody></Table></TableContainer>}
             renderCard={(file) => (
               <Card variant="outlined"><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{getFileTypeIcon(file.mimeType)}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{truncateFileName(file.originalName || file.name, 40)}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Chip label={file.mimeType || i18nText("ui:m_b1b6b391498fb13c454c")} size="small" variant="outlined" sx={{ fontSize: '0.7rem' }} />{file.protocol && (
@@ -1482,7 +1448,7 @@ export default function ExtractedFilesPage() {
                             }}>{previewContent}</pre></Paper>)
                       )}</>
                   )}{/* Images */}{isImageFile(previewFile.mimeType) && (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}><img src={api.downloadExtractedFile(previewFile.path)}
+                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}><img src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)}
                         alt={previewFile.originalName || previewFile.name}
                         style={{
                           maxWidth: '100%',
@@ -1490,7 +1456,7 @@ export default function ExtractedFilesPage() {
                           objectFit: 'contain'
                         }} /></Box>
                   )}{/* PDFs */}{isPDFFile(previewFile.mimeType) && (
-                    <iframe src={api.downloadExtractedFile(previewFile.path)}
+                    <iframe src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)}
                       style={{
                         width: '100%',
                         height: 'calc(90vh - 200px)',
@@ -1502,12 +1468,12 @@ export default function ExtractedFilesPage() {
                         style={{
                           maxWidth: '100%',
                           maxHeight: 'calc(90vh - 250px)',
-                        }}><source src={api.downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
+                        }}><source src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
                         {i18nText("ui:m_afe677ced438aa6f437c")}
                       </video></Box>
                   )}{/* Audio */}{isAudioFile(previewFile.mimeType) && (
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200, flexDirection: 'column', gap: 2 }}><AudiotrackIcon sx={{ fontSize: 80, color: 'primary.main' }} /><audio controls
-                        style={{ width: '100%', maxWidth: 500 }}><source src={api.downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
+                        style={{ width: '100%', maxWidth: 500 }}><source src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
                         {i18nText("ui:m_cffabe40f3dc46d3e5a2")}
                       </audio></Box>
                   )}{/* Binary file hex dump view */}{isBinaryFile(previewFile.mimeType) && (
@@ -1593,7 +1559,7 @@ export default function ExtractedFilesPage() {
             ) : null}</DialogContent><DialogActions><Button onClick={handleClosePreview}>{i18nText("ui:m_a695258f28d817037ea8")}</Button>{previewFile && (
               <Button variant="contained"
                 startIcon={<DownloadIcon />}
-                onClick={() => handleDownloadFile(previewFile.path)}>
+                onClick={() => handleDownloadFile(previewFile.path, rowCaptureId(previewFile))}>
                 {i18nText("ui:m_5f1c36a45f9be850c2ff")}
               </Button>
             )}</DialogActions></Dialog></Box></Layout>

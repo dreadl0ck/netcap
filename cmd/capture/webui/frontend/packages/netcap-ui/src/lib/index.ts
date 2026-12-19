@@ -24,7 +24,24 @@ export {
   formatBytes,
   formatTimestamp,
   formatDuration,
+  apiForCapture,
+  SingleCaptureRequiredError,
+  isSingleCaptureRequired,
+  throwIfSingleCaptureRequired,
 } from './api';
+
+export {
+  getCaptureScope,
+  setCaptureScope,
+  subscribeCaptureScope,
+  captureScopeKey,
+  isMultiCaptureScope,
+  scopeCaptureURL,
+  rowCaptureId,
+  openCaptureSelector,
+  OPEN_CAPTURE_SELECTOR_EVENT,
+} from './captureSelection';
+export type { CaptureScope, CaptureScopeMode, CaptureRef } from './captureSelection';
 
 export type { NetcapApiClient } from './api';
 export type { OfflineSelection, OfflineRule, OfflinePack, OfflineValidation, OfflineReport, OfflineExecution, OfflineAlertMetadata } from './api';

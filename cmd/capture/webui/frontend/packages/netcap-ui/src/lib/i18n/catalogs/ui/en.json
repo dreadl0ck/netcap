@@ -5490,5 +5490,17 @@
   "m_d66491a4c5453a34f601": "Schematic links, not measured packet relationships.",
   "m_17024e417e3bb3d65d99": "Downloads every record file as one archive.",
   "m_85b8818e311f1497428c": "Chart the fields of this record type.",
-  "m_b618398e83a35ff9ef5e": "e.g. DstPort == 443. TAB or CTRL+SPACE completes, ENTER applies."
+  "m_b618398e83a35ff9ef5e": "e.g. DstPort == 443. TAB or CTRL+SPACE completes, ENTER applies.",
+  "m_8994a9f4ac87211b4caf": "All captures ({arg0})",
+  "m_cd90dd5231e2d5f29441": "Custom selection…",
+  "m_6f38232f5c44f23727b6": "{arg0, plural, one {# capture} other {# captures}}",
+  "m_d8976b5633fd13d7d957": "Select captures",
+  "m_32cec343a588a422ef05": "Search captures",
+  "m_9694973e70d22a91c292": "Select all",
+  "m_ebcc79dcbd99555d93fe": "Select none",
+  "m_2ce9a2eb0b03b5c337fa": "Apply",
+  "m_d9a3a61361c8a44c2d65": "{arg0} of {arg1} selected",
+  "m_f9d809ff87f82ceec27e": "Select one capture to use this action.",
+  "m_f847c3fb60912f4fbbb1": "This action works on one capture at a time. Pick one capture in the title bar.",
+  "m_50dd1f28b3f19f0518e7": "Pick capture"
 }

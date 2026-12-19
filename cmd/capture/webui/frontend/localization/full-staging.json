@@ -115018,6 +115018,174 @@
           "source": "Sent as a Bearer token. Keep it private."
         }
       ]
+    },
+    "ui:m_8994a9f4ac87211b4caf": {
+      "namespace": "ui",
+      "key": "m_8994a9f4ac87211b4caf",
+      "message": "All captures ({arg0})",
+      "context": "Title bar capture selector option and label: analyse every loaded capture file together; arg0 is how many. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "All captures ({arg0})"
+        }
+      ]
+    },
+    "ui:m_cd90dd5231e2d5f29441": {
+      "namespace": "ui",
+      "key": "m_cd90dd5231e2d5f29441",
+      "message": "Custom selection…",
+      "context": "Title bar capture selector option that opens a dialog to pick several capture files to analyse together. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Custom selection…"
+        }
+      ]
+    },
+    "ui:m_6f38232f5c44f23727b6": {
+      "namespace": "ui",
+      "key": "m_6f38232f5c44f23727b6",
+      "message": "{arg0, plural, one {# capture} other {# captures}}",
+      "context": "Title bar capture selector label when a custom set of capture files is selected.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "{arg0, plural, one {# capture} other {# captures}}"
+        }
+      ]
+    },
+    "ui:m_d8976b5633fd13d7d957": {
+      "namespace": "ui",
+      "key": "m_d8976b5633fd13d7d957",
+      "message": "Select captures",
+      "context": "Dialog title: choose which capture files to analyse together.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select captures"
+        }
+      ]
+    },
+    "ui:m_32cec343a588a422ef05": {
+      "namespace": "ui",
+      "key": "m_32cec343a588a422ef05",
+      "message": "Search captures",
+      "context": "Placeholder of the search field filtering capture files by name.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Search captures"
+        }
+      ]
+    },
+    "ui:m_9694973e70d22a91c292": {
+      "namespace": "ui",
+      "key": "m_9694973e70d22a91c292",
+      "message": "Select all",
+      "context": "Button that ticks every listed capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select all"
+        }
+      ]
+    },
+    "ui:m_ebcc79dcbd99555d93fe": {
+      "namespace": "ui",
+      "key": "m_ebcc79dcbd99555d93fe",
+      "message": "Select none",
+      "context": "Button that unticks every capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select none"
+        }
+      ]
+    },
+    "ui:m_2ce9a2eb0b03b5c337fa": {
+      "namespace": "ui",
+      "key": "m_2ce9a2eb0b03b5c337fa",
+      "message": "Apply",
+      "context": "Dialog button that applies the chosen capture files.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Apply"
+        }
+      ]
+    },
+    "ui:m_d9a3a61361c8a44c2d65": {
+      "namespace": "ui",
+      "key": "m_d9a3a61361c8a44c2d65",
+      "message": "{arg0} of {arg1} selected",
+      "context": "Count of ticked capture files out of all listed ones.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "{arg0} of {arg1} selected"
+        }
+      ]
+    },
+    "ui:m_f9d809ff87f82ceec27e": {
+      "namespace": "ui",
+      "key": "m_f9d809ff87f82ceec27e",
+      "message": "Select one capture to use this action.",
+      "context": "Tooltip on a disabled button while several capture files are selected; the action works on one capture only.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "Select one capture to use this action."
+        }
+      ]
+    },
+    "ui:m_f847c3fb60912f4fbbb1": {
+      "namespace": "ui",
+      "key": "m_f847c3fb60912f4fbbb1",
+      "message": "This action works on one capture at a time. Pick one capture in the title bar.",
+      "context": "Message when the server refused an action because several capture files are selected; the capture selector is in the title bar.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "This action works on one capture at a time. Pick one capture in the title bar."
+        }
+      ]
+    },
+    "ui:m_50dd1f28b3f19f0518e7": {
+      "namespace": "ui",
+      "key": "m_50dd1f28b3f19f0518e7",
+      "message": "Pick capture",
+      "context": "Button opening the title bar capture selector so the user can choose one capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "Pick capture"
+        }
+      ]
     }
   },
   "pending": []

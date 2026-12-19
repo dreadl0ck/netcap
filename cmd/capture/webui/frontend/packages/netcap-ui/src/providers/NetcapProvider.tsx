@@ -153,6 +153,19 @@ export interface NetcapConfig {
   geoIPAttribution?: 'pages' | 'host';
   /** Built-in routes dropped from the sidebar, the Data dock and the Data menu, e.g. '/investigation-evidence'. */
   hiddenRoutes?: string[];
+  /**
+   * Where Layout shows the title bar capture selector. Default: every route
+   * except System and Settings pages. `false` hides it everywhere.
+   */
+  captureSelector?: false | CaptureSelectorConfig;
+}
+
+/** Route prefixes match the route itself and everything below it. */
+export interface CaptureSelectorConfig {
+  /** 'all' routes, or only these route prefixes. Default: every non-System route. */
+  routes?: 'all' | string[];
+  /** Route prefixes that never show it; wins over `routes`. */
+  hiddenOn?: string[];
 }
 
 /**

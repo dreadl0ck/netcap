@@ -22,7 +22,7 @@ import TerminalIcon from '@mui/icons-material/Terminal';
 import { formatBytes, getBackendUrl } from '../lib/api';
 
 import { useNetcapApi } from '../hooks';
-import { ALL_PCAPS_SCOPE } from './DashboardPcapScopeSelector';
+import { useMultiCapture } from './CaptureChips';
 
 import { DataChart } from './DataChart';
 import { ShowcaseStory } from './ShowcaseStory';
@@ -44,6 +44,7 @@ interface Props {
 export default function OverviewView({ scope }: Props) {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
+  const multi = useMultiCapture();
 
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus(), { refreshInterval: 2000 });
   const liveCapture = useActiveLiveCapture();
@@ -84,7 +85,7 @@ export default function OverviewView({ scope }: Props) {
   const geoSrc = `${getBackendUrl()}/api/visualize/geo-all?showLegend=false${auditScope ? `&scope=${encodeURIComponent(auditScope)}` : ''}`;
 
   return (
-    <Box>{scope === 'current' && <ShowcaseStory sessionId={status?.sessionId} />}{live && (
+    <Box>{scope === 'current' && !multi && <ShowcaseStory sessionId={status?.sessionId} />}{live && (
         <Box mb={2}><Card data-testid="overview-live-capture"><CardContent><Box display="flex" alignItems="center" gap={1} mb={1.5}><SpeedIcon color="error" /><Typography variant="h6">{i18nText("ui:m_885a2f4d1a9b018f38ec")}</Typography><Typography variant="body2" sx={{ ml: 'auto', fontFamily: 'var(--netcap-mono)' }}>{liveCapture.file ? captureLabel(liveCapture.file) : stats?.processingStats?.currentFile}</Typography></Box><Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}><Typography variant="body2">{i18nText("ui:m_94ab2e0e70b26bb01a5b", { arg0: live.packets })}</Typography><Typography variant="body2">{formatPacketRate(live.packetsPerSecond)}</Typography><Typography variant="body2">{i18nText("ui:m_b51187a1af8edb545759", { arg0: formatBytes(live.capturedBytes) })}</Typography>{live.kernelDrops !== undefined && <Typography variant="body2" color={live.kernelDrops > 0 ? 'warning.main' : undefined}>{i18nText("ui:m_b2dfada6dfcede7a3af8", { arg0: live.kernelDrops })}</Typography>}</Box>{liveCoverageText(live) && <Alert severity="warning" sx={{ mt: 1.5 }}>{liveCoverageText(live)}</Alert>}</CardContent></Card></Box>
       )}{status?.isProcessing && !live && stats?.processingStats && (
         <Box mb={2}><Card sx={{ borderColor: 'primary.main' }}><CardContent><Box display="flex" alignItems="center" gap={1} mb={2}><SpeedIcon color="primary" /><Typography variant="h6">{i18nText("ui:m_edb9732a0e38a2035859")}</Typography><Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, color: 'success.main', fontFamily: 'var(--netcap-mono)', fontSize: '0.68rem' }}><Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', boxShadow: 'none' }} />{i18nText("ui:m_1c60a0eefc2b38261cab")}

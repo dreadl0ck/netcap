@@ -20,13 +20,20 @@ type captureSelection struct {
 	InputFile  string
 	OutputDir  string
 	RunID      string
+	// Sources lists every capture of a scope selection; more than one means
+	// the request reads several captures and the single fields are empty.
+	Sources []captureSource
 }
+
+func (c captureSelection) multi() bool { return len(c.Sources) > 1 }
 
 type captureSelectionKey struct{}
 
 type captureSelectionError struct {
 	Status int
 	Reason string
+	// Code, when set, is sent as a JSON {"error": Code, "message": Reason} body.
+	Code string
 }
 
 func (e *captureSelectionError) Error() string { return e.Reason }
@@ -49,6 +56,12 @@ func (s *Server) captureSelectionMiddleware(next http.Handler) http.Handler {
 			}
 			if q := r.URL.Query(); q.Get("allowPartial") == "true" && !q.Has("sessionId") && !q.Has("inputFile") {
 				writeSelectionError(w, selectionError(400, "Partial admission requires an explicit capture"))
+				return
+			}
+			if scoped, handled := s.scopeSelection(w, r); handled {
+				if scoped != nil {
+					next.ServeHTTP(w, scoped)
+				}
 				return
 			}
 			selection, err := s.resolveCaptureSelection(r)
@@ -86,8 +99,47 @@ func (s *Server) captureSelectionMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// Capture-independent routes keep ignoring scope.
+var scopeExemptPaths = map[string]bool{"/api/status": true, "/api/files/input": true, "/api/version": true}
+
+// scopeSelection resolves a scope=all / scope=<id> request. It reports
+// handled=false for requests without a multi scope; on an error it writes the
+// response and returns a nil request.
+func (s *Server) scopeSelection(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	q := r.URL.Query()
+	if !q.Has("scope") || scopeExemptPaths[r.URL.Path] || strings.HasPrefix(r.URL.Path, "/api/status/") {
+		return nil, false
+	}
+	values, err := scopeValues(q)
+	if err == nil && values == nil {
+		return nil, false
+	}
+	var sources []captureSource
+	if err == nil {
+		sources, err = s.resolveScopeValues(r, values)
+	}
+	if err != nil {
+		writeSelectionError(w, err)
+		return nil, true
+	}
+	selection := sources[0].selection
+	if len(sources) > 1 {
+		if !multiCaptureRoute(r.URL.Path) {
+			writeSelectionError(w, errSingleCaptureRequired())
+			return nil, true
+		}
+		selection = captureSelection{}
+	}
+	selection.Sources = sources
+	return r.WithContext(context.WithValue(r.Context(), captureSelectionKey{}, selection)), true
+}
+
 func writeSelectionError(w http.ResponseWriter, err error) {
 	if typed, ok := err.(*captureSelectionError); ok {
+		if typed.Code != "" {
+			RespondJSON(w, typed.Status, map[string]string{"error": typed.Code, "message": typed.Reason})
+			return
+		}
 		http.Error(w, typed.Reason, typed.Status)
 		return
 	}
@@ -96,6 +148,9 @@ func writeSelectionError(w http.ResponseWriter, err error) {
 
 func (s *Server) resolveCaptureSelection(r *http.Request) (captureSelection, error) {
 	if selected, ok := r.Context().Value(captureSelectionKey{}).(captureSelection); ok {
+		if selected.multi() {
+			return captureSelection{}, errSingleCaptureRequired()
+		}
 		return selected, nil
 	}
 	q := r.URL.Query()

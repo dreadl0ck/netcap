@@ -5490,5 +5490,17 @@
   "m_d66491a4c5453a34f601": "Schematische links, geen gemeten pakketrelaties.",
   "m_17024e417e3bb3d65d99": "Downloadt elk recordbestand als één archief.",
   "m_85b8818e311f1497428c": "Geef de velden van dit recordtype in een grafiek weer.",
-  "m_b618398e83a35ff9ef5e": "bijv. DstPort == 443. TAB of CTRL+SPACE voltooit, ENTER past toe."
+  "m_b618398e83a35ff9ef5e": "bijv. DstPort == 443. TAB of CTRL+SPACE voltooit, ENTER past toe.",
+  "m_8994a9f4ac87211b4caf": "Alle opnames ({arg0})",
+  "m_cd90dd5231e2d5f29441": "Aangepaste selectie…",
+  "m_6f38232f5c44f23727b6": "{arg0, plural, one {# opname} other {# opnames}}",
+  "m_d8976b5633fd13d7d957": "Opnames selecteren",
+  "m_32cec343a588a422ef05": "Opnames zoeken",
+  "m_9694973e70d22a91c292": "Alles selecteren",
+  "m_ebcc79dcbd99555d93fe": "Niets selecteren",
+  "m_2ce9a2eb0b03b5c337fa": "Toepassen",
+  "m_d9a3a61361c8a44c2d65": "{arg0} van {arg1} geselecteerd",
+  "m_f9d809ff87f82ceec27e": "Selecteer één opname om deze actie te gebruiken.",
+  "m_f847c3fb60912f4fbbb1": "Deze actie werkt voor slechts één opname tegelijk. Kies één opname in de titelbalk.",
+  "m_50dd1f28b3f19f0518e7": "Opname kiezen"
 }

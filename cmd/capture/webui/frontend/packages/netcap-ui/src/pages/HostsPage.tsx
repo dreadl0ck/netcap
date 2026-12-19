@@ -63,11 +63,12 @@ import {
 } from '@mui/icons-material';
 import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import BehaviorAssetContext from '../components/BehaviorAssetContext';
 import HostIdentity, { type HostIdentityData } from '../components/HostIdentity';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { ChipList, DetailGrid, MoreDetails } from '../components/RecordDetail';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import SearchInput from '../components/SearchInput';
@@ -82,7 +83,7 @@ import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
-import { scopeCaptureURL } from '../lib/captureSelection';
+import { rowCaptureId, scopeCaptureURL } from '../lib/captureSelection';
 import { message as finalCopyMessage } from "../lib/i18n";
 
 
@@ -102,6 +103,8 @@ interface PortInfo {
 }
 
 export interface HostSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   addr: string;
   numPackets: number;
   bytes: number;
@@ -143,12 +146,12 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'internal' | 'external'>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<HostSortField>('addr');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
@@ -282,32 +285,6 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((addr: string) => {
     setExpandedRow(prev => prev === addr ? null : addr);
   }, []);
@@ -321,7 +298,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
       const downloadUrl = `${getBackendUrl()}/api/hosts/download-pcap?${params}`;
       
       // Fetch the file as a blob
-      const response = await fetch(scopeCaptureURL(downloadUrl));
+      const response = await fetch(scopeCaptureURL(downloadUrl, rowCaptureId(host)));
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -349,15 +326,6 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
     }
   }, [__uiLocale]);
 
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
   const renderHostDetail = (host: HostSummary) => (
     <RecordDetail actions={<><Button variant="outlined" size="small" startIcon={<CableIcon />} onClick={(e) => { e.stopPropagation(); router.push(`/connections?search=${encodeURIComponent(host.addr)}`); }}>{i18nText("ui:m_1d63dcd4ff17dbd7a873")}</Button><Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(e) => { e.stopPropagation(); handleDownloadPCAP(host); }}>{i18nText("ui:m_866ab5d39a9b8045fa5c")}</Button><Button variant="outlined" size="small" onClick={(event) => { event.stopPropagation(); router.push(`/behavior?asset=${encodeURIComponent(host.addr)}`); }}>{i18nText("ui:m_4b749c052140e836b8d2")}</Button>{rowActions && rowActions(host)}</>}
       fields={[
@@ -381,12 +349,12 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_74ae2e341e215c830a8f")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_e3444e449887083c6135", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_74ae2e341e215c830a8f")}><Alert severity="error">{i18nRichText("ui:m_e3444e449887083c6135", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_74ae2e341e215c830a8f")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_74ae2e341e215c830a8f")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -542,7 +510,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                         direction={sortField === 'bytes' ? sortOrder : 'asc'}
                         onClick={() => handleSort('bytes')}>
                         {i18nText("ui:m_dc58fb07f5e14e63a67b")}
-                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_1d8ac19cda6dcf0bb752")}</TableCell><TableCell>{i18nText("ui:m_91957f0118074e259daf")}</TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell></TableRow></TableHead><TableBody>{paginatedHosts.map((host) => (
+                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_1d8ac19cda6dcf0bb752")}</TableCell><TableCell>{i18nText("ui:m_91957f0118074e259daf")}</TableCell><TableCell>{i18nText("ui:m_22e33af3cdbf3a8a93d6")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedHosts.map((host) => (
                     <><TableRow key={host.addr}
                         data-row-key={host.addr}
                         hover
@@ -582,7 +550,7 @@ export default function HostsPage({ rowActions }: HostsPageProps = {}) {
                                 size="small"
                                 color="info"
                                 sx={{ fontSize: '0.7rem', height: 20 }} />
-                            )}</Box></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8}><Collapse in={expandedRow === host.addr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHostDetail(host)}</Box></Collapse></TableCell></TableRow></>
+                            )}</Box></TableCell><CaptureCell captures={host.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8 + captureColumns}><Collapse in={expandedRow === host.addr} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHostDetail(host)}</Box></Collapse></TableCell></TableRow></>
                   ))}</TableBody></Table></TableContainer>} />
         )}</>
         )}</Box></Layout>

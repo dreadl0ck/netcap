@@ -309,7 +309,7 @@ func (s *Server) handleInputFiles(w http.ResponseWriter, r *http.Request) {
 		// Calculate file hash - use this as the file ID
 		hash := ""
 		if err == nil {
-			hash = calculateFileHash(path)
+			hash = s.cachedFileHash(path)
 		}
 		fileID := hash
 		if fileID == "" {
@@ -393,14 +393,15 @@ func (s *Server) handleAuditFiles(w http.ResponseWriter, r *http.Request) {
 		// Scoped variant: use shared resolver and union the union of audit
 		// files across all returned directories. Record counts sum across
 		// dirs, file size sums, modified time = max.
-		dirs, status, err := s.resolveChartScopeDirs(scope, r)
+		sources, err := s.chartScopeSources(scope, r)
 		if err != nil {
-			http.Error(w, err.Error(), status)
+			writeSelectionError(w, err)
 			return
 		}
+		multi := len(sources) > 1
 		merged := map[string]*AuditFileInfo{}
-		for _, dir := range dirs {
-			files, err := listAuditFiles(r.Context(), dir)
+		for _, src := range sources {
+			files, err := listAuditFiles(r.Context(), src.OutputDir)
 			if err != nil {
 				if errors.Is(err, errAuditInventoryLimit) {
 					http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
@@ -412,7 +413,11 @@ func (s *Server) handleAuditFiles(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			for _, f := range files {
+				if multi {
+					f.Captures = []captureRef{src.ref()}
+				}
 				if existing, ok := merged[f.Type]; ok {
+					existing.Captures = append(existing.Captures, f.Captures...)
 					existing.RecordCount += f.RecordCount
 					complete := existing.RecordCountComplete != nil && *existing.RecordCountComplete && f.RecordCountComplete != nil && *f.RecordCountComplete
 					existing.RecordCountComplete = &complete
@@ -458,23 +463,28 @@ func (s *Server) handleLogFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if scope := r.URL.Query().Get("scope"); scope != "" && scope != "current" {
-		dirs, status, err := s.resolveChartScopeDirs(scope, r)
+		sources, err := s.chartScopeSources(scope, r)
 		if err != nil {
-			http.Error(w, err.Error(), status)
+			writeSelectionError(w, err)
 			return
 		}
 		logs := []FileInfo{}
-		for _, dir := range dirs {
+		for _, src := range sources {
 			if r.Context().Err() != nil {
 				return
 			}
-			files, err := listLogFiles(dir)
+			files, err := listLogFiles(src.OutputDir)
 			if err != nil {
 				if errors.Is(err, os.ErrNotExist) && scope == "all" {
 					continue
 				}
 				RespondJSON(w, http.StatusInternalServerError, map[string]string{"error": "Cannot read analysis log directory"})
 				return
+			}
+			for i := range files {
+				if len(sources) > 1 {
+					files[i].Captures = []captureRef{src.ref()}
+				}
 			}
 			logs = append(logs, files...)
 		}

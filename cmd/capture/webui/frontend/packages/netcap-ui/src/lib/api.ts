@@ -42,7 +42,7 @@
 import { parseRelatedEvidence, type EvidenceSelector, type RelatedEvidence } from './evidenceLinks';
 import { translate as i18nText } from "./i18n";
 import { localeURL } from "./i18n";
-import { scopeCaptureURL, setSelectedSession } from './captureSelection';
+import { scopeCaptureURL, setSelectedSession, type CaptureRef } from './captureSelection';
 import type { DisplayChart } from './displayChart';
 
 export async function fetchDisplayChart(src:string,signal:AbortSignal):Promise<DisplayChart|null> {
@@ -628,6 +628,8 @@ export interface ChildAnalysisOptions {
 }
 
 export interface ExtractedFileInfo {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   occurrences?: { name: string; timestampNs: string; communityId: string; connectionUid: string; protocol: string; parentFileId: string; flowDirection: string }[];
   occurrencesCapped?: boolean;
   sha256?: string;
@@ -983,6 +985,8 @@ export interface ServiceSignaturesResponse {
 }
 
 export interface FingerprintSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   fingerprint: string;
   type: string;
   count: number;
@@ -1276,6 +1280,8 @@ export type RelatedEvidenceResponse =
 export interface NetworkDetectionStats { schema: number; active: boolean; events: number; alerts: number; overflow: number; late: number; streamGaps: number; keys: number; flows: number; indicators: number; error?: string }
 
 export interface GroupedAlert {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   displayName?: string;
   ruleName: string;
   description: string;
@@ -1494,10 +1500,15 @@ async function dashboardError(res: Response, fallback: string): Promise<Dashboar
 
 // Internal function to create API client with a specific base URL
 // Note: Return type is inferred to avoid circular reference
-function createApiWithBase(apiBase: string) {
-  const fetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(typeof input === 'string' && input.startsWith(apiBase) ? localeURL(input) : input, init);
+function createApiWithBase(apiBase: string, captureId?: string) {
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const own = typeof input === 'string' && input.startsWith(apiBase);
+    const res = await globalThis.fetch(own ? localeURL(scopeCaptureURL(input, captureId)) : input, init);
+    if (own && res.status === 409) await throwIfSingleCaptureRequired(res);
+    return res;
+  };
 
-  return {
+  const client = {
   async getStatus(): Promise<StatusResponse> {
     const res = await fetch(`${apiBase}/status`);
     if (!res.ok) throw displayError(message("ui:m_c456fcff5e850117bcca"));
@@ -2607,12 +2618,12 @@ function createApiWithBase(apiBase: string) {
 
   downloadExtractedFile(relativePath: string): string {
     // Return the download URL for the file
-    return scopeCaptureURL(`${apiBase}/extracted-files/download/${encodeURIComponent(relativePath)}`);
+    return scopeCaptureURL(`${apiBase}/extracted-files/download/${encodeURIComponent(relativePath)}`, captureId);
   },
 
   downloadAllExtractedFiles(): string {
     // Return the download URL for all extracted files as a zip
-    return scopeCaptureURL(`${apiBase}/extracted-files/download-all`);
+    return scopeCaptureURL(`${apiBase}/extracted-files/download-all`, captureId);
   },
 
   async getExtractedFileContent(relativePath: string, offset: number = 0, limit: number = 16384): Promise<ExtractedFileContentResponse> {
@@ -3026,6 +3037,8 @@ function createApiWithBase(apiBase: string) {
   formatDuration,
   getBackendUrl,
   };
+  captureClients.set(client, id => createApiWithBase(apiBase, id));
+  return client;
 }
 
 /**
@@ -3033,6 +3046,50 @@ function createApiWithBase(apiBase: string) {
  * This type represents all methods available on the API client.
  */
 export type NetcapApiClient = ReturnType<typeof createApiWithBase>;
+
+const captureClients = new WeakMap<object, (captureId: string) => NetcapApiClient>();
+
+/**
+ * The same client with every capture request pinned to one capture
+ * (`scope=<captureId>`), for actions on a row of a multi-capture view.
+ * Without a capture, or for a client it did not create, returns `client`.
+ */
+export function apiForCapture<T extends NetcapApiClient>(client: T, captureId: string | undefined): T {
+  const create = captureId ? captureClients.get(client) : undefined;
+  return create ? create(captureId!) as T : client;
+}
+
+/** Lets a client merged from overrides keep scoping: the override methods are reapplied. */
+export function inheritCaptureClient(merged: NetcapApiClient, base: NetcapApiClient, overrides: Partial<NetcapApiClient>): void {
+  const create = captureClients.get(base);
+  if (create) captureClients.set(merged, id => ({ ...create(id), ...overrides }) as NetcapApiClient);
+}
+
+/** A capture endpoint asked for one capture while several were selected (HTTP 409). */
+export class SingleCaptureRequiredError extends Error {
+  readonly code = 'single_capture_required';
+  readonly status = 409;
+  readonly presentation = message("ui:m_f847c3fb60912f4fbbb1");
+  constructor(readonly serverMessage = '') {
+    super(serverMessage || 'single_capture_required');
+    this.name = 'SingleCaptureRequiredError';
+  }
+}
+
+export function isSingleCaptureRequired(error: unknown): error is SingleCaptureRequiredError {
+  return error instanceof SingleCaptureRequiredError || (!!error && typeof error === 'object' && (error as { code?: unknown }).code === 'single_capture_required');
+}
+
+/** Throws SingleCaptureRequiredError for a 409 single_capture_required response; other responses pass. */
+export async function throwIfSingleCaptureRequired(res: Response): Promise<void> {
+  if (res.status !== 409) return;
+  let body: unknown;
+  try { body = await res.clone().json(); } catch { return; }
+  if (body && typeof body === 'object' && (body as { error?: unknown }).error === 'single_capture_required') {
+    const text = (body as { message?: unknown }).message;
+    throw new SingleCaptureRequiredError(typeof text === 'string' ? text : '');
+  }
+}
 
 /**
  * Default API client using the default backend URL.

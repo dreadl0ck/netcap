@@ -37,5 +37,6 @@ export type {
   FullscreenAdapter,
   SettingsConfig,
   SettingsTab,
+  CaptureSelectorConfig,
 } from './NetcapProvider';
 

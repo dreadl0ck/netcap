@@ -57,6 +57,30 @@ async function start(page, path) {
   await page.getByRole('button', { name: 'Start exploring' }).click();
 }
 
+// The title bar capture selector: one capture, all captures or a custom set.
+const selector = page => page.getByRole('banner').getByTestId('capture-scope-selector');
+const allCaptures = /^All captures \(\d+\)$/;
+
+async function choose(page, item) {
+  await selector(page).click();
+  const menu = page.getByRole('menu');
+  await (typeof item === 'string' ? menu.getByRole('menuitem').filter({ hasText: item }) : menu.getByRole('menuitem', { name: item })).click();
+  await check(menu).toHaveCount(0);
+}
+
+async function chooseSet(page, names) {
+  await choose(page, 'Custom selection…');
+  const dialog = page.getByRole('dialog', { name: 'Select captures' });
+  await dialog.getByRole('button', { name: 'Select none' }).click();
+  for (const name of names) await dialog.getByRole('checkbox', { name, exact: true }).check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await check(dialog).toHaveCount(0);
+}
+
+async function storedScope(page) {
+  return page.evaluate(() => JSON.parse(sessionStorage.getItem('netcap.captureScope') || 'null'));
+}
+
 async function json(request, path) {
   const response = await request.get(path, { maxRedirects: 0 });
   assert.equal(response.status(), 200, path);
@@ -81,6 +105,8 @@ const inventories = [
   ['services', 'Services', /198\.51\.100\.11/],
 ];
 
+const ids = new Map();
+let completed = 0;
 try {
   const identity = await requestIdentity();
   assert(identity.isServiceMode, 'must exercise the embedded service-mode UI');
@@ -89,7 +115,10 @@ try {
     assert(left.totalRecords > 0 && right.totalRecords > 0);
     const chart = page.waitForResponse(response => new URL(response.url()).pathname === '/api/visualize/geo-all').catch(() => undefined);
     await start(page, '/');
-    await check(page.getByRole('combobox', { name: 'Scope' })).toContainText('All PCAPs');
+    await check(selector(page)).toHaveText(`All captures (${completed})`);
+    await check(page.getByTestId('capture-scope-selector')).toHaveCount(1);
+    await check(page.getByRole('combobox')).toHaveCount(0);
+    assert.equal(new URL(page.url()).searchParams.has('sessionId'), false);
     await overviewCount(page, left.totalRecords + right.totalRecords);
     const response = await chart;
     assert(response, 'aggregate chart did not load');
@@ -100,25 +129,46 @@ try {
     assert.equal((await response.json()).kind, 'geo');
     await check(page.getByRole('img', { name: 'Global Geolocation Chart' }).locator('canvas').first()).toBeVisible();
     await snapshot(page, 'traffic-overview');
+    // Data pages keep the combined selection instead of picking a sample.
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
+    await page.getByRole('link').filter({ hasText: /^\d*Hosts$/ }).click();
+    await check(page).toHaveURL('/hosts');
+    await check(selector(page)).toHaveText(`All captures (${completed})`);
+    await check(page.getByRole('cell', { name: '192.0.2.11', exact: true })).toBeVisible();
+    await check(page.getByRole('cell', { name: '192.0.2.12', exact: true })).toBeVisible();
   });
 
-  await run('Dashboard scope follows the capture URL and returns to All PCAPs', async page => {
-    await page.addInitScript(() => { if (window === window.top) sessionStorage.setItem('dashboard-pcap-scope', 'current'); });
+  await run('Dashboard scope follows the capture URL and returns to all captures', async page => {
     const [left, right] = await Promise.all([a, b].map(capture => json(page.request, scoped('/api/audit-stats', capture))));
     await start(page, '/');
     await overviewCount(page, left.totalRecords + right.totalRecords);
-    const scope = page.getByRole('combobox', { name: 'Scope' });
-    await scope.click();
-    await page.getByRole('option', { name: b.name, exact: true }).click();
+    await choose(page, b.name);
     await check(page).toHaveURL(scoped('/', b));
-    await check(scope).toContainText(b.name);
+    await check(selector(page)).toContainText(b.name);
     await overviewCount(page, right.totalRecords);
     await page.reload();
+    await check(selector(page)).toContainText(b.name);
     await overviewCount(page, right.totalRecords);
-    await scope.click();
-    await page.getByRole('option', { name: /All PCAPs/ }).click();
+    await choose(page, allCaptures);
     await check(page).toHaveURL('/');
+    await check(selector(page)).toHaveText(`All captures (${completed})`);
     await overviewCount(page, left.totalRecords + right.totalRecords);
+    // A capture URL beats the stored all-captures selection.
+    await page.goto(scoped('/', b));
+    await check(selector(page)).toContainText(b.name);
+    await overviewCount(page, right.totalRecords);
+    assert.deepEqual(await storedScope(page), { mode: 'single', ids: [] });
+    // A custom set drops the URL session and survives a reload in this tab.
+    await chooseSet(page, [a.name]);
+    await check(page).toHaveURL('/');
+    await check(selector(page)).toContainText(a.name);
+    await overviewCount(page, left.totalRecords);
+    assert.deepEqual(await storedScope(page), { mode: 'set', ids: [ids.get(a.name)] });
+    await page.reload();
+    await check(page).toHaveURL('/');
+    await check(selector(page)).toContainText(a.name);
+    await overviewCount(page, left.totalRecords);
+    assert.equal(await page.evaluate(() => localStorage.getItem('netcap.captureScope')), null);
   });
 
   for (const [path, label, cell] of inventories) {
@@ -135,21 +185,23 @@ try {
     await start(page, '/hosts');
     await check(page).toHaveURL(scoped('/hosts'));
     await check(page.getByRole('cell', { name: '192.0.2.11', exact: true })).toBeVisible();
-    await page.getByRole('banner').getByRole('combobox').click();
-    await page.getByRole('option').filter({ hasText: b.name }).click();
+    await check(selector(page)).toContainText(a.name);
+    await choose(page, b.name);
     await check(page).toHaveURL(scoped('/hosts', b));
     await check(page.getByRole('cell', { name: '192.0.2.12', exact: true })).toBeVisible();
     await check(page.getByRole('cell', { name: '192.0.2.11', exact: true })).toHaveCount(0);
     await page.reload();
     await check(page.getByRole('cell', { name: '192.0.2.12', exact: true })).toBeVisible();
+    await check(selector(page)).toContainText(b.name);
   });
 
   for (const path of ['/records', '/audit']) {
     await run(`${path} has one capture selector and no coverage banner`, async page => {
       await start(page, scoped(path));
       await check(page.getByRole('main').getByText(/^HTTP$/).first()).toBeVisible();
-      await check(page.getByRole('banner').getByRole('combobox')).toContainText(a.name);
-      await check(page.getByRole('combobox')).toHaveCount(1);
+      await check(selector(page)).toContainText(a.name);
+      await check(page.getByTestId('capture-scope-selector')).toHaveCount(1);
+      await check(page.getByRole('combobox')).toHaveCount(0);
       await check(page.getByText(warning)).toHaveCount(0);
       if (path === '/records') await snapshot(page, 'records');
     });
@@ -201,14 +253,41 @@ try {
       const { sessionId } = await upload.json();
       assert(sessionId);
       await check.poll(async () => (await json(owner.request, `/api/status/${sessionId}`)).status).toBe('completed');
+      const privateId = (await json(owner.request, '/api/files/input')).find(row => row.sessionId === sessionId)?.id;
+      assert(privateId, 'owner inventory should list its upload');
       const own = await json(owner.request, '/api/audit-stats?scope=all');
       assert(own.totalRecords > before.totalRecords, 'owner aggregate should include its finished upload');
+      await json(owner.request, `/api/audit-stats?scope=${encodeURIComponent(privateId)}`);
       assert.equal((await context.request.get(`/api/hosts?sessionId=${sessionId}`)).status(), 403);
+      for (const scope of [[privateId], [ids.get(a.name), privateId]]) {
+        const query = scope.map(id => `scope=${encodeURIComponent(id)}`).join('&');
+        assert.equal((await context.request.get(`/api/audit-stats?${query}`)).status(), 403, query);
+      }
+      assert.equal((await json(page.request, '/api/files/input')).some(row => row.name === privateName || row.id === privateId), false);
       assert.equal((await json(page.request, '/api/audit-stats?scope=all')).totalRecords, before.totalRecords);
+      const leaked = [];
+      page.on('response', response => {
+        if (response.url().includes(encodeURIComponent(privateId)) && response.ok()) leaked.push(response.url());
+      });
       await start(page, '/');
+      await check(selector(page)).toHaveText(`All captures (${completed})`);
       await overviewCount(page, before.totalRecords);
-      await page.getByRole('combobox', { name: 'Scope' }).click();
-      await check(page.getByRole('option').filter({ hasText: privateName })).toHaveCount(0);
+      await selector(page).click();
+      await check(page.getByRole('menu')).toBeVisible();
+      await check(page.getByRole('menuitem').filter({ hasText: privateName })).toHaveCount(0);
+      await page.getByRole('menuitem', { name: 'Custom selection…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Select captures' });
+      await check(dialog.getByRole('checkbox')).toHaveCount(completed);
+      await check(dialog.getByText(privateName)).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      // A custom set naming the other visitor's capture keeps only the visitor's own.
+      const left = await json(page.request, scoped('/api/audit-stats'));
+      await page.evaluate(set => sessionStorage.setItem('netcap.captureScope', JSON.stringify({ mode: 'set', ids: set })), [ids.get(a.name), privateId]);
+      await page.reload();
+      await check(selector(page)).toContainText(a.name);
+      await overviewCount(page, left.totalRecords);
+      await check.poll(() => storedScope(page)).toEqual({ mode: 'set', ids: [ids.get(a.name)] });
+      assert.deepEqual(leaked, []);
     } finally {
       await owner.close();
     }
@@ -223,6 +302,8 @@ async function requestIdentity() {
   const visitor = await browser.newContext({ baseURL: base });
   try {
     const files = await json(visitor.request, '/api/files/input');
+    for (const row of files) ids.set(row.name, row.id);
+    completed = files.filter(row => row.isCompleted && !row.live).length;
     for (const expected of [a, b]) {
       assert(files.some(row => row.name === expected.name && row.sessionId === expected.sessionId && row.isCompleted), 'wrong fixture server');
     }

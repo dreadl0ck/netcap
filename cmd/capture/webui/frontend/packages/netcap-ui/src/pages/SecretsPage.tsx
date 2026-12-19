@@ -59,9 +59,10 @@ import {
 } from '@mui/icons-material';
 import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { DetailSection } from '../components/RecordDetail';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -83,6 +84,8 @@ import { message as finalCopyMessage } from "../lib/i18n";
 
 
 export interface SecretSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   timestamp: number;
   service: string;
   flow: string;
@@ -268,13 +271,13 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<CredentialFilterType>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<CredentialSortField>('timestamp');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -428,44 +431,9 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
 
   // Memoize summary statistics to avoid recalculation on every render
   const stats = useMemo(() => ({
@@ -482,7 +450,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_ae1eefbf9346a1d00616", { arg0: i18nRenderText(renderError(error)) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")}><Alert severity="error">{i18nRichText("ui:m_ae1eefbf9346a1d00616", { arg0: i18nRenderText(renderError(error)) })}</Alert></Layout>
     );
   }
 
@@ -576,7 +544,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
   };
 
   return (
-    <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_e07371b6b8d7ea089087")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue: string | null) => {
               if (newValue !== null) {
@@ -725,7 +693,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                         {i18nText("ui:m_a74fa671e45574b2cd22")}
                       </TableSortLabel></TableCell><TableCell>
                       {i18nText("ui:m_445f5c7623fff323a4b0")}
-                    </TableCell></TableRow></TableHead><TableBody>{paginatedCredentials.map((cred, idx) => {
+                    </TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedCredentials.map((cred, idx) => {
                     const rowKey = `${cred.timestamp}-${cred.service}-${cred.user}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -750,7 +718,7 @@ export default function SecretsPage({ rowActions }: SecretsPageProps = {}) {
                               title={cred.value || (cred.password.length > 25 ? cred.password : undefined)}>{cred.value ? `${cred.kind ?? 'token'} (${cred.parameter ?? ''}): ${truncateString(cred.value, 25)}` : truncateString(cred.password, 25)}</Typography></TableCell><TableCell>{cred.flow ? renderColorizedFlow(cred.flow) : (
                               <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.8rem' }}>-
                               </Typography>
-                            )}</TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCredentialDetail(cred)}</Box></Collapse></TableCell></TableRow></>
+                            )}</TableCell><CaptureCell captures={cred.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderCredentialDetail(cred)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>

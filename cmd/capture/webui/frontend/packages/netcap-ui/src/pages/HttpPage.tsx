@@ -57,10 +57,11 @@ import {
 } from '@mui/icons-material';
 import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { DetailGrid, DetailSection, MoreDetails } from '../components/RecordDetail';
 import ConversationModal from '../components/ConversationModal';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
@@ -76,13 +77,15 @@ import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
-import { scopeCaptureURL } from '../lib/captureSelection';
+import { rowCaptureId, scopeCaptureURL } from '../lib/captureSelection';
 import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
 
 interface HTTPSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   timestampNs?: string;
   reassemblyStatus?: string;
   timestamp: number;
@@ -167,13 +170,13 @@ export default function HTTPPage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<HTTPFilterType>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<HTTPSortField>('timestamp');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -378,26 +381,6 @@ export default function HTTPPage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate, mutateSecrets]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
@@ -423,7 +406,7 @@ export default function HTTPPage() {
       });
       const downloadUrl = `${getBackendUrl()}/api/http/download-pcap?${params}`;
       
-      const response = await fetch(scopeCaptureURL(downloadUrl));
+      const response = await fetch(scopeCaptureURL(downloadUrl, rowCaptureId(http)));
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -448,14 +431,6 @@ export default function HTTPPage() {
     }
   }, [__uiLocale]);
 
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
   // Calculate statistics
   const stats = useMemo(() => ({
     statusErrors: httpRecords.filter(h => h.statusCode >= 400).length,
@@ -477,7 +452,7 @@ export default function HTTPPage() {
 
   if (error) {
     return (
-      <Layout title={"HTTP"} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_7eadb535f403cd92aaa7", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={"HTTP"}><Alert severity="error">{i18nRichText("ui:m_7eadb535f403cd92aaa7", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
@@ -524,7 +499,7 @@ export default function HTTPPage() {
   };
 
   return (
-    <Layout title={"HTTP"} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={"HTTP"}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -763,7 +738,7 @@ export default function HTTPPage() {
                         direction={sortField === 'size' ? sortOrder : 'asc'}
                         onClick={() => handleSort('size')}>
                         {i18nText("ui:m_9f40c21a49494ff4c88e")}
-                      </TableSortLabel></TableCell></TableRow></TableHead><TableBody>{paginatedHTTP.map((http, idx) => {
+                      </TableSortLabel></TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedHTTP.map((http, idx) => {
                     const rowKey = rowKeyFor(http, idx);
                     const totalSize = http.reqContentLength + http.resContentLength;
                     return (
@@ -799,7 +774,7 @@ export default function HTTPPage() {
                               label={http.statusCode || i18nText("ui:m_8dc598ebf1e055830140")}
                               size="small"
                               color={getStatusCodeColor(http.statusCode) as any}
-                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(totalSize)}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHTTPDetail(http)}</Box></Collapse></TableCell></TableRow></>
+                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(totalSize)}</Typography></TableCell><CaptureCell captures={http.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHTTPDetail(http)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>
@@ -810,7 +785,8 @@ export default function HTTPPage() {
           srcPort="80"
           dstIP={selectedHTTP.dstIP}
           dstPort="80"
-          protocol="TCP" />
+          protocol="TCP"
+          captureId={rowCaptureId(selectedHTTP)} />
       )}</Layout>
   );
 }

@@ -19,7 +19,7 @@
 
 import { useMemo } from 'react';
 import { useNetcapConfig } from '../providers/NetcapProvider';
-import { createApi, type NetcapApiClient } from '../lib/api';
+import { createApi, inheritCaptureClient, type NetcapApiClient } from '../lib/api';
 
 /**
  * Hook to get a configured API client
@@ -48,7 +48,9 @@ export function useNetcapApi(): NetcapApiClient {
     
     // If the provider has custom API overrides, merge them
     if (customApi) {
-      return { ...baseApi, ...customApi } as NetcapApiClient;
+      const merged = { ...baseApi, ...customApi } as NetcapApiClient;
+      inheritCaptureClient(merged, baseApi, customApi);
+      return merged;
     }
     
     return baseApi;

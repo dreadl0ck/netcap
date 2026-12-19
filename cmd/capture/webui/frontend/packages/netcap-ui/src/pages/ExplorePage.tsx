@@ -55,7 +55,7 @@ import {
   LabelOff as LabelOffIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useCaptureSelection } from '../hooks/useCaptureSelection';
 import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import LiveRecordFeed from '../components/LiveRecordFeed';
 import { useActiveLiveCapture } from '../hooks/useLiveCapture';
@@ -232,7 +232,7 @@ export default function Explore() {
   const [exampleRecord, setExampleRecord] = useState<Record<string, unknown> | null>(null);
   const [loadingExample, setLoadingExample] = useState(false);
   const [showExample, setShowExample] = useState(false);
-  const [switchingFile, setSwitchingFile] = useState(false);
+  const { switching: switchingFile } = useCaptureSelection();
   const [autoSelectAttempted, setAutoSelectAttempted] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [maxDataPoints, setMaxDataPoints] = useState<number>(1000);
@@ -422,43 +422,6 @@ export default function Explore() {
     }
   };
 
-  // Handler for FileSelectorHeader component (receives path string)
-  const handleFileSelectorChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      await mutateAuditFiles(); // Refresh audit files
-      await mutateStatus();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Clear current chart, but keep audit type and field selections
-      setChartUrl(null);
-      // Note: selectedAuditType and selectedField are preserved for better UX
-      
-      // Reload example record for the new data source if an audit type is selected
-      if (selectedAuditType) {
-        loadExampleRecord(selectedAuditType);
-      }
-      
-      // Regenerate chart URL for the new data source if we have audit type and field
-      if (selectedAuditType && selectedField) {
-        const url = `${getBackendUrl()}/api/chart/data?type=${encodeURIComponent(selectedAuditType)}&field=${encodeURIComponent(selectedField)}&chartType=${encodeURIComponent(selectedChartType)}&showLegend=${showLegend}&maxDataPoints=${maxDataPoints}`;
-        setChartUrl(url);
-      }
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateAuditFiles, mutateStatus, selectedAuditType, selectedField, selectedChartType, showLegend, maxDataPoints, loadExampleRecord, __uiLocale]);
-
   // Auto-generate chart when configuration changes
   useEffect(() => {
     if (!selectedAuditType || !selectedField) {
@@ -530,16 +493,7 @@ export default function Explore() {
     }
   }, [urlType, auditTypes, selectedAuditType, getNextAuditTypeIndex]);
 
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileSelectorChange}
-      learnHint={finalCopyMessage("ui:m_58ec5998ffad73aefd52")} />
-  );
-
-  // Header action with audit type, field selects, and file selector
+  // Header action with audit type and field selects
   const headerAction = (
     <Box sx={{ 
         display: 'flex', 
@@ -593,7 +547,7 @@ export default function Explore() {
               },
             }}>{fields?.fields.map((field) => (
               <MenuItem key={field.name} value={field.name}>{fieldLabel(field.name)}</MenuItem>
-            ))}</Select></FormControl></Box>{/* File selector for multi-file mode - show last on mobile */}<Box sx={{ order: { xs: 2, md: 2 } }}>{fileSelector}</Box></Box>
+            ))}</Select></FormControl></Box></Box>
   );
 
   return (

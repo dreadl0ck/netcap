@@ -58,6 +58,23 @@ The API is not documented as an OpenAPI spec. Use your browser's network tab to 
 | `/api/analyst/capabilities`             | Capabilities and limits of the catalogue and workspace                 |
 | `/api/investigation/reproduction`       | Reproduction metadata export, with an optional reviewed log projection |
 
+### Capture scope
+
+Data routes read one capture unless the query names several with `scope`:
+
+| Query | Reads |
+| --- | --- |
+| none, `scope=current` | the active or explicitly selected capture (`sessionId`, `inputFile`, `runId`) |
+| `scope=all` | every readable capture; in upload mode only your own uploads plus the demo captures |
+| `scope=<id>&scope=<id>` | those captures; `<id>` is `id` from `/api/files/input`. One id is an explicit single selection. |
+
+- `scope` plus `sessionId`, `inputFile` or `runId` is 409; `all` or `current` combined with other scopes is 400. An unknown id is 404, another visitor's session 403, an unfinished analysis 409.
+- Every row of a multi-capture response carries `captures: [{"id", "name"}]`, listing each capture an inventory row was merged from. Single-capture responses omit it.
+- Multi-capture routes: `/api/hosts`, `devices`, `services`, `software`, `domains`, `certificates`, `fingerprints`, `vulnerabilities` (rows merged by key; counters summed, first/last seen widened, lists unioned); `/api/connections`, `alerts`, `http`, `secrets`, `auth-activity`, `extracted-files` (records merged by time); `/api/alerts/grouped` and `alerts/stats`; `/api/audit/{type}/stream`, `meta`, `values`, `fields`; `/api/menu-counts`; the chart routes of those pages; and the dashboard routes `/api/audit-stats`, `files/audit`, `files/logs`, `chart/data`, `chart/fields`, `visualize/geo-all`.
+- Every other capture route answers a multi-capture selection with 409 `{"error":"single_capture_required","message":…}`, as do `mcpPage=true` and `/api/audit/{type}/follow`. Open details, downloads and streams with the row's own `scope=<id>`.
+- Paging is exact: each capture contributes its first `offset+limit` matches and the merged order is sliced. Record pages across captures stop at `offset+limit` 10,000; `/api/alerts` keeps its 5,000 window.
+- Approximations: ranked charts sum each capture's own top-N, fingerprint stats and `menu-counts` sum per capture, and distinct counts such as a domain's `uniqueClients` keep the largest per-capture value. In multi mode `/api/hosts` returns `identity: {"state":"multi_capture"}` plus one `identities[]` entry per capture.
+
 For integrations, start with [MCP](mcp.md). Its tools are narrower and cover most tasks. Changing a setting does not rewrite output that already exists.
 
 The alert stream is a live feed, not a webhook queue. Resume with `Last-Event-ID` or the cursor, and handle an HTTP 409 or `gap` response before you act on the alerts. Use [durable delivery](RULES_ENGINE.md#durable-webhook-delivery) for saved, redacted notices and the [firewall admin API](APPLICATION_FIREWALL.md#identity-and-authorization) for authenticated enforcement. The hosting boundary above applies to the capture API too.

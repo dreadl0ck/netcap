@@ -31,3 +31,6 @@ export { useIsMobile, useIsTablet } from './useIsMobile';
 
 export { useActiveLiveCapture, useAuditFollow } from './useLiveCapture';
 export type { ActiveLiveCapture, AuditFollow, AuditFollowOptions as AuditFollowHookOptions, FollowState } from './useLiveCapture';
+
+export { useCaptureSelection, isMultiSelectableCapture } from './useCaptureSelection';
+export type { CaptureSelection } from './useCaptureSelection';

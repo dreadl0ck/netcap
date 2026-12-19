@@ -59,6 +59,7 @@ import { parseSearchQuery, matchesSingleValue } from '../lib/tableSearch';
 import ReportIssueDialog from '../components/ReportIssueDialog';
 import SearchInput from '../components/SearchInput';
 import ReproductionDownload from '../components/ReproductionDownload';
+import { setCaptureScope } from '../lib/captureSelection';
 import { LIVE_REFRESH_MS, captureLabel, formatPacketRate, liveCoverageText, livePartsByInput, liveStopId } from '../lib/liveCapture';
 import { translate as i18nText, renderText as i18nRenderText, richText as i18nRichText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
@@ -238,10 +239,14 @@ export default function PCAPs() {
     };
   }, [files, mutate]);
 
+  // Opening one capture from this list leaves an All/custom selection.
+  const focusSingleCapture = () => setCaptureScope({ mode: 'single', ids: [] }, { persistLocal: !status?.isServiceMode });
+
   const handleSelectFile = async (file: string) => {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -270,6 +275,7 @@ export default function PCAPs() {
     if (!parent) return;
     try {
       await api.setActiveDirectory(parent.path);
+      focusSingleCapture();
       await mutateStatus();
       window.dispatchEvent(new CustomEvent('directory-changed'));
     } catch (err) {
@@ -281,6 +287,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -301,6 +308,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -332,6 +340,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -566,10 +575,7 @@ export default function PCAPs() {
             learnHint={translate("ui:m_797541c9fcaea160befe")}
             sx={{ maxWidth: { xs: '100%', sm: 600 }, width: '100%' }} /></Box><Box display="flex" gap={{ xs: 1, sm: 2 }} alignItems="center" mb={2} flexWrap="wrap"><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_f321f4ba6e9740da7f60", { arg0: sortedFiles.length, arg1: files?.length || 0, arg2: searchQuery && i18nText("ui:m_13d214056478beb08303") })}
-          </Typography><Chip label={isMultiFile || status?.isServiceMode ? i18nText("ui:m_756494c0998a5b13f26b") : i18nText("ui:m_5a0e67cc698690f0f4e2")}
-            color="primary" 
-            size="small" 
-            variant="outlined" />{sortedFiles.length > 10 && (
+          </Typography>{sortedFiles.length > 10 && (
             <Box display="flex" alignItems="center" gap={1} ml="auto"><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_95a1150c2dd17b35d3b2")}
               </Typography><FormControl size="small" variant="outlined"><Select

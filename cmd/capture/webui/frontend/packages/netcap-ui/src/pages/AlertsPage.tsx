@@ -64,8 +64,8 @@ import UndoIcon from '@mui/icons-material/Undo';
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import Layout from '../components/Layout';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import RecordDetail, { ChipList, DetailSection, MoreDetails } from '../components/RecordDetail';
 import { Alert, GroupedAlert, AlertStatsResponse } from '../lib/api';
@@ -103,6 +103,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
   const __uiLocale = useUILocale();
   const colors = appearanceTokens(useTheme().palette.mode);
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const isMobile = useIsMobile();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -114,7 +115,6 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
   const [sortBy, setSortBy] = useState<'count' | 'lastSeen' | 'firstSeen' | 'severity'>('severity');
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(true);
   const [showInventory, setShowInventory] = useState(false);
@@ -201,31 +201,6 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
     }
     setPage(0); // Reset to first page when sorting changes
   };
-
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate(['groupedAlerts', page, rowsPerPage, severityFilter, ruleFilter, sortOrder, sortBy, classificationFilter, showResolved, showInventory]);
-      await mutate(['alertStats', alertKind]); mutate('alertStats');
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      setSnackbar({ open: true, message: i18nMessage("ui:m_7ab800e4d59917b1d34c"), severity: 'error' });
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateStatus, mutate, page, rowsPerPage, severityFilter, ruleFilter, sortOrder, sortBy, classificationFilter, showResolved, showInventory, __uiLocale]);
 
   const handleClearAlerts = async () => {
     if (!confirm(i18nText("ui:m_a42e250b515343cd36cf"))) return;
@@ -317,16 +292,6 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
   // Get unique rule names for filter
   const uniqueRules = Array.from(new Set(stats?.byRule ? Object.keys(stats.byRule) : []));
 
-  // Get only completed files for the selector
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_5fcb3f0e126b8c6e62ec")} />
-  );
-
   const renderGroupDetail = (group: (typeof groups)[number]) => (
     <Box sx={{ px: { xs: 0, md: 2 } }}><RecordDetail fields={[
         { label: i18nText("ui:m_a02602e322c10d1a5449"), value: group.description, wide: true },
@@ -338,7 +303,7 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
   );
 
   return (
-    <Layout title={i18nText("ui:m_451e6181764a06e7c139")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{offlineHistory?.evaluations.some(report => report.status !== 'complete') && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_49618d0c10d77081350b")}</MuiAlert>}{(groupedAlertsData?.skippedOversizedAlerts ?? 0) > 0 && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_2b500365c4a97ed05a4f", { arg0: groupedAlertsData?.skippedOversizedAlerts ?? 0 })}</MuiAlert>}{offlineHistoryError && offlineHistoryError.status !== 404 && offlineHistoryError.status !== 409 && <MuiAlert severity="error" sx={{ mb: 2 }}>{i18nRichText("ui:m_1a51b1fa92b0c5f873fa", { arg0: renderError(offlineHistoryError) })}</MuiAlert>}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}><Button variant={showResolved ? "contained" : "outlined"}
+    <Layout title={i18nText("ui:m_451e6181764a06e7c139")}><Box sx={{ minWidth: 0 }}>{offlineHistory?.evaluations.some(report => report.status !== 'complete') && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_49618d0c10d77081350b")}</MuiAlert>}{(groupedAlertsData?.skippedOversizedAlerts ?? 0) > 0 && <MuiAlert severity="warning" sx={{ mb: 2 }}>{i18nText("ui:m_2b500365c4a97ed05a4f", { arg0: groupedAlertsData?.skippedOversizedAlerts ?? 0 })}</MuiAlert>}{offlineHistoryError && offlineHistoryError.status !== 404 && offlineHistoryError.status !== 409 && <MuiAlert severity="error" sx={{ mb: 2 }}>{i18nRichText("ui:m_1a51b1fa92b0c5f873fa", { arg0: renderError(offlineHistoryError) })}</MuiAlert>}<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}><Button variant={showResolved ? "contained" : "outlined"}
               startIcon={<FilterAltIcon />} 
               onClick={() => { setShowResolved(!showResolved); setPage(0); }}
               size="small"
@@ -444,8 +409,8 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                         direction={sortBy === 'lastSeen' ? sortOrder : 'desc'}
                         onClick={() => handleSort('lastSeen')}>
                         {i18nText("ui:m_b5d1cbf759286ef6d5c9")}
-                      </TableSortLabel></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_619b4801dd549151fd61")}</TableCell><TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_47846a266ab7374ce1aa")}</TableCell><TableCell>{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell></TableRow></TableHead><TableBody>{groups.length === 0 ? (
-                    <TableRow><TableCell colSpan={10} align="center"><Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
+                      </TableSortLabel></TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_619b4801dd549151fd61")}</TableCell><TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_47846a266ab7374ce1aa")}</TableCell><TableCell>{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{groups.length === 0 ? (
+                    <TableRow><TableCell colSpan={10 + captureColumns} align="center"><Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
                           {i18nText("ui:m_93a3d921adb7f9e44c8d")}
                         </Typography></TableCell></TableRow>
                   ) : (
@@ -501,8 +466,8 @@ export default function AlertsPage({ renderEvidenceActions }: { renderEvidenceAc
                                         handleResolveGroup(group.groupId);
                                       }}
                                        disabled={status?.readOnly || resolvingGroups.has(group.groupId)}><CheckIcon fontSize="small" /></IconButton></Tooltip>
-                                )}</Box></TableCell></TableRow>{/* Expanded Details */}{isExpanded && (
-                            <TableRow><TableCell colSpan={10} sx={{ backgroundColor: 'action.hover', py: 2 }}>{renderGroupDetail(group)}</TableCell></TableRow>
+                                )}</Box></TableCell><CaptureCell captures={group.captures} /></TableRow>{/* Expanded Details */}{isExpanded && (
+                            <TableRow><TableCell colSpan={10 + captureColumns} sx={{ backgroundColor: 'action.hover', py: 2 }}>{renderGroupDetail(group)}</TableCell></TableRow>
                           )}</>
                       );
                     })

@@ -5490,5 +5490,17 @@
   "m_d66491a4c5453a34f601": "Vínculos esquemáticos, no relaciones de paquetes medidas.",
   "m_17024e417e3bb3d65d99": "Descarga cada registro como un único archivo comprimido.",
   "m_85b8818e311f1497428c": "Graficar los campos de este tipo de registro.",
-  "m_b618398e83a35ff9ef5e": "p. ej. DstPort == 443. TAB o CTRL+SPACE completa, ENTER aplica."
+  "m_b618398e83a35ff9ef5e": "p. ej. DstPort == 443. TAB o CTRL+SPACE completa, ENTER aplica.",
+  "m_8994a9f4ac87211b4caf": "Todas las capturas ({arg0})",
+  "m_cd90dd5231e2d5f29441": "Selección personalizada…",
+  "m_6f38232f5c44f23727b6": "{arg0, plural, one {# captura} other {# capturas}}",
+  "m_d8976b5633fd13d7d957": "Seleccionar capturas",
+  "m_32cec343a588a422ef05": "Buscar capturas",
+  "m_9694973e70d22a91c292": "Seleccionar todas",
+  "m_ebcc79dcbd99555d93fe": "No seleccionar ninguna",
+  "m_2ce9a2eb0b03b5c337fa": "Aplicar",
+  "m_d9a3a61361c8a44c2d65": "{arg0} de {arg1} seleccionadas",
+  "m_f9d809ff87f82ceec27e": "Seleccione una captura para usar esta acción.",
+  "m_f847c3fb60912f4fbbb1": "Esta acción funciona solo con una captura a la vez. Elija una captura en la barra de título.",
+  "m_50dd1f28b3f19f0518e7": "Elegir captura"
 }

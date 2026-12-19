@@ -1,10 +1,10 @@
 {
   "checkpoint": "1.7.0-release-catalogs-ready; zero-whole-app-source-and-catalog-findings",
   "catalogStatus": {
-    "stagingMessages": 7341,
+    "stagingMessages": 7353,
     "seedMessagesPerLocale": 29,
     "namespaces": {
-      "ui": 5492,
+      "ui": 5504,
       "direct": 41,
       "removed": 2022
     },
@@ -16,8 +16,8 @@
       "es",
       "zh-Hans"
     ],
-    "totalMessagesPerLocale": 7555,
-    "totalLocalizedMessages": 45330,
+    "totalMessagesPerLocale": 7567,
+    "totalLocalizedMessages": 45402,
     "allTargetTranslationsValidated": true,
     "wholeAppCatalogsComplete": true,
     "wholeAppIntegrationComplete": false
