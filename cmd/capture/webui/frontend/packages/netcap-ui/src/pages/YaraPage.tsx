@@ -38,7 +38,6 @@ import Grid from '@mui/material/GridLegacy';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import ShieldIcon from '@mui/icons-material/Shield';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 import Layout from '../components/Layout';
@@ -145,7 +144,7 @@ export default function YaraPage() {
   const hasRules = rules.length > 0;
 
   return (
-    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ p: 3 }}><Box sx={{ display: 'flex', alignItems: 'center', mb: 3, gap: 2 }}><ShieldIcon sx={{ fontSize: 32 }} /><Typography variant="h5">{i18nText("removed:m_cf9dce7499c811b57829")}</Typography></Box>{!available && (
+    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ p: 3 }}>{!available && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_48b14d0e9cbc3dcb961f", { ...__codeValues, code0: rawCode("noyara", __codeValues), code1: rawCode("libyara_x_capi", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
           </Alert>

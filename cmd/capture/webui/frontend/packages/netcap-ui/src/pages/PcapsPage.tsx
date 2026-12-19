@@ -566,10 +566,7 @@ export default function PCAPs() {
             learnHint={translate("ui:m_797541c9fcaea160befe")}
             sx={{ maxWidth: { xs: '100%', sm: 600 }, width: '100%' }} /></Box><Box display="flex" gap={{ xs: 1, sm: 2 }} alignItems="center" mb={2} flexWrap="wrap"><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_f321f4ba6e9740da7f60", { arg0: sortedFiles.length, arg1: files?.length || 0, arg2: searchQuery && i18nText("ui:m_13d214056478beb08303") })}
-          </Typography><Chip label={isMultiFile || status?.isServiceMode ? i18nText("ui:m_756494c0998a5b13f26b") : i18nText("ui:m_5a0e67cc698690f0f4e2")}
-            color="primary" 
-            size="small" 
-            variant="outlined" />{sortedFiles.length > 10 && (
+          </Typography>{sortedFiles.length > 10 && (
             <Box display="flex" alignItems="center" gap={1} ml="auto"><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_95a1150c2dd17b35d3b2")}
               </Typography><FormControl size="small" variant="outlined"><Select
