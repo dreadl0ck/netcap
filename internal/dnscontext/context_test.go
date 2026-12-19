@@ -46,6 +46,41 @@ func TestScopeTTLAndResponseValidity(t *testing.T) {
 	}
 }
 
+func TestNXDomainWindowAndOrdinalAreCausal(t *testing.T) {
+	tracker := New()
+	question := []*types.DNSQuestion{{Name: "missing.test", Type: 1, Class: 1}}
+	observeNX := func(at int64, ordinal uint64) {
+		tracker.ObserveOrdinal(&types.DNS{Timestamp: at - 1, ID: 9, SrcIP: "192.0.2.10", DstIP: "192.0.2.53", SrcPort: 41000, DstPort: 53, Questions: question}, "0/10", ordinal-1)
+		tracker.ObserveOrdinal(&types.DNS{Timestamp: at, ID: 9, QR: true, SrcIP: "192.0.2.53", DstIP: "192.0.2.10", SrcPort: 53, DstPort: 41000, ResponseCode: 3, Questions: question}, "0/10", ordinal)
+	}
+	observeNX(100, 2)
+	if got := tracker.NXDomainCount("0/10", "192.0.2.10", 100, 2); got != 1 {
+		t.Fatalf("count at event = %d", got)
+	}
+	if got := tracker.NXDomainCount("0/10", "192.0.2.10", 99, 2); got != 0 {
+		t.Fatal("future NXDOMAIN leaked into earlier timestamp")
+	}
+	if got := tracker.NXDomainCount("0/10", "192.0.2.10", 100, 1); got != 0 {
+		t.Fatal("later ordinal leaked into earlier snapshot")
+	}
+	observeNX(100+NXDomainWindowNS+1, 4)
+	if got := tracker.NXDomainCount("0/10", "192.0.2.10", 100+NXDomainWindowNS+1, 4); got != 1 {
+		t.Fatalf("expired window still counted old event: %d", got)
+	}
+}
+
+func TestLookupRecordsTTLEntropyAndPriorDNS(t *testing.T) {
+	tracker := New()
+	exchange(tracker, "0/10", "dga.example", "198.51.100.9", 100, 60)
+	got := tracker.Lookup("0/10", "192.0.2.10", "198.51.100.9", 101)
+	if !got.HasPriorDNS || got.TTL != 60 || got.Entropy <= 0 || TTLBucket(got.TTL, true) != 2 {
+		t.Fatalf("numerical context: %+v", got)
+	}
+	if absent := tracker.Lookup("0/10", "192.0.2.10", "198.51.100.8", 101); absent.HasPriorDNS || absent.Entropy != 0 {
+		t.Fatalf("absent context: %+v", absent)
+	}
+}
+
 func TestOverflowedPairingAgeNeverCreatesResolutionContext(t *testing.T) {
 	tracker := New()
 	questions := []*types.DNSQuestion{{Name: "example.test", Type: 1, Class: 1}}

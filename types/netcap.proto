@@ -531,6 +531,17 @@ message Connection {
   string SrcDeviceID = 89; // Source device key from identity known at or before AvailableInputPacketOrdinal.
   string DstDeviceID = 90; // Destination device key from identity known at or before AvailableInputPacketOrdinal.
   int64 AvailablePacketNS = 91; // Capture timestamp of the packet named by Checkpoint.AvailableInputPacketOrdinal. AvailableAtNS stays writer wall time.
+  ConnectionDNSContext DNSContext = 92; // Causal DNS summary at this snapshot. Field 92 avoids colliding with sibling v0.8 tags.
+}
+
+// Compact ML-ready DNS context observed at or before this Connection snapshot.
+// Names stay on DNSResolvedName; this message holds only bounded numerical signals.
+message ConnectionDNSContext {
+  bool HasPriorDNS = 1;          // Destination IP had a causal prior DNS answer for this client/scope before connection start.
+  int32 DNSTTLBucket = 2;        // 0 absent, 1 ttl=0, 2 1-60s, 3 61-300s, 4 301-3600s, 5 >3600s.
+  uint32 ResolvedTTL = 3;        // TTL seconds from the matching answer; 0 when absent.
+  double DNSQNameEntropy = 4;    // Shannon entropy of the resolved qname; 0 when absent.
+  int32 NXDomainHost300s = 5;    // Causal 300s rolling NXDOMAIN count for the source host at this snapshot.
 }
 
 message ConnectionProtocolCounts {

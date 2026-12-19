@@ -265,11 +265,13 @@ func (c *Collector) initialize(producer bool) (err error) {
 	if err = c.initNetworkDetection(); err != nil {
 		return fmt.Errorf("network detection: %w", err)
 	}
-	if c.config.DNSResolutionContext {
+	numerical := c.config.DecoderConfig != nil && c.config.DecoderConfig.ObservationProfile == packet.ProfileNumerical
+	if c.config.DNSResolutionContext || numerical {
 		c.dnsContext = dnscontext.New()
 	} else {
 		c.dnsContext = nil
 	}
+	packet.SetDNSContextTracker(c.dnsContext)
 	c.netcapLog.Println("initializing decoders... ")
 
 	if c.config.DecoderConfig.ExportMetrics {
