@@ -534,6 +534,9 @@ message Connection {
   ConnectionDNSContext DNSContext = 92; // Causal DNS summary at this snapshot. Field 92 avoids colliding with sibling v0.8 tags.
   ConnectionStreamingTLS StreamingTLS = 93; // Causal TLS handshake timing and numeric summaries observed so far.
   ConnectionStreamingHTTP StreamingHTTP = 94; // Causal HTTP/1 counters observed so far.
+  // Causal ICS/OT summaries observed so far. Nested protocol messages leave
+  // room for IEC-104, ENIP and S7 without taking another Connection tag.
+  ConnectionICS ICS = 95;
 }
 
 // Compact ML-ready DNS context observed at or before this Connection snapshot.
@@ -583,6 +586,27 @@ message ConnectionProtocolCounts {
   repeated ProtocolRecordCount Packet = 1;
   repeated ProtocolRecordCount CaptureFinal = 2;
   bool CaptureFinalAvailable = 3;
+}
+
+// Causal ICS/OT protocol evidence observed on a Connection snapshot.
+// Each nested message is updated as packets arrive; later protocols plug in
+// beside Modbus without changing the Connection field number.
+message ConnectionICS {
+  ConnectionModbus Modbus = 1;
+}
+
+// Causal Modbus summaries for one Connection observation.
+// Dataset feature names: modbus_req_count, modbus_resp_count,
+// modbus_write_count, modbus_write_ratio, modbus_exception_count,
+// unique_function_codes, register_span.
+message ConnectionModbus {
+  uint64 RequestCount = 1;         // Requests observed so far
+  uint64 ResponseCount = 2;        // Responses observed so far
+  uint64 WriteCount = 3;           // Write requests (FC 5, 6, 15, 16, 22, 23)
+  double WriteRatio = 4;           // WriteCount / RequestCount; 0 when RequestCount is 0
+  uint64 ExceptionCount = 5;       // Exception responses (function code >= 0x80)
+  uint32 UniqueFunctionCodes = 6;  // Distinct 7-bit function codes seen so far
+  uint32 RegisterSpan = 7;         // max_addr - min_addr across observed coil/register addresses
 }
 
 message ProtocolRecordCount {

@@ -141,5 +141,6 @@ func numericalConnection(c *types.Connection, key []byte) *types.Connection {
 		DNSContext:                  c.DNSContext,
 		StreamingTLS:                c.StreamingTLS,
 		StreamingHTTP:               c.StreamingHTTP,
+		ICS:                         c.ICS,
 	}
 }

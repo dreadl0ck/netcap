@@ -148,6 +148,9 @@ type connection struct {
 
 	// http reassembles HTTP/1 headers so snapshots can carry causal counters.
 	http *httpAssembly
+
+	// ics holds causal ICS/OT framing and counters for Connection snapshots.
+	ics *icsTracker
 }
 
 // atomicConnMap contains all connections and provides synchronized access.
@@ -574,6 +577,7 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	conn.NumPackets = connectionLegacyCounter(conn.NumPackets64, conn.Connection)
 	conn.AppPayloadSize = connectionLegacyCounter(conn.AppPayloadSize64, conn.Connection)
 	trackTCPStats(conn, p)
+	trackICS(conn, p)
 	conn.TotalSize64 += wireBytes
 	conn.TotalSize = connectionLegacyCounter(conn.TotalSize64, conn.Connection)
 
@@ -702,6 +706,7 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	newObservationEvidence(co, newConn.startedAt)
 	trackTCPStats(newConn, p)
 	trackObservation(newConn, p, newConn.startedAt, true)
+	trackICS(newConn, p)
 	if _, ok := apps["TOR"]; ok {
 		seedConnectionTor(newConn)
 	}

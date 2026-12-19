@@ -74,6 +74,7 @@ func reorient(conn *connection, source string) {
 	if conn.http != nil {
 		conn.http.client, conn.http.server = conn.http.server, conn.http.client
 	}
+	swapICS(conn)
 }
 
 // MaxConnectionPrefix bounds -connection-prefix.
