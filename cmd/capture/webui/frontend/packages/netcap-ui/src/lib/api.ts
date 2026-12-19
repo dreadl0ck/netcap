@@ -1431,6 +1431,7 @@ export interface InjectionAction {
 }
 
 export interface ConversationData {
+  directions?: { direction: 'client' | 'server'; length: number }[];
   srcIP: string;
   srcPort: string;
   dstIP: string;

@@ -388,6 +388,8 @@ func summarizeConnections(scan func(func(*types.Connection) error) error, backin
 
 // ConversationDataResponse contains the raw conversation data for a connection
 type ConversationDataResponse struct {
+	Directions []conversationRun `json:"directions,omitempty"`
+
 	SrcIP            string `json:"srcIP"`
 	SrcPort          string `json:"srcPort"`
 	DstIP            string `json:"dstIP"`
@@ -472,7 +474,8 @@ func (s *Server) handleConnectionConversation(w http.ResponseWriter, r *http.Req
 		response.FilePath = filePath
 		response.ConversationData = conversationData
 		response.TotalSize = totalSize
-		response.ChunkSize = len(conversationData)
+		response.ChunkSize = int(min(int64(limit), totalSize-offset))
+		response.Directions = conversationDirections(r.Context(), outDir, response)
 		response.HasMore = hasMore
 	} else {
 		response.ErrorMessage = "Conversation file not found. Make sure stream reassembly was enabled during capture."
@@ -569,7 +572,7 @@ func findConversationFilePath(outDir, srcIP, srcPort, dstIP, dstPort, protocol s
 		}
 		// Check if filename matches the connection identifier
 		// Note: CleanIdent produces dashes instead of colons
-		if strings.Contains(info.Name(), connIdent) {
+		if info.Name() == connIdent+".bin" {
 			foundPath = path
 			return filepath.SkipDir // Stop walking once found
 		}
@@ -592,7 +595,7 @@ func findConversationFilePath(outDir, srcIP, srcPort, dstIP, dstPort, protocol s
 			if info.IsDir() {
 				return nil
 			}
-			if strings.Contains(info.Name(), reverseIdent) {
+			if info.Name() == reverseIdent+".bin" {
 				foundPath = path
 				return filepath.SkipDir
 			}

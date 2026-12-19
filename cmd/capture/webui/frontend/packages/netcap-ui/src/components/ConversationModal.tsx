@@ -70,76 +70,22 @@ interface ConversationModalProps {
 
 interface ParsedSegment {
   data: Uint8Array;
-  isClient: boolean;
+  direction?: 'client' | 'server';
 }
-
-// ANSI color codes (mgutz/ansi uses extended format)
-const ANSI_RED = '\x1b[0;31m';
-const ANSI_BLUE = '\x1b[0;34m';
-const ANSI_RESET = '\x1b[0m';
 
 // Chunk size for pagination (16KB for faster initial load and reduced memory usage)
 const CHUNK_SIZE = 16 * 1024;
 
-// Parse ANSI-encoded conversation data into segments
-function parseConversationData(base64Data: string): ParsedSegment[] {
-  // Decode base64 to binary
-  const binaryString = atob(base64Data);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-
-  // Convert to string to parse ANSI codes
-  const text = new TextDecoder('latin1').decode(bytes);
-  
+function parseConversationData({ conversationData, directions }: ConversationData): ParsedSegment[] {
+  const bytes = Uint8Array.from(atob(conversationData), c => c.charCodeAt(0));
   const segments: ParsedSegment[] = [];
-  let currentColor = '';
-  let currentData: number[] = [];
-
-  let i = 0;
-  while (i < text.length) {
-    // Check for ANSI escape sequence
-    if (text.substring(i, i + 7) === ANSI_RED) {
-      // Save previous segment if any
-      if (currentData.length > 0) {
-        segments.push({
-          data: new Uint8Array(currentData),
-          isClient: currentColor === 'red',
-        });
-        currentData = [];
-      }
-      currentColor = 'red';
-      i += 7;
-    } else if (text.substring(i, i + 7) === ANSI_BLUE) {
-      // Save previous segment if any
-      if (currentData.length > 0) {
-        segments.push({
-          data: new Uint8Array(currentData),
-          isClient: currentColor === 'red',
-        });
-        currentData = [];
-      }
-      currentColor = 'blue';
-      i += 7;
-    } else if (text.substring(i, i + 4) === ANSI_RESET) {
-      i += 4;
-    } else {
-      // Regular character
-      currentData.push(text.charCodeAt(i));
-      i++;
-    }
+  let pos = 0;
+  for (const { direction, length } of directions ?? []) {
+    if (!Number.isInteger(length) || length <= 0 || pos + length > bytes.length) return [{ data: bytes }];
+    segments.push({ data: bytes.subarray(pos, pos + length), direction });
+    pos += length;
   }
-
-  // Save final segment
-  if (currentData.length > 0) {
-    segments.push({
-      data: new Uint8Array(currentData),
-      isClient: currentColor === 'red',
-    });
-  }
-
-  return segments;
+  return pos === bytes.length ? segments : [{ data: bytes }];
 }
 
 // Convert byte to hex string
@@ -159,7 +105,7 @@ interface HexRow {
   offset: number;
   hexBytes: string[];
   asciiChars: string[];
-  isClient: boolean;
+  direction: ParsedSegment['direction'];
 }
 
 function generateHexRows(segments: ParsedSegment[], baseOffset: number): HexRow[] {
@@ -179,7 +125,6 @@ function generateHexRows(segments: ParsedSegment[], baseOffset: number): HexRow[
           asciiChars.push(byteToAscii(data[i + j]));
         } else {
           hexBytes.push('  ');
-          asciiChars.push(' ');
         }
       }
 
@@ -187,10 +132,10 @@ function generateHexRows(segments: ParsedSegment[], baseOffset: number): HexRow[
         offset,
         hexBytes,
         asciiChars,
-        isClient: segment.isClient,
+        direction: segment.direction,
       });
 
-      offset += 16;
+      offset += asciiChars.length;
     }
   }
 
@@ -222,6 +167,11 @@ export default function ConversationModal({
   const __uiLocale = useUILocale();
   const api = useMemo(() => apiForCapture(defaultApi, captureId), [captureId]);
   const theme = useTheme();
+  const directionStyle = (direction: HexRow['direction']) => {
+    if (!direction) return { color: 'text.primary', bgcolor: 'transparent' };
+    const palette = direction === 'client' ? 'error' : 'primary';
+    return { color: `${palette}.main`, bgcolor: alpha(theme.palette[palette].main, 0.08) };
+  };
   const isMobile = useIsMobile();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<UIMessageText | null>(null);
@@ -309,7 +259,7 @@ export default function ConversationModal({
         setLoading(false);
       }
     },
-    [srcIP, srcPort, dstIP, dstPort, protocol, isNetworkLayer, __uiLocale]
+    [api, srcIP, srcPort, dstIP, dstPort, protocol, isNetworkLayer, __uiLocale]
   );
 
   // Load initial chunk when modal opens
@@ -416,9 +366,8 @@ export default function ConversationModal({
     if (!currentChunk || !currentChunk.exists || !currentChunk.conversationData) {
       return [];
     }
-    const segments = parseConversationData(currentChunk.conversationData);
-    return generateHexRows(segments, currentOffset);
-  }, [currentChunk, currentOffset]);
+    return generateHexRows(parseConversationData(currentChunk), currentChunk.offset);
+  }, [currentChunk]);
 
   return (
     <Dialog open={open}
@@ -507,10 +456,7 @@ export default function ConversationModal({
                     <Box key={row.offset}
                       component="span"
                       sx={{
-                        bgcolor: row.isClient
-                          ? alpha(theme.palette.error.main, 0.08)
-                          : alpha(theme.palette.primary.main, 0.08),
-                        color: row.isClient ? 'error.main' : 'primary.main',
+                        ...directionStyle(row.direction),
                         display: 'inline',
                       }}>{text}</Box>
                   );
@@ -534,15 +480,13 @@ export default function ConversationModal({
                       gap: 2,
                       py: 0.25,
                       px: 1,
-                      bgcolor: row.isClient
-                        ? alpha(theme.palette.error.main, 0.08)
-                        : alpha(theme.palette.primary.main, 0.08),
-                      borderLeft: '3px solid', borderColor: row.isClient ? 'error.main' : 'primary.main',
+                      ...directionStyle(row.direction),
+                      borderLeft: '3px solid', borderColor: row.direction ? 'currentColor' : 'transparent',
                     }}>{/* Offset - hidden on mobile */}<Box sx={{ color: 'text.secondary', minWidth: '60px', display: { xs: 'none', sm: 'block' } }}>{row.offset.toString(16).padStart(8, '0')}</Box>{/* Hex bytes (split into two groups of 8) */}<Box sx={{ display: 'flex', gap: { xs: 1, sm: 2 }, minWidth: { xs: 'auto', sm: '400px' }, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}><Box sx={{ display: 'flex', gap: 0.5 }}>{row.hexBytes.slice(0, 8).map((hex, i) => (
                           <Box key={i} sx={{ minWidth: '20px' }}>{hex}</Box>
                         ))}</Box><Box sx={{ display: 'flex', gap: 0.5 }}>{row.hexBytes.slice(8, 16).map((hex, i) => (
                           <Box key={i} sx={{ minWidth: '20px' }}>{hex}</Box>
-                        ))}</Box></Box>{/* ASCII representation */}<Box sx={{ color: row.isClient ? 'error.main' : 'primary.main' }}>{row.asciiChars.join('')}</Box></Box>
+                        ))}</Box></Box>{/* ASCII representation */}<Box>{row.asciiChars.join('')}</Box></Box>
                 ))}{hexRows.length === 0 && !loading && (
                   <Typography variant="body2" color="text.secondary" align="center">
                     {i18nText("ui:m_70fd721fb86eba26e4dd")}
