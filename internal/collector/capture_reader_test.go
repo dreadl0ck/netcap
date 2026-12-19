@@ -98,7 +98,7 @@ func scanInputBytes(t *testing.T, data []byte, ng, process bool) (CaptureInputRe
 			return true
 		}
 	}
-	walkCaptureInput(context.Background(), r, &report, visit)
+	walkCaptureInput(context.Background(), r, &report, false, visit)
 	report.result()
 	return report, packets, infos
 }

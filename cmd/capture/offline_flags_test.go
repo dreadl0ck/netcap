@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestAllowPartialInputFlag(t *testing.T) {
+	cmd := &cli.Command{Flags: GetFlags(), Action: func(_ context.Context, c *cli.Command) error {
+		setFlagsFromContext(c)
+		if !flagAllowPartialInput {
+			t.Fatal("allow-partial-input was not set")
+		}
+		return nil
+	}}
+	if err := cmd.Run(context.Background(), []string{"capture", "--read", "fixture.pcap", "--allow-partial-input"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOfflineHTTPOptIn(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

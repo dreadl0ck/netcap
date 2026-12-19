@@ -34,6 +34,7 @@ var (
 	flagGenerateElasticIndices         bool
 	flagInput                          string
 	flagMergePCAPNGSections            bool
+	flagAllowPartialInput              bool
 	flagMetricsAddr                    string
 	flagOutDir                         string
 	flagTimeout                        time.Duration
@@ -194,6 +195,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagGenerateElasticIndices = c.Bool("gen-elastic-indices")
 	flagInput = c.String("read")
 	flagMergePCAPNGSections = c.Bool("pcapng-merge-sections")
+	flagAllowPartialInput = c.Bool("allow-partial-input")
 	flagMetricsAddr = c.String("metrics")
 	flagOutDir = c.String("out")
 	flagTimeout = c.Duration("timeout")

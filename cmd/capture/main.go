@@ -888,6 +888,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	// init collector
 	coll := collector.New(collector.Config{
 		MergePCAPNGSections:        flagMergePCAPNGSections,
+		AllowPartialInput:          flagAllowPartialInput,
 		NetworkDetection:           flagNetworkDetection,
 		DNSResolutionContext:       flagDNSResolutionContext,
 		NetworkDetectionConfig:     flagNetworkDetectionConfig,
@@ -1273,6 +1274,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			coll = collector.New(collector.Config{
 				ReleaseCaches:              fileIdx+1 < len(inputFiles),
 				MergePCAPNGSections:        flagMergePCAPNGSections,
+				AllowPartialInput:          flagAllowPartialInput,
 				NetworkDetection:           flagNetworkDetection,
 				DNSResolutionContext:       flagDNSResolutionContext,
 				NetworkDetectionConfig:     flagNetworkDetectionConfig,

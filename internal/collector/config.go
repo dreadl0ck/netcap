@@ -81,6 +81,7 @@ var DefaultConfigDPI = Config{
 type Config struct {
 	ReleaseCaches          bool // Drop decoder caches before handing off to another job.
 	MergePCAPNGSections    bool
+	AllowPartialInput      bool // Accept a truncated trailing record at EOF and keep the valid prefix.
 	NetworkDetection       bool
 	DNSResolutionContext   bool
 	NetworkDetectionConfig string
