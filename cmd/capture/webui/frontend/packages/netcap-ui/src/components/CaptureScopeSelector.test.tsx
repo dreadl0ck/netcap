@@ -5,7 +5,7 @@ import { SWRConfig } from 'swr';
 import { NetcapProvider } from '../providers/NetcapProvider';
 import CaptureScopeSelector from './CaptureScopeSelector';
 import { CaptureChips, SingleCaptureAction, SingleCaptureAlert } from './CaptureChips';
-import { getCaptureScope, openCaptureSelector, setCaptureScope } from '../lib/captureSelection';
+import { getCaptureScope, openCaptureSelector, setCaptureScope, setSelectedSession } from '../lib/captureSelection';
 import { SingleCaptureRequiredError, type FileInfo } from '../lib/api';
 import { initializeI18n } from '../lib/i18n';
 
@@ -13,7 +13,7 @@ const file = (id: string, name: string, extra: Partial<FileInfo> = {}): FileInfo
 const a = file('id-a', 'alpha.pcap'), b = file('id-b', 'bravo.pcap'), c = file('id-c', 'charlie.pcap');
 
 beforeEach(() => { initializeI18n({ locale: 'en' }); window.sessionStorage.clear(); window.localStorage.clear(); });
-afterEach(() => { cleanup(); setCaptureScope({ mode: 'single', ids: [] }); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); setCaptureScope({ mode: 'single', ids: [] }); setSelectedSession(null); vi.restoreAllMocks(); });
 
 function mount(files: FileInfo[], api: object = {}) {
   let active = files[0]?.path ?? '';
@@ -96,6 +96,38 @@ it('stays in the header with one capture and drops captures that no longer exist
   const menu = await screen.findByRole('menu');
   expect(within(menu).getByRole('menuitem', { name: 'All captures (1)' })).not.toHaveAttribute('aria-disabled');
   expect(within(menu).getByRole('menuitem', { name: 'Custom selection…' })).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('combines a service visitor\'s captures when the URL names no session', async () => {
+  mount([a, b], { getStatus: async () => ({ activeInputFile: '', isServiceMode: true }) });
+  await waitFor(() => expect(trigger()).toHaveTextContent('All captures (2)'));
+  await waitFor(() => expect(getCaptureScope()).toEqual({ mode: 'all', ids: [] }));
+  expect(window.localStorage.getItem('netcap.captureScope')).toBeNull();
+});
+
+it('treats a service URL session as the single selection and drops it for all or custom', async () => {
+  setCaptureScope({ mode: 'all', ids: [] });
+  setSelectedSession('session-b');
+  mount([a, b], { getStatus: async () => ({ activeInputFile: b.path, isServiceMode: true }) });
+  await waitFor(() => expect(trigger()).toHaveTextContent('bravo.pcap'));
+  await waitFor(() => expect(getCaptureScope().mode).toBe('single'));
+  const user = userEvent.setup();
+  await user.click(trigger());
+  await user.click(await screen.findByRole('menuitem', { name: 'All captures (2)' }));
+  expect(new URLSearchParams(window.location.search).has('sessionId')).toBe(false);
+  await waitFor(() => expect(trigger()).toHaveTextContent('All captures (2)'));
+  expect(getCaptureScope()).toEqual({ mode: 'all', ids: [] });
+
+  setSelectedSession('session-b');
+  await waitFor(() => expect(trigger()).toHaveTextContent('bravo.pcap'));
+  await user.click(trigger());
+  await user.click(await screen.findByRole('menuitem', { name: 'Custom selection…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Select captures' });
+  await user.click(within(dialog).getByRole('checkbox', { name: 'alpha.pcap' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+  expect(new URLSearchParams(window.location.search).has('sessionId')).toBe(false);
+  expect(getCaptureScope()).toEqual({ mode: 'set', ids: ['id-a', 'id-b'] });
+  await waitFor(() => expect(trigger()).toHaveTextContent('2 captures'));
 });
 
 it('lists row captures, gates single-capture actions and explains a 409', async () => {

@@ -22,7 +22,6 @@ it('leaves single-capture requests unchanged outside service mode and adds the s
 });
 
 it('sends scope=all and one scope per capture for multi selections, without the session', () => {
-  setSelectedSession('visitor-a');
   setCaptureScope({ mode: 'all', ids: [] });
   const all = scopeCaptureURL('/api/hosts?scope=current');
   expect(scopes(all)).toEqual(['all']);
@@ -31,8 +30,16 @@ it('sends scope=all and one scope per capture for multi selections, without the 
   expect(getCaptureScope().ids).toEqual(['a', 'b']);
   expect(scopes(scopeCaptureURL(`${origin}/api/connections?limit=5`))).toEqual(['a', 'b']);
   // Server state describes the active capture whatever the selection.
+  expect(scopeCaptureURL('/api/status')).toBe('/api/status');
+});
+
+it('lets a URL session override a stored multi selection', () => {
+  setCaptureScope({ mode: 'all', ids: [] });
+  setSelectedSession('visitor-a');
+  const single = new URL(scopeCaptureURL('/api/hosts'));
+  expect(single.searchParams.get('sessionId')).toBe('visitor-a');
+  expect(single.searchParams.getAll('scope')).toEqual([]);
   expect(new URL(scopeCaptureURL('/api/status')).searchParams.get('sessionId')).toBe('visitor-a');
-  expect(scopes(scopeCaptureURL('/api/status'))).toEqual([]);
 });
 
 it('keeps an explicit capture in the URL and pins a row capture', () => {

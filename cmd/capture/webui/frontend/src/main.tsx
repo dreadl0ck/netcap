@@ -33,7 +33,7 @@ import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import SearchIcon from '@mui/icons-material/Search';
 import ShieldIcon from '@mui/icons-material/Shield';
 import { ReactRouterNetcapProvider } from '@dreadl0ck/netcap-ui/adapters/react-router';
-import { api, getBackendUrl } from '@dreadl0ck/netcap-ui/lib';
+import { api, captureScopeKey, getBackendUrl, isMultiCaptureScope, subscribeCaptureScope } from '@dreadl0ck/netcap-ui/lib';
 import { ConnectionOverlay, DatabaseBootstrap, DemoNotice } from '@dreadl0ck/netcap-ui/components';
 import useSWR, { mutate as globalMutate } from 'swr';
 import { AppRoutes } from './routes';
@@ -76,7 +76,9 @@ const CAPTURE_DATA_PATHS = new Set([
 function CaptureDataRoutes() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const needsCapture = CAPTURE_DATA_PATHS.has(pathname.toLowerCase().replace(/\/+$/, '')) && !new URLSearchParams(search).get('sessionId');
+  // A stored multi selection (all or custom) needs no session; a fresh visitor gets a sample.
+  React.useSyncExternalStore(subscribeCaptureScope, captureScopeKey, captureScopeKey);
+  const needsCapture = CAPTURE_DATA_PATHS.has(pathname.toLowerCase().replace(/\/+$/, '')) && !new URLSearchParams(search).get('sessionId') && !isMultiCaptureScope();
   const { data: status } = useSWR(needsCapture ? 'capture-route-status' : null, () => api.getStatus());
   const { data: files, error } = useSWR(needsCapture && status?.isServiceMode ? 'capture-route-inputs' : null, () => api.getInputFiles());
 

@@ -23,8 +23,8 @@ import type { FileInfo } from '../lib/api';
 import { usePresentationSWR as useSWR } from '../lib/i18n';
 import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import {
-  bumpCaptureRevision, captureScopeKey, getCaptureScope, isCaptureSwitching, setCaptureScope, setCaptureSwitching,
-  subscribeCaptureScope, subscribeCaptureSwitching, type CaptureScopeMode,
+  bumpCaptureRevision, captureScopeKey, getCaptureScope, isCaptureSwitching, selectedSession, setCaptureScope, setCaptureSwitching,
+  setSelectedSession, subscribeCaptureScope, subscribeCaptureSwitching, subscribeSelectedSession, type CaptureScopeMode,
 } from '../lib/captureSelection';
 import { useNetcapApi } from './useNetcapApi';
 
@@ -79,12 +79,24 @@ export function useCaptureSelection(): CaptureSelection {
   const known = Array.isArray(inputFiles);
   const ids = useMemo(() => scope.mode !== 'set' ? []
     : known ? scope.ids.filter(id => multiFiles.some(file => file.id === id)) : [...scope.ids], [scope, known, multiFiles]);
-  const mode: CaptureScopeMode = scope.mode === 'set' && ids.length === 0 ? 'single' : scope.mode;
+  const urlSession = useSyncExternalStore(subscribeSelectedSession, selectedSession, () => null);
+  const stored: CaptureScopeMode = scope.mode === 'set' && ids.length === 0 ? 'single' : scope.mode;
+  // A URL session is the one selected capture. Without one, service mode has
+  // no single capture to show, so the visitor's captures are combined.
+  const mode: CaptureScopeMode = urlSession ? 'single'
+    : serviceMode && stored === 'single' && multiFiles.length > 0 ? 'all' : stored;
 
   // Drop captures that no longer exist so requests stop naming them.
   useEffect(() => {
     if (known && scope.mode === 'set' && ids.length !== scope.ids.length) setCaptureScope({ mode: ids.length ? 'set' : 'single', ids }, { persistLocal: !serviceMode });
   }, [known, scope, ids, serviceMode]);
+
+  // Store what the service-mode selection resolved to, so a later page without
+  // a URL session keeps it instead of picking a capture.
+  useEffect(() => {
+    if (!serviceMode || mode === scope.mode) return;
+    if (mode === 'single' || mode === 'all') setCaptureScope({ mode, ids: [] });
+  }, [serviceMode, mode, scope]);
 
   const active = findCapture(files, status?.activeInputFile) ?? null;
   const selected = mode === 'all' ? multiFiles : mode === 'set' ? multiFiles.filter(file => ids.includes(file.id)) : active ? [active] : [];
@@ -103,8 +115,15 @@ export function useCaptureSelection(): CaptureSelection {
     }
   }, [api, mutate, serviceMode]);
 
-  const selectAll = useCallback(() => setCaptureScope({ mode: 'all', ids: [] }, { persistLocal: !serviceMode }), [serviceMode]);
-  const selectSet = useCallback((next: string[]) => setCaptureScope({ mode: next.length ? 'set' : 'single', ids: next }, { persistLocal: !serviceMode }), [serviceMode]);
+  // A multi selection drops the URL session, which would otherwise win.
+  const selectAll = useCallback(() => {
+    setCaptureScope({ mode: 'all', ids: [] }, { persistLocal: !serviceMode });
+    setSelectedSession(null);
+  }, [serviceMode]);
+  const selectSet = useCallback((next: string[]) => {
+    setCaptureScope({ mode: next.length ? 'set' : 'single', ids: next }, { persistLocal: !serviceMode });
+    if (next.length) setSelectedSession(null);
+  }, [serviceMode]);
 
   return { mode, ids, isMulti: mode !== 'single', active, files, multiFiles, selected, switching, serviceMode, select, selectAll, selectSet };
 }

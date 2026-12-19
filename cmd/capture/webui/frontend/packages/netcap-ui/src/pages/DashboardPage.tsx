@@ -36,6 +36,7 @@ import DashboardViewTabs, { OVERVIEW_VIEW_ID } from '../components/DashboardView
 import { useCaptureSelection, useNetcapApi, useNetcapRouter } from '../hooks';
 
 import { DashboardApiError, type Dashboard } from '../lib/api';
+import { isMultiCaptureScope } from '../lib/captureSelection';
 import { translate as i18nText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 
@@ -63,10 +64,11 @@ export default function DashboardPage() {
 
   // Charts follow the title bar selection: 'current' is rewritten to the
   // selected captures by the API client. A service landing without a session
-  // has no single capture, so it aggregates every visible one.
-  const selection = useCaptureSelection();
+  // has no single capture, so it aggregates every visible one, also before the
+  // selection has stored that.
+  useCaptureSelection();
   const sessionId = typeof router.query.sessionId === 'string' ? router.query.sessionId : undefined;
-  const scope = !selection.isMulti && status?.isServiceMode && !sessionId ? 'all' : 'current';
+  const scope = !isMultiCaptureScope() && status?.isServiceMode && !sessionId ? 'all' : 'current';
 
   // Active tab/view (persisted across reloads).
   const [activeView, setActiveView] = useState<string>(() => {

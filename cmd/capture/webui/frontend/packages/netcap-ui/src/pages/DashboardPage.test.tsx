@@ -4,7 +4,7 @@ import { SWRConfig } from 'swr';
 import { NetcapProvider } from '../providers/NetcapProvider';
 import { CommunityIDFilterProvider } from '../contexts/CommunityIDFilterContext';
 import DashboardPage from './DashboardPage';
-import { setCaptureScope } from '../lib/captureSelection';
+import { getCaptureScope, scopeCaptureURL, setCaptureScope } from '../lib/captureSelection';
 import { initializeI18n, translate } from '../lib/i18n';
 import type { FileInfo } from '../lib/api';
 
@@ -36,7 +36,17 @@ it('drives the Dashboard from the global capture selection instead of an in-page
   expect(screen.getByTestId('overview-scope')).toHaveTextContent('current');
   cleanup();
   setCaptureScope({ mode: 'single', ids: [] });
-  // A service landing without a session has no single capture and aggregates.
+  // A service landing without a session has no single capture and aggregates:
+  // explicitly at first, then through the stored 'all' selection.
   mount(<DashboardPage />, { getStatus: async () => ({ isServiceMode: true, activeInputFile: '' }) });
+  await waitFor(() => expect(getCaptureScope()).toEqual({ mode: 'all', ids: [] }));
+  expect(screen.getByTestId('overview-scope')).toHaveTextContent('current');
+  expect(new URL(scopeCaptureURL('/api/stats')).searchParams.getAll('scope')).toEqual(['all']);
+});
+
+it('aggregates a service landing before the selection is stored', async () => {
+  let status: (value: object) => void = () => {};
+  mount(<DashboardPage />, { getStatus: () => new Promise(resolve => { status = resolve; }), getInputFiles: () => new Promise(() => {}) });
+  act(() => status({ isServiceMode: true, activeInputFile: '' }));
   await waitFor(() => expect(screen.getByTestId('overview-scope')).toHaveTextContent('all'));
 });

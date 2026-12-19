@@ -2,7 +2,10 @@ const captureEndpoints = /^\/api\/(?:status$|stats$|audit-stats$|showcase-story$
 // Server state that always describes the one active capture, whatever the selection.
 const activeCaptureState = /^\/api\/(?:status|config)$/;
 
-/** 'single' is the active capture, 'all' every completed capture, 'set' the captures in `ids` (FileInfo.id). */
+/**
+ * 'single' is the active capture, 'all' every completed capture, 'set' the captures in `ids` (FileInfo.id).
+ * A `sessionId` in the page URL is a single selection and overrides a stored multi one.
+ */
 export type CaptureScopeMode = 'single' | 'all' | 'set';
 export interface CaptureScope { readonly mode: CaptureScopeMode; readonly ids: readonly string[] }
 
@@ -92,13 +95,21 @@ export function selectedSession(): string | null {
   return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sessionId');
 }
 
+/** Notifies on history navigation; setSelectedSession dispatches one too. */
+export function subscribeSelectedSession(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('popstate', listener);
+  return () => window.removeEventListener('popstate', listener);
+}
+
 /**
  * Adds the selected capture scope to a capture endpoint URL.
  *
  * `captureId` pins one capture (a row's own), sent as `scope=<id>`. Otherwise a
  * multi selection sends `scope=all` or one `scope=<id>` per capture, and a single
  * selection the service-mode sessionId. An explicit sessionId, inputFile or
- * non-current scope in the URL always wins.
+ * non-current scope in the URL always wins, and so does a sessionId in the
+ * page URL: it names the one selected capture.
  */
 export function scopeCaptureURL(input: string, captureId?: string): string {
   if (typeof window === 'undefined') return input;
@@ -113,13 +124,13 @@ export function scopeCaptureURL(input: string, captureId?: string): string {
     return url.href;
   }
   if (explicitScope) return input;
-  if (current.mode !== 'single' && !explicitCapture && !activeCaptureState.test(url.pathname)) {
+  const id = selectedSession();
+  if (current.mode !== 'single' && !id && !explicitCapture && !activeCaptureState.test(url.pathname)) {
     url.searchParams.delete('scope');
     if (current.mode === 'all') url.searchParams.set('scope', 'all');
     else current.ids.forEach(id => url.searchParams.append('scope', id));
     return url.href;
   }
-  const id = selectedSession();
   if (!id) return input;
   const explicit = url.searchParams.get('sessionId');
   if (explicit && explicit !== id) return input;
