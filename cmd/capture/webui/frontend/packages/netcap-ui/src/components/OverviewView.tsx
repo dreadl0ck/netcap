@@ -4,7 +4,10 @@
  * License: GNU General Public License v3.0
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import DownloadIcon from '@mui/icons-material/Download';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -27,6 +30,7 @@ import { useNetcapApi } from '../hooks';
 import { useMultiCapture } from './CaptureChips';
 
 import { DataChart } from './DataChart';
+import { chartText } from '../lib/displayChart';
 import { ShowcaseStory } from './ShowcaseStory';
 import StatBox, { StatBoxGrid } from './StatBox';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
@@ -46,6 +50,8 @@ interface Props {
 }
 
 export default function OverviewView({ scope }: Props) {
+  // Tile mode: the card carries the title and the download button.
+  const [mapDetails, setMapDetails] = useState<{ note: string; save: () => void }>();
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const multi = useMultiCapture();
@@ -123,8 +129,8 @@ export default function OverviewView({ scope }: Props) {
         <StatBox icon={<PublicIcon color="info" />} label={i18nText("ui:m_8d0f39c8c61ddd849518")} value={totalAuditRecords} />
         <StatBox icon={<TerminalIcon color="success" />} label={i18nText("ui:m_645dd13a0d169310324b")} value={logFiles?.length || 0} />
       </StatBoxGrid>{totalAuditRecords > 0 && (
-        <Card data-testid="overview-geo-map" sx={MAP_CARD_SX(canvas)}><CardContent sx={MAP_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography></Box><Box sx={{ flex: 1, minHeight: 0 }}><DataChart key={scope}
-                  src={geoSrc}
+        <Card data-testid="overview-geo-map" sx={MAP_CARD_SX(canvas)}><CardContent sx={MAP_CONTENT_SX}><Box display="flex" alignItems="center" gap={1} mb={1}><PublicIcon color="primary" fontSize="small" /><Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{i18nText("ui:m_0715ed77873d72a3b553")}</Typography>{mapDetails && <Tooltip title={chartText(getUILocale(), 'Save as Image')}><IconButton size="small" sx={{ my: -0.75 }} onClick={mapDetails.save}><DownloadIcon fontSize="small" /></IconButton></Tooltip>}</Box><Box sx={{ flex: 1, minHeight: 0 }}><DataChart key={scope}
+                  src={geoSrc} onDetails={setMapDetails}
                   style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
                   title={i18nText("ui:m_26416df1cb50ccf4334b")} /></Box></CardContent></Card>
       )}</Box>
