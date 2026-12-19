@@ -183,9 +183,12 @@ export default function DashboardPage() {
 
   // Build the tab list, filtering out overview placeholder.
   const userDashboards: Dashboard[] = useMemo(() => dashboards || [], [dashboards]);
+  // Overview fills the window so its map takes the remaining height; custom
+  // dashboards keep their grid's natural height.
+  const overview = activeView === OVERVIEW_VIEW_ID;
 
   return (
-    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")}><Stack spacing={2}><DashboardViewTabs dashboards={userDashboards}
+    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")} fill={overview}><Stack spacing={2} sx={overview ? { flex: 1 } : undefined}><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
           onSelect={setActiveView}
           onCreate={openCreate}
@@ -196,7 +199,7 @@ export default function DashboardPage() {
             action={<Button color="inherit" size="small" onClick={() => mutateDashboards()}>{i18nText("ui:m_3c4b66117cf7e2a0bf82")}</Button>}>{noOutDir ? i18nText("ui:m_3753827162223ed0ea2b") : i18nText("ui:m_07c32a8c753fc494832c", { arg0: describeError(dashboardsError) })}</Alert>
         )}{i18nRenderText(actionError) && (
           <Alert severity="error" onClose={() => setActionError(null)}>{i18nRenderText(actionError)}</Alert>
-        )}{activeView === OVERVIEW_VIEW_ID ? (
+        )}{overview ? (
           <OverviewView scope={scope} />
         ) : (
           <CustomDashboardView dashboardId={activeView}
