@@ -419,9 +419,11 @@ export interface LayoutProps {
   headerAction?: React.ReactNode;
   /** Optional top padding override; by default content starts below the measured app bar */
   topPadding?: string | { xs?: string; sm?: string; md?: string; lg?: string };
+  /** Stretch main to the window height as a flex column, so a child with flex: 1 takes the remaining space. */
+  fill?: boolean;
 }
 
-export function Layout({ children, title, headerAction, topPadding }: LayoutProps) {
+export function Layout({ children, title, headerAction, topPadding, fill = false }: LayoutProps) {
   const t = useTranslate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1003,7 +1005,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
   );
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box sx={{ display: 'flex', minHeight: fill ? '100dvh' : undefined }}>
       <AppBar
         ref={appBarRef}
         position="fixed"
@@ -1124,6 +1126,7 @@ export function Layout({ children, title, headerAction, topPadding }: LayoutProp
           minWidth: 0,
           overflowX: 'hidden',
           pt: defaultTopPadding,
+          ...(fill && { display: 'flex', flexDirection: 'column' }),
         }}
       >
         <CommunityIDFilterBar />

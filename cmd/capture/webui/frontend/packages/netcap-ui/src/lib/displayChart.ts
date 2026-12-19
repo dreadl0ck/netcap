@@ -163,7 +163,9 @@ export function chartOptions(c: DisplayChart, mode: AppearanceMode, locale: stri
         label:{...label,show:true},categories:groups.map(g=>({name:tr(g)})),data,
         links:c.field?data.slice(1).map((_,i)=>({source:i,target:i+1})):c.links??[]}]};
     }
-    case 'geo': return {...base,geo:{map:'world',roam:true,top,bottom,itemStyle:{areaColor:colors.surface,borderColor:colors.muted}},
+    // All four edges plus preserveAspect scale the map to the largest box that
+    // fits; with only top/bottom ECharts derives the width from the height.
+    case 'geo': return {...base,geo:{map:'world',roam:true,top,bottom,left:8,right:8,preserveAspect:'contain',itemStyle:{areaColor:colors.surface,borderColor:colors.muted}},
       series:[{type:'effectScatter',coordinateSystem:'geo',name,data:points.map(item),symbolSize:(a:number[])=>Math.min(40,5+Math.sqrt(a[2]))}]};
     case 'bar3d': case 'scatter3d': {
       const axis=(key?:string,data?:string[])=>({name:tr(key),type:data?'category':'value',data,axisLabel:label,nameTextStyle:label});
