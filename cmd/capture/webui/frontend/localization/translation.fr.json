@@ -7342,7 +7342,19 @@
       "removed:m_57a3024bca714fdd9623": "Connecté à {arg0} {arg1} (MCP {arg2}).",
       "removed:m_acc10d04cac82d78f0e0": "Les clients IA locaux se connectent ici tant que NETCAP Pro est ouvert.",
       "removed:m_1e01679af78173b4d357": "Les clients connectés peuvent lire les secrets extraits et les chemins de capture, lancer des réanalyses et modifier les règles. Ne connectez que des clients de confiance.",
-      "removed:m_3a58a084f3d04d55da89": "Envoyé comme jeton Bearer. Gardez-le privé."
+      "removed:m_3a58a084f3d04d55da89": "Envoyé comme jeton Bearer. Gardez-le privé.",
+      "ui:m_8994a9f4ac87211b4caf": "Toutes les captures ({arg0})",
+      "ui:m_cd90dd5231e2d5f29441": "Sélection personnalisée…",
+      "ui:m_6f38232f5c44f23727b6": "{arg0, plural, one {# capture} other {# captures}}",
+      "ui:m_d8976b5633fd13d7d957": "Sélectionner des captures",
+      "ui:m_32cec343a588a422ef05": "Rechercher des captures",
+      "ui:m_9694973e70d22a91c292": "Tout sélectionner",
+      "ui:m_ebcc79dcbd99555d93fe": "Ne rien sélectionner",
+      "ui:m_2ce9a2eb0b03b5c337fa": "Appliquer",
+      "ui:m_d9a3a61361c8a44c2d65": "{arg0} sur {arg1} sélectionnées",
+      "ui:m_f9d809ff87f82ceec27e": "Sélectionnez une seule capture pour utiliser cette action.",
+      "ui:m_f847c3fb60912f4fbbb1": "Cette action ne fonctionne que sur une capture à la fois. Choisissez une seule capture dans la barre de titre.",
+      "ui:m_50dd1f28b3f19f0518e7": "Choisir une capture"
     }
   },
   "sourceMessages": {
@@ -14686,7 +14698,19 @@
     "removed:m_57a3024bca714fdd9623": "Connected to {arg0} {arg1} (MCP {arg2}).",
     "removed:m_acc10d04cac82d78f0e0": "Local AI clients connect here while NETCAP Pro is open.",
     "removed:m_1e01679af78173b4d357": "Connected clients can read extracted secrets and capture paths, start reanalysis and change rules. Connect only clients you trust.",
-    "removed:m_3a58a084f3d04d55da89": "Sent as a Bearer token. Keep it private."
+    "removed:m_3a58a084f3d04d55da89": "Sent as a Bearer token. Keep it private.",
+    "ui:m_8994a9f4ac87211b4caf": "All captures ({arg0})",
+    "ui:m_cd90dd5231e2d5f29441": "Custom selection…",
+    "ui:m_6f38232f5c44f23727b6": "{arg0, plural, one {# capture} other {# captures}}",
+    "ui:m_d8976b5633fd13d7d957": "Select captures",
+    "ui:m_32cec343a588a422ef05": "Search captures",
+    "ui:m_9694973e70d22a91c292": "Select all",
+    "ui:m_ebcc79dcbd99555d93fe": "Select none",
+    "ui:m_2ce9a2eb0b03b5c337fa": "Apply",
+    "ui:m_d9a3a61361c8a44c2d65": "{arg0} of {arg1} selected",
+    "ui:m_f9d809ff87f82ceec27e": "Select one capture to use this action.",
+    "ui:m_f847c3fb60912f4fbbb1": "This action works on one capture at a time. Pick one capture in the title bar.",
+    "ui:m_50dd1f28b3f19f0518e7": "Pick capture"
   },
   "provenance": [
     {

@@ -188,6 +188,9 @@
     },
     "Privacy": {
       "nl": "Dutch loanword privacy"
+    },
+    "{arg0, plural, one {# capture} other {# captures}}": {
+      "fr": "French networking noun capture"
     }
   },
   "unchanged": {

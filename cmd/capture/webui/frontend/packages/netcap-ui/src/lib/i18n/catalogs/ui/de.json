@@ -5490,5 +5490,17 @@
   "m_d66491a4c5453a34f601": "Schematische Verbindungen, keine gemessenen Paketbeziehungen.",
   "m_17024e417e3bb3d65d99": "Lädt alle Datensätze als ein Archiv herunter.",
   "m_85b8818e311f1497428c": "Felder dieses Datensatztyps grafisch darstellen.",
-  "m_b618398e83a35ff9ef5e": "z. B. DstPort == 443. TAB oder STRG+LEER vervollständigt, ENTER wendet an."
+  "m_b618398e83a35ff9ef5e": "z. B. DstPort == 443. TAB oder STRG+LEER vervollständigt, ENTER wendet an.",
+  "m_8994a9f4ac87211b4caf": "Alle Aufzeichnungen ({arg0})",
+  "m_cd90dd5231e2d5f29441": "Eigene Auswahl…",
+  "m_6f38232f5c44f23727b6": "{arg0, plural, one {# Aufzeichnung} other {# Aufzeichnungen}}",
+  "m_d8976b5633fd13d7d957": "Aufzeichnungen auswählen",
+  "m_32cec343a588a422ef05": "Aufzeichnungen suchen",
+  "m_9694973e70d22a91c292": "Alle auswählen",
+  "m_ebcc79dcbd99555d93fe": "Keine auswählen",
+  "m_2ce9a2eb0b03b5c337fa": "Anwenden",
+  "m_d9a3a61361c8a44c2d65": "{arg0} von {arg1} ausgewählt",
+  "m_f9d809ff87f82ceec27e": "Wählen Sie eine einzelne Aufzeichnung aus, um diese Aktion zu nutzen.",
+  "m_f847c3fb60912f4fbbb1": "Diese Aktion ist nur für eine Aufzeichnung gleichzeitig möglich. Wählen Sie eine einzelne Aufzeichnung in der Titelleiste aus.",
+  "m_50dd1f28b3f19f0518e7": "Aufzeichnung wählen"
 }

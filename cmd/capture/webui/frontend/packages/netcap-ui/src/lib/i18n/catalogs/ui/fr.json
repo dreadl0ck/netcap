@@ -5490,5 +5490,17 @@
   "m_d66491a4c5453a34f601": "Liens schématiques, et non des relations de paquets mesurées.",
   "m_17024e417e3bb3d65d99": "Télécharge chaque fichier d’enregistrement dans une archive.",
   "m_85b8818e311f1497428c": "Graphique des champs pour ce type d’enregistrement.",
-  "m_b618398e83a35ff9ef5e": "Ex: DstPort == 443. TAB ou CTRL+ESPACE pour compléter, ENTRÉE pour appliquer."
+  "m_b618398e83a35ff9ef5e": "Ex: DstPort == 443. TAB ou CTRL+ESPACE pour compléter, ENTRÉE pour appliquer.",
+  "m_8994a9f4ac87211b4caf": "Toutes les captures ({arg0})",
+  "m_cd90dd5231e2d5f29441": "Sélection personnalisée…",
+  "m_6f38232f5c44f23727b6": "{arg0, plural, one {# capture} other {# captures}}",
+  "m_d8976b5633fd13d7d957": "Sélectionner des captures",
+  "m_32cec343a588a422ef05": "Rechercher des captures",
+  "m_9694973e70d22a91c292": "Tout sélectionner",
+  "m_ebcc79dcbd99555d93fe": "Ne rien sélectionner",
+  "m_2ce9a2eb0b03b5c337fa": "Appliquer",
+  "m_d9a3a61361c8a44c2d65": "{arg0} sur {arg1} sélectionnées",
+  "m_f9d809ff87f82ceec27e": "Sélectionnez une seule capture pour utiliser cette action.",
+  "m_f847c3fb60912f4fbbb1": "Cette action ne fonctionne que sur une capture à la fois. Choisissez une seule capture dans la barre de titre.",
+  "m_50dd1f28b3f19f0518e7": "Choisir une capture"
 }
