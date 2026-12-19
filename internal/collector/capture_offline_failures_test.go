@@ -170,3 +170,120 @@ func TestAllowPartialInputKeepsSnapshotTruncationStrict(t *testing.T) {
 		t.Fatalf("snapshot truncation report: %+v", report)
 	}
 }
+
+func appendPCAPPacket(order binary.ByteOrder, stamp uint32, frame []byte, captured, wire uint32) []byte {
+	return inputPCAPRecord(order, stamp, 0, captured, wire, frame[:captured])
+}
+
+func TestTrailingEOFSnapshotTruncationContracts(t *testing.T) {
+	order := binary.LittleEndian
+	complete := rawPacketFixture(t, false, 64)
+	trailing := rawPacketFixture(t, false, 45)
+	input := append(inputPCAPHeader(order, false, 65535, layers.LinkTypeEthernet), appendPCAPPacket(order, 1, complete, 64, 64)...)
+	input = append(input, appendPCAPPacket(order, 2, trailing, 45, 107)...)
+	path := writeCaptureFixture(t, "trailing-snapshot.pcap", input)
+
+	t.Run("default-strict", func(t *testing.T) {
+		_, out, err := collectFixture(t, path, false)
+		var coverage *CaptureInputError
+		if !errors.As(err, &coverage) || coverage.ExitCode() != 2 {
+			t.Fatalf("trailing snapshot truncation lost strict rc=2: %v", err)
+		}
+		if exitcode.Code(err) != 2 {
+			t.Fatalf("exit=%d, want 2", exitcode.Code(err))
+		}
+		var report CaptureInputReport
+		readInputJSON(t, filepath.Join(out, "capture-input.json"), &report)
+		if report.Status != "partial" || report.SnapshotTruncated != 1 || report.ProcessedPackets != 2 || !report.ReachedEOF {
+			t.Fatalf("default trailing snapshot report: %+v", report)
+		}
+	})
+
+	t.Run("allow-partial-input", func(t *testing.T) {
+		c, out, err := collectFixture(t, path, true)
+		if err != nil {
+			t.Fatalf("tolerant trailing snapshot capture failed: %v", err)
+		}
+		if exitcode.Code(err) != 0 || !c.captureComplete {
+			t.Fatalf("tolerant trailing snapshot did not complete: err=%v complete=%t", err, c.captureComplete)
+		}
+		var report CaptureInputReport
+		readInputJSON(t, filepath.Join(out, "capture-input.json"), &report)
+		if report.Status != "complete" || report.SnapshotTruncated != 1 || report.ProcessedPackets != 2 || !report.ReachedEOF || report.ReadErrors != 0 {
+			t.Fatalf("tolerant trailing snapshot report: %+v", report)
+		}
+		found := false
+		for _, issue := range report.Issues {
+			if issue.Kind == "truncated-eof" && issue.Recoverable {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("tolerant trailing snapshot omitted warning issue: %+v", report.Issues)
+		}
+		if udp := bookRecords(t, out, "UDP", func() *types.UDP { return &types.UDP{} }); len(udp) < 1 {
+			t.Fatalf("tolerant trailing snapshot lost valid prefix: %d UDP records", len(udp))
+		}
+	})
+}
+
+func TestAllowPartialInputKeepsMidCaptureSnapshotTruncationStrict(t *testing.T) {
+	order := binary.LittleEndian
+	complete := rawPacketFixture(t, false, 64)
+	truncated := rawPacketFixture(t, false, 64)
+	input := append(inputPCAPHeader(order, false, 65535, layers.LinkTypeEthernet), appendPCAPPacket(order, 1, complete, 64, 64)...)
+	input = append(input, appendPCAPPacket(order, 2, truncated, 64, 128)...)
+	input = append(input, appendPCAPPacket(order, 3, complete, 64, 64)...)
+	path := writeCaptureFixture(t, "mid-snapshot.pcap", input)
+	_, out, err := collectFixture(t, path, true)
+	var coverage *CaptureInputError
+	if !errors.As(err, &coverage) || coverage.ExitCode() != 2 {
+		t.Fatalf("allow-partial-input hid mid-capture snapshot truncation: %v", err)
+	}
+	var report CaptureInputReport
+	readInputJSON(t, filepath.Join(out, "capture-input.json"), &report)
+	if report.Status != "partial" || report.SnapshotTruncated != 1 || report.ProcessedPackets != 3 {
+		t.Fatalf("mid-capture snapshot report: %+v", report)
+	}
+}
+
+func TestAllowPartialInputKeepsMultipleSnapshotTruncationStrict(t *testing.T) {
+	order := binary.LittleEndian
+	complete := rawPacketFixture(t, false, 64)
+	truncated := rawPacketFixture(t, false, 64)
+	input := append(inputPCAPHeader(order, false, 65535, layers.LinkTypeEthernet), appendPCAPPacket(order, 1, complete, 64, 64)...)
+	input = append(input, appendPCAPPacket(order, 2, truncated, 64, 128)...)
+	input = append(input, appendPCAPPacket(order, 3, truncated, 64, 128)...)
+	path := writeCaptureFixture(t, "multi-snapshot.pcap", input)
+	_, out, err := collectFixture(t, path, true)
+	var coverage *CaptureInputError
+	if !errors.As(err, &coverage) || coverage.ExitCode() != 2 {
+		t.Fatalf("allow-partial-input hid multiple snapshot truncations: %v", err)
+	}
+	var report CaptureInputReport
+	readInputJSON(t, filepath.Join(out, "capture-input.json"), &report)
+	if report.Status != "partial" || report.SnapshotTruncated != 2 || report.ProcessedPackets != 3 {
+		t.Fatalf("multiple snapshot truncation report: %+v", report)
+	}
+}
+
+func TestAllowPartialInputKeepsTruncatedFirstRecordStrict(t *testing.T) {
+	order := binary.LittleEndian
+	good := rawPacketFixture(t, false, 64)
+	record := inputPCAPRecord(order, 1, 0, uint32(len(good)), uint32(len(good)), good)
+	input := append(inputPCAPHeader(order, false, 65535, layers.LinkTypeEthernet), record[:len(record)-21]...)
+	path := writeCaptureFixture(t, "truncated-first.pcap", input)
+	_, out, err := collectFixture(t, path, true)
+	var coverage *CaptureInputError
+	if err == nil || !errors.As(err, &coverage) {
+		t.Fatalf("allow-partial-input hid truncated first record: %v", err)
+	}
+	if code := coverage.ExitCode(); code != 1 && code != 2 {
+		t.Fatalf("truncated first record exit=%d, want a strict failure", code)
+	}
+	var report CaptureInputReport
+	readInputJSON(t, filepath.Join(out, "capture-input.json"), &report)
+	if report.Status == "complete" || report.ProcessedPackets != 0 || report.ReadErrors == 0 {
+		t.Fatalf("truncated first record report: %+v", report)
+	}
+}

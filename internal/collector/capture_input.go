@@ -46,6 +46,9 @@ type CaptureInputReport struct {
 	// closed every writer; a run that crashed during cleanup lacks it.
 	Finalized bool                `json:"finalized,omitempty"`
 	Issues    []CaptureInputIssue `json:"issues,omitempty"`
+	// toleratedTrailingSnapshotEOF is set when --allow-partial-input accepts a
+	// single snapshot-truncated final packet at EOF after a complete prefix.
+	toleratedTrailingSnapshotEOF bool
 }
 
 type CaptureInputIssue struct {
@@ -129,7 +132,7 @@ func (r *CaptureInputReport) result() error {
 	if !r.ReachedEOF {
 		r.Status = "stopped"
 	}
-	if r.SnapshotTruncated > 0 {
+	if r.SnapshotTruncated > 0 && !r.toleratedTrailingSnapshotEOF {
 		r.Status = "partial"
 	}
 	if r.Unsupported > 0 {
@@ -179,7 +182,27 @@ func truncatedTrailingEOF(err error) bool {
 	return strings.Contains(readErr.Reason, "EOF")
 }
 
+// tolerateTrailingSnapshotEOF accepts a single snapshot-truncated final packet
+// at EOF after at least one complete packet. Mid-capture truncation, multiple
+// truncated packets, a one-packet capture, read errors and link errors stay strict.
+func tolerateTrailingSnapshotEOF(report *CaptureInputReport, allowPartialInput, lastSnapshotTruncated bool, offset int64, ordinal uint64) {
+	if !allowPartialInput || !report.ReachedEOF || report.ReadErrors > 0 || report.LinkErrors > 0 {
+		return
+	}
+	if report.SnapshotTruncated != 1 || !lastSnapshotTruncated || report.ProcessedPackets < 2 {
+		return
+	}
+	report.toleratedTrailingSnapshotEOF = true
+	report.issue(offset, "truncated-eof", "final packet at EOF is snapshot-truncated (incl_len < orig_len)", true, ordinal)
+}
+
 func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInputReport, allowPartialInput bool, visit func([]byte, gopacket.CaptureInfo) bool) {
+	lastSnapshotTruncated := false
+	lastOffset := int64(0)
+	lastOrdinal := uint64(0)
+	defer func() {
+		tolerateTrailingSnapshotEOF(report, allowPartialInput, lastSnapshotTruncated, lastOffset, lastOrdinal)
+	}()
 	for ctx.Err() == nil {
 		var data []byte
 		var ci gopacket.CaptureInfo
@@ -237,7 +260,11 @@ func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInput
 		// complete frame is a protocol qualification, not unread input.
 		if ci.CaptureLength < ci.Length {
 			report.SnapshotTruncated++
+			lastSnapshotTruncated = true
+		} else {
+			lastSnapshotTruncated = false
 		}
+		lastOffset, lastOrdinal = info.Offset, info.Source.Ordinal
 		if info.OrigLenRaised {
 			if report.OrigLenRaised == 0 {
 				report.issue(info.Offset, "origlen-raised", "record caplen exceeds origlen; origlen raised to caplen as Wireshark does", true, info.Source.Ordinal)
@@ -385,7 +412,7 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 	if allowPartialInput {
 		for _, issue := range report.Issues {
 			if issue.Kind == "truncated-eof" {
-				c.printlnStdOut("warning: truncated trailing capture record ignored at offset", issue.Offset, issue.Reason)
+				c.printlnStdOut("warning: truncated final capture record ignored at offset", issue.Offset, issue.Reason)
 				break
 			}
 		}

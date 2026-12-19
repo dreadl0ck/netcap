@@ -44,7 +44,7 @@ func Flags() (flags []string) {
 func GetFlags() []cli.Flag {
 	return append([]cli.Flag{
 		&cli.BoolFlag{Name: "pcapng-merge-sections", Usage: "treat matching section-local interfaces as continuous across concatenated PCAPNG sections", Sources: cli.EnvVars("NC_PCAPNG_MERGE_SECTIONS")},
-		&cli.BoolFlag{Name: "allow-partial-input", Usage: "accept a truncated trailing capture record at EOF, keep valid audit records, and exit 0 with a warning", Sources: cli.EnvVars("NC_ALLOW_PARTIAL_INPUT")},
+		&cli.BoolFlag{Name: "allow-partial-input", Usage: "accept a truncated or snapshot-truncated final capture record at EOF, keep valid audit records, and exit 0 with a warning", Sources: cli.EnvVars("NC_ALLOW_PARTIAL_INPUT")},
 		&cli.StringFlag{Name: "firewall-policy", Usage: "explicit audit-record response policy (retrospective; does not intercept completed transactions)"},
 		&cli.StringFlag{Name: "firewall-effects-config", Usage: "explicit response broker JSON; dispatch only during -iface live capture"},
 		&cli.BoolFlag{Name: "firewall-schema", Usage: "print versioned audit policy field types, sensitivity and projection bounds as JSON, then exit"},
