@@ -32,6 +32,9 @@ type connectionFilter struct {
 	offset, limit                                  int
 	observationID                                  string
 	snapshotSequence                               uint64
+	// country is an ISO code; countryAddrs are its hosts, resolved per capture.
+	country      string
+	countryAddrs map[string]bool
 }
 
 func parseConnectionFilter(q url.Values) (connectionFilter, error) {
@@ -39,6 +42,11 @@ func parseConnectionFilter(q url.Values) (connectionFilter, error) {
 		layer: q.Get("layer"), ipVersion: q.Get("ipVersion"),
 		host: q.Get("host"), srcIP: q.Get("srcIP"), dstIP: q.Get("dstIP"), protocol: q.Get("protocol"),
 	}
+	country, err := parseCountry(q.Get("country"))
+	if err != nil {
+		return opts, err
+	}
+	opts.country = country
 	if q.Has("observationId") || q.Has("snapshotSequence") {
 		if len(q["observationId"]) != 1 || len(q["snapshotSequence"]) != 1 {
 			return opts, errors.New("exact connection selection requires one observationId and snapshotSequence")
@@ -101,7 +109,7 @@ func (f connectionFilter) match(row ConnectionSummary) bool {
 	if f.host != "" && row.SrcIP != f.host && row.DstIP != f.host || f.srcIP != "" && row.SrcIP != f.srcIP || f.dstIP != "" && row.DstIP != f.dstIP {
 		return false
 	}
-	if f.protocol != "" && row.TransportProto != f.protocol && row.ApplicationProto != f.protocol {
+	if f.protocol != "" && row.TransportProto != f.protocol && row.ApplicationProto != f.protocol || !f.matchCountry(row) {
 		return false
 	}
 	return len(f.communityIDs) == 0 || row.CommunityID != "" && f.communityIDs[row.CommunityID]
@@ -216,6 +224,15 @@ func (s *connectionSnapshot) selectRows(f connectionFilter) ConnectionsResponse 
 		}
 		if f.protocol != "" {
 			intersect(s.byProtocol[f.protocol])
+		}
+		if f.country != "" {
+			hosts := roaring.New()
+			for addr := range f.countryAddrs {
+				if bitmap := s.byHost[addr]; bitmap != nil {
+					hosts.Or(bitmap)
+				}
+			}
+			intersect(hosts)
 		}
 	}
 	response := ConnectionsResponse{Connections: []ConnectionSummary{}}
