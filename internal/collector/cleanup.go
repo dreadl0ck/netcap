@@ -303,6 +303,8 @@ func (c *Collector) FlushAssemblers() {
 
 func (c *Collector) teardown() {
 	c.log.Info("teardown")
+	packet.SetDNSContextTracker(nil)
+	c.dnsContext = nil
 	if c.snapshots.decoder != nil {
 		reason := "stopped"
 		if c.captureComplete {

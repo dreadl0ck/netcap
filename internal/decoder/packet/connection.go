@@ -615,7 +615,7 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	}
 	for _, context := range p.Metadata().CaptureInfo.AncillaryData {
 		if stamp, ok := context.(dnscontext.Snapshot); ok {
-			co.DNSResolvedName, co.DNSResolvedAt, co.DNSResolutionState = stamp.Name, stamp.AnsweredAt, stamp.State
+			applyDNSSnapshot(co, stamp)
 		}
 	}
 	observationID := sha256.Sum256([]byte(connID.String() + "/" + strconv.FormatInt(p.Metadata().Timestamp.UnixNano(), 10) + "/" + strconv.FormatUint(generation, 10)))
@@ -1125,5 +1125,6 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 		packetNS = clampFinalAvailability(conn.ObservationID, conn.Checkpoint, packetNS)
 	}
 	stampConnectionRow(conn.Connection, packetNS)
+	refreshDNSContext(conn.Connection, conn.clientIP, decoder)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
 }

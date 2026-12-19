@@ -111,6 +111,9 @@ func TestCaptureDNSContextIsImmutableAcrossWorkerCountsAndOptional(t *testing.T)
 						if record.DNSResolvedName == "api.open.wisdom.alphasoc.net" {
 							resolved++
 						}
+						if record.DNSContext == nil || !record.DNSContext.HasPriorDNS || record.DNSContext.DNSQNameEntropy == 0 {
+							t.Fatalf("resolved row missing numerical DNS context: %+v", record.DNSContext)
+						}
 						if !filter.DNSResolutionMatches(record.DNSResolutionState, record.DNSResolvedName, record.DNSResolvedAt, record.TimestampFirst, record.DNSResolvedName, 60e9) {
 							t.Fatalf("capture-time rule rejected retained context: %+v", record)
 						}
