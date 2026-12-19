@@ -71,6 +71,9 @@ func reorient(conn *connection, source string) {
 			co.Prefix.FromClient[i] = !co.Prefix.FromClient[i]
 		}
 	}
+	if conn.http != nil {
+		conn.http.client, conn.http.server = conn.http.server, conn.http.client
+	}
 }
 
 // MaxConnectionPrefix bounds -connection-prefix.
@@ -138,6 +141,7 @@ func trackObservation(conn *connection, p gopacket.Packet, prevLast int64, first
 		trackTCPLifecycle(conn, p, tcp, at)
 	}
 	trackHelloTiming(conn, p, at)
+	trackStreamingHTTP(conn, p)
 
 	a, l := co.Activity, co.Lifecycle
 	ci := p.Metadata().CaptureInfo
@@ -296,6 +300,7 @@ func trackHelloTiming(conn *connection, p gopacket.Packet, at int64) {
 	if tcp, ok := p.TransportLayer().(*layers.TCP); ok {
 		if payload := tcp.LayerPayload(); len(payload) > 5 && payload[0] == 0x16 && payload[1] == 3 && payload[5] == 2 {
 			conn.serverHelloTimestamp = at
+			noteServerHello(conn, p)
 		}
 	}
 }

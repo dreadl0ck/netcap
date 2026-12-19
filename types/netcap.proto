@@ -532,6 +532,8 @@ message Connection {
   string DstDeviceID = 90; // Destination device key from identity known at or before AvailableInputPacketOrdinal.
   int64 AvailablePacketNS = 91; // Capture timestamp of the packet named by Checkpoint.AvailableInputPacketOrdinal. AvailableAtNS stays writer wall time.
   ConnectionDNSContext DNSContext = 92; // Causal DNS summary at this snapshot. Field 92 avoids colliding with sibling v0.8 tags.
+  ConnectionStreamingTLS StreamingTLS = 93; // Causal TLS handshake timing and numeric summaries observed so far.
+  ConnectionStreamingHTTP StreamingHTTP = 94; // Causal HTTP/1 counters observed so far.
 }
 
 // Compact ML-ready DNS context observed at or before this Connection snapshot.
@@ -542,6 +544,39 @@ message ConnectionDNSContext {
   uint32 ResolvedTTL = 3;        // TTL seconds from the matching answer; 0 when absent.
   double DNSQNameEntropy = 4;    // Shannon entropy of the resolved qname; 0 when absent.
   int32 NXDomainHost300s = 5;    // Causal 300s rolling NXDOMAIN count for the source host at this snapshot.
+}
+
+// TLS evidence from packets admitted at or before this snapshot. JA4S
+// fingerprints stay ja4plus-only; JA4SPresent records a parsed ServerHello.
+message ConnectionStreamingTLS {
+  bool ClientHelloPresent = 1;
+  bool ServerHelloPresent = 2;
+  bool SNIPresent = 3;
+  bool ALPNPresent = 4;
+  uint32 CipherSuiteCount = 5;
+  uint32 ExtensionCount = 6;
+  uint32 Version = 7; // Negotiated version when the ServerHello is known, else the ClientHello offer.
+  bool JA4Present = 8;
+  bool JA4SPresent = 9;
+  int64 HandshakeNanos = 10; // ServerHello minus ClientHello when both timestamps were observed.
+}
+
+// HTTP/1 evidence from packets admitted at or before this snapshot.
+message ConnectionStreamingHTTP {
+  uint64 RequestCount = 1;
+  uint64 ResponseCount = 2;
+  uint64 Status2XX = 3;
+  uint64 Status3XX = 4;
+  uint64 Status4XX = 5;
+  uint64 Status5XX = 6;
+  uint64 WriteMethodCount = 7; // POST, PUT, PATCH or DELETE.
+  bool POSTOrWrite = 8;
+  bool HostPresent = 9;
+  bool UserAgentPresent = 10;
+  uint32 HostLenMax = 11;
+  uint32 UserAgentLenMax = 12;
+  uint64 HostLenSum = 13;
+  uint64 UserAgentLenSum = 14;
 }
 
 message ConnectionProtocolCounts {

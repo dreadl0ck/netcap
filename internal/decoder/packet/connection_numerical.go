@@ -139,5 +139,7 @@ func numericalConnection(c *types.Connection, key []byte) *types.Connection {
 		ObservationQuality:          c.ObservationQuality,
 		ObservationQualityReasons:   c.ObservationQualityReasons,
 		DNSContext:                  c.DNSContext,
+		StreamingTLS:                c.StreamingTLS,
+		StreamingHTTP:               c.StreamingHTTP,
 	}
 }

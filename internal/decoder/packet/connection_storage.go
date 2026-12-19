@@ -69,6 +69,11 @@ func marshalConnection(c *connection) ([]byte, error) {
 		return nil, err
 	}
 	buffer.Write(hello)
+	httpState := marshalHTTPAssembly(c.http)
+	if err = binary.Write(&buffer, binary.LittleEndian, uint32(len(httpState))); err != nil {
+		return nil, err
+	}
+	buffer.Write(httpState)
 	return buffer.Bytes(), nil
 }
 
@@ -92,7 +97,7 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	if err := binary.Read(reader, binary.LittleEndian, &state); err != nil {
 		return nil, err
 	}
-	var texts [4][]byte
+	var texts [5][]byte
 	for i := range texts {
 		if err := binary.Read(reader, binary.LittleEndian, &length); err != nil {
 			return nil, err
@@ -111,6 +116,9 @@ func unmarshalConnection(data []byte) (*connection, error) {
 	c := &connection{Connection: &record, clientIP: string(texts[0]), clientPort: string(texts[1]), sni: string(texts[2]), packetsClientToServer: state.PacketsClient, packetsServerToClient: state.PacketsServer, windowSum: state.WindowSum, windowSamples: state.WindowSamples, startedAt: state.StartedAt, endedAt: state.EndedAt, generation: state.Generation, synTimestamp: state.SYNTimestamp, synAckTimestamp: state.SYNACKTimestamp, clientHelloTimestamp: state.ClientHelloTimestamp, serverHelloTimestamp: state.ServerHelloTimestamp, tcpSynSequence: state.SYNSequence, synTTL: state.SYNTTL, archived: state.Flags&1 != 0, tcpClosed: state.Flags&2 != 0, tcpSynSeen: state.Flags&4 != 0, finClient: state.Flags&8 != 0, finServer: state.Flags&16 != 0, flushed: state.Flags&32 != 0, helloDone: state.Flags&64 != 0, handshakeACKTimestamp: state.HandshakeACKTimestamp, resetTimestamp: state.ResetTimestamp, prefixLastNS: state.PrefixLast, synAckSequence: state.SYNACKSequence, seqEnd: state.SequenceEnd, seqSeen: state.SequenceSeen, terminalOrdinal: state.TerminalOrdinal, terminalPacketNS: state.TerminalPacketNS, lastOrdinalNS: state.LastOrdinalNS}
 	var err error
 	if c.hello, err = unmarshalHelloAssembly(texts[3]); err != nil {
+		return nil, err
+	}
+	if c.http, err = unmarshalHTTPAssembly(texts[4]); err != nil {
 		return nil, err
 	}
 	if len(record.Applications) > 0 {

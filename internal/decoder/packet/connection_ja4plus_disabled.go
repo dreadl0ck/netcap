@@ -2,4 +2,6 @@
 
 package packet
 
-func calculateJA4L(*connection) {}
+func calculateJA4L(conn *connection) {
+	publishHandshakeTiming(conn)
+}
