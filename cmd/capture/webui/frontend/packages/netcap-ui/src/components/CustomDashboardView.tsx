@@ -114,16 +114,6 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
   const [editingChart, setEditingChart] = useState<DashboardChart | null>(null);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
   const [gridRef, gridWidth] = useWidth();
-  const [emptyCharts, setEmptyCharts] = useState<Set<string>>(new Set());
-  const handleEmptyChange = useCallback((chartId: string, empty: boolean) => {
-    setEmptyCharts((prev) => {
-      if (prev.has(chartId) === empty) return prev;
-      const next = new Set(prev);
-      if (empty) next.add(chartId); else next.delete(chartId);
-      return next;
-    });
-  }, []);
-  useEffect(() => { setEmptyCharts(new Set()); }, [scope, dashboardId]);
 
   useEffect(() => {
     if (loaded) {
@@ -235,9 +225,10 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
     );
   }
 
-  const visibleCharts = editing ? dashboard.charts : dashboard.charts.filter((c) => !emptyCharts.has(c.id));
-  const layouts = layoutsFor(visibleCharts, dashboard.gridCols || 12, !editing);
-  const allEmpty = !editing && dashboard.charts.length > 0 && visibleCharts.length === 0;
+  // Every chart keeps its saved place; an empty chart shows a placeholder
+  // rather than disappearing, so tiles never move while data arrives.
+  const visibleCharts = dashboard.charts;
+  const layouts = layoutsFor(visibleCharts, dashboard.gridCols || 12);
 
   return (
     <Stack spacing={1}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{editing && dashboard.builtin && <Chip label={i18nText("ui:m_222856f4a1d3d163962b")} size="small" variant="outlined" />}<Box sx={{ flex: 1 }} />{editing ? (
@@ -255,8 +246,6 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
         <Alert severity="info">
           {i18nRichText("ui:m_ea6e08062ad503943c79", { arg0: editing ? i18nText("ui:m_dc06c30fa326e402500a") : i18nText("ui:m_361fb95fd5e1a437c3cb") })}
         </Alert>
-      ) : allEmpty ? (
-        <Alert severity="info">{i18nText("ui:m_f90e7cf78f6ea0e0a43a")}</Alert>
       ) : (
         <Box ref={gridRef} sx={{
           minWidth: 0,
@@ -281,8 +270,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
                   scope={scope}
                   available={availableTypes.length === 0 ? true : availableTypes.includes(c.auditType)}
                   onEdit={openEditChart}
-                  onDelete={handleDeleteChart}
-                  onEmptyChange={handleEmptyChange} /></div>
+                  onDelete={handleDeleteChart} /></div>
             ))}</Responsive>}</Box>
       )}<ChartConfigDialog open={dialogOpen}
         initial={editingChart || undefined}

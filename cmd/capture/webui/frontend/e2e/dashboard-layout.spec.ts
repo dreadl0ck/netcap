@@ -10,7 +10,7 @@ const dashboard = {
 };
 
 for (const width of [1000, 1280, 1440, 1920, 700]) {
-  test(`ui-mocked: dashboard charts stay aligned and empty charts are hidden at ${width}px`, async ({ page, baseURL }) => {
+  test(`ui-mocked: dashboard tiles keep their places while charts load and empty charts show a placeholder at ${width}px`, async ({ page, baseURL }) => {
     const errors: string[] = [];
     // Chart iframes are opaque-origin sandboxes, where the harness's own
     // service-worker blocking throws; only application errors count.
@@ -26,6 +26,8 @@ for (const width of [1000, 1280, 1440, 1920, 700]) {
         case '/api/dashboards/builtin-layout': return route.fulfill({ json: dashboard });
         case '/api/files/audit': return route.fulfill({ json: ['Host', 'DeviceProfile', 'File', 'Software'].map(type => ({ type, name: `${type}.ncap.gz` })) });
         case '/api/chart/data':
+          // Answers arrive out of order, as they do from a real capture.
+          await new Promise(resolve => setTimeout(resolve, { Host: 50, DeviceProfile: 400, File: 700, Software: 250 }[url.searchParams.get('type') ?? ''] ?? 0));
           if (url.searchParams.get('type') === 'File') return route.fulfill({ status: 204, body: '' });
           if (url.searchParams.get('type') === 'Software') return route.fulfill({ status: 500, body: 'corrupt audit file' });
           return route.fulfill({json:{version:1,kind:'pie',title:'Distribution',notes:{en:'Retained audit summaries'},showLegend:false,series:[{name:'Count',data:[{name:'Sample',value:1}]}]}});
@@ -39,8 +41,13 @@ for (const width of [1000, 1280, 1440, 1920, 700]) {
     if (await view.count()) await view.click();
     const tile = (name: string) => page.locator('.react-grid-item').filter({ hasText: name });
     await expect(tile('Hosts')).toBeVisible();
+    const names = ['Hosts', 'Vendors', 'Files', 'Software'];
+    const boxes = async () => Promise.all(names.map(async name => JSON.stringify(await tile(name).boundingBox())));
+    const initial = await boxes();
     await expect(page.getByText('Failed to render chart')).toBeVisible();
-    await expect(tile('Files')).toHaveCount(0);
+    await expect(tile('Files').getByTestId('chart-empty')).toHaveText(/No data available/);
+    // Nothing moved while the four charts answered at different times.
+    expect(await boxes()).toEqual(initial);
     await expect(tile('Hosts').locator('canvas').first()).toBeVisible();
     await expect(tile('Vendors').locator('canvas').first()).toBeVisible();
     const [hosts, vendors] = [await tile('Hosts').boundingBox(), await tile('Vendors').boundingBox()];
@@ -50,12 +57,16 @@ for (const width of [1000, 1280, 1440, 1920, 700]) {
     expect(grid.x + grid.width).toBeLessThanOrEqual(main.x + main.width + 1);
     if (grid.width >= 768) expect(Math.abs(hosts!.y - vendors!.y)).toBeLessThan(2);
     else expect(vendors!.y).toBeGreaterThan(hosts!.y + hosts!.height - 2);
-    for (const name of ['Hosts', 'Vendors', 'Software']) {
+    for (const name of names) {
       const box = await tile(name).boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(grid.x + grid.width + 1);
     }
-    // The hidden Files chart leaves no hole: Software moves up beside nothing else.
-    if (grid.width >= 768) await expect.poll(async () => (await tile('Software').boundingBox())!.x).toBeLessThan(hosts!.x + 2);
+    // The empty Files chart keeps its saved cell beside Software.
+    if (grid.width >= 768) {
+      const [files, software] = [(await tile('Files').boundingBox())!, (await tile('Software').boundingBox())!];
+      expect(Math.abs(files.y - software.y)).toBeLessThan(2);
+      expect(files.x).toBeLessThan(software.x);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(errors).toEqual([]);
   });

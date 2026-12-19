@@ -5,6 +5,7 @@
  */
 
 import { forwardRef, useEffect, useState, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { ChartPlaceholder } from './ChartPlaceholder';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -110,9 +111,7 @@ const DashboardChartTile = forwardRef<HTMLDivElement, Props>(function DashboardC
               <Tooltip title={i18nText("ui:m_230fc1b63eb3ef4e6a34")}><IconButton size="small" onClick={() => setRefreshKey((k) => k + 1)}><RefreshIcon fontSize="small" /></IconButton></Tooltip>{editing && (
               <><Tooltip title={i18nText("ui:m_91ec71a4ce56c8d61d29")}><IconButton size="small" onClick={() => onEdit?.(chart)}><EditIcon fontSize="small" /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_7d088d9465c7e460a1df")}><IconButton size="small" color="error" onClick={() => onDelete?.(chart.id)}><DeleteIcon fontSize="small" /></IconButton></Tooltip></>
             )}</Box></Box><CardContent sx={{ flex: 1, p: 0, '&:last-child': { p: 0 }, position: 'relative', minHeight: 0 }}>{!available ? (
-            <Box sx={{ p: 2, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary" align="center">
-                {i18nText("ui:m_b7d6ef18736c5a923259")}
-              </Typography></Box>
+            <ChartPlaceholder state="empty" detail={i18nText("ui:m_b7d6ef18736c5a923259")} />
           ) : (
             <DataChart key={refreshKey}
               src={chartSource} onEmpty={empty => onEmptyChange?.(chart.id, empty)}

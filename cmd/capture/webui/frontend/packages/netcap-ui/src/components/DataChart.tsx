@@ -5,6 +5,7 @@ import { useLocale, translate as i18nText } from '../lib/i18n';
 import { scopeCaptureURL } from '../lib/captureSelection';
 import { fetchDisplayChart } from '../lib/api';
 import { appearanceTokens } from '../lib/appearance';
+import { ChartPlaceholder } from './ChartPlaceholder';
 import { chartOptions, chartText, topologyChart, type DisplayChart } from '../lib/displayChart';
 import type { BehaviorTopology } from '../lib/behavior';
 import type { ECharts } from 'echarts/core';
@@ -44,8 +45,10 @@ export function DataChart({src,topology,hostView,onEmpty,onDetails,title,style,.
   const current=result?.url===url?result:undefined;
   const data=topology?topologyChart(topology):current?.data;
   return <div {...rest} style={{width:'100%',height:'100%',position:'relative',backgroundColor:appearanceTokens(mode).canvas,...style}}>
-    {current?.failed ? <><span role="alert">{i18nText('ui:m_81d5222e8d9541adb4f7')}</span><pre>{current.failed}</pre></> : data===null ? i18nText('ui:m_b7d6ef18736c5a923259') : data &&
-      <Plot key={url??'topology'} data={hostView ? {...data,kind:hostView} : data} title={title} onDetails={onDetails}/>}
+    {current?.failed ? <><span role="alert">{i18nText('ui:m_81d5222e8d9541adb4f7')}</span><pre>{current.failed}</pre></>
+      : data===null ? <ChartPlaceholder state="empty" detail={i18nText('ui:m_b7d6ef18736c5a923259')}/>
+      : data ? <Plot key={url??'topology'} data={hostView ? {...data,kind:hostView} : data} title={title} onDetails={onDetails}/>
+      : url ? <ChartPlaceholder state="loading"/> : null}
   </div>;
 }
 
