@@ -60,6 +60,8 @@ async function start(page, path) {
 // The title bar capture selector: one capture, all captures or a custom set.
 const selector = page => page.getByRole('banner').getByTestId('capture-scope-selector');
 const allCaptures = /^All captures \(\d+\)$/;
+const dock = page => page.getByRole('navigation', { name: 'Data', exact: true });
+const dataLink = (page, name) => dock(page).getByRole('link', { name, exact: true });
 
 async function choose(page, item) {
   await selector(page).click();
@@ -131,8 +133,9 @@ try {
     await snapshot(page, 'traffic-overview');
     // Data pages keep the combined selection instead of picking a sample.
     await page.getByRole('button', { name: 'Data', exact: true }).click();
-    await page.getByRole('link').filter({ hasText: /^\d*Hosts$/ }).click();
+    await dataLink(page, 'Hosts').click();
     await check(page).toHaveURL('/hosts');
+    await check(dock(page)).toBeVisible();
     await check(selector(page)).toHaveText(`All captures (${completed})`);
     await check(page.getByRole('cell', { name: '192.0.2.11', exact: true })).toBeVisible();
     await check(page.getByRole('cell', { name: '192.0.2.12', exact: true })).toBeVisible();
@@ -169,17 +172,64 @@ try {
     await check(selector(page)).toContainText(a.name);
     await overviewCount(page, left.totalRecords);
     assert.equal(await page.evaluate(() => localStorage.getItem('netcap.captureScope')), null);
+    // A custom selection has counts without a single active input.
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
+    await dataLink(page, 'Hosts').click();
+    await check(page).toHaveURL('/hosts');
+    await check(page.getByRole('cell', { name: '192.0.2.11', exact: true })).toBeVisible();
+    await check(page.getByRole('cell', { name: '192.0.2.12', exact: true })).toHaveCount(0);
   });
 
   for (const [path, label, cell] of inventories) {
     await run(`${label} shows selected capture records via navigation`, async page => {
       await start(page, `/view/${a.sessionId}`);
       await page.getByRole('button', { name: 'Data', exact: true }).click();
-      await page.getByRole('link').filter({ hasText: new RegExp(`^\\d*${label}$`) }).click();
+      await dataLink(page, label).click();
       await check(page).toHaveURL(scoped(`/${path}`));
       await check(page.getByRole('cell', { name: cell }).first()).toBeVisible();
     });
   }
+
+  await run('Settings tabs show bundled licenses and GeoIP attribution', async page => {
+    await start(page, '/');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const tabs = page.getByRole('tablist', { name: 'Settings', exact: true });
+    const decoders = tabs.getByRole('tab', { name: 'Decoders', exact: true });
+    await decoders.click();
+    await check(page).toHaveURL('/decoders');
+    await check(decoders).toHaveAttribute('aria-selected', 'true');
+    await check(selector(page)).toHaveCount(0);
+    const legal = ['https://amsterdam-technologies.com/imprint', 'https://amsterdam-technologies.com/privacy', 'https://www.geonames.org', 'https://creativecommons.org/licenses/by/4.0/'];
+    const main = page.getByRole('main');
+    for (const href of legal) await check(page.locator(`a[href="${href}"]`)).toHaveCount(0);
+    const license = tabs.getByRole('tab', { name: 'License', exact: true });
+    await license.click();
+    await check(page).toHaveURL('/license');
+    await check(license).toHaveAttribute('aria-selected', 'true');
+    for (const href of [...legal, 'https://db-ip.com']) await check(main.locator(`a[href="${href}"]`)).toBeVisible();
+    const notices = main.locator('a[href^="/legal/"]');
+    await check(notices).toHaveCount(4);
+    for (const link of await notices.all()) {
+      const path = await link.getAttribute('href');
+      const response = await page.request.get(path, { maxRedirects: 0 });
+      assert.equal(response.status(), 200, path);
+      assert.match(response.headers()['content-type'], /^text\/plain/, path);
+    }
+  });
+
+  await run('Raw conversation keeps the request and response colors and byte offsets', async page => {
+    await start(page, scoped('/connections'));
+    await page.getByRole('button', { name: /192\.0\.2\.11:12000.*198\.51\.100\.11:80/ }).click();
+    await page.getByRole('button', { name: 'View Raw Conversation', exact: true }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: 'Raw Conversation Data' });
+    const get = modal.locator('span').filter({ hasText: /^GET \/sample-a\.tx$/ });
+    const reply = modal.locator('span').filter({ hasText: /^HTTP\/1\.1 200 OK/ }).last();
+    await check(get).toHaveCSS('color', 'rgb(255, 143, 163)');
+    await check(reply).toHaveCSS('color', 'rgb(121, 184, 255)');
+    await modal.getByTitle('Switch to Hex View').click();
+    // The fixture's 70-byte request starts at 0; the response starts at 0x46.
+    await check(modal.getByText('00000046', { exact: true })).toBeVisible();
+  });
 
   await run('Direct inventory link selects a sample and switching survives reload', async page => {
     await start(page, '/hosts');

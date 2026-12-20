@@ -87,6 +87,7 @@ import CommunityIDFilterBar from './CommunityIDFilterBar';
 import MobileBottomNav from './MobileBottomNav';
 import CaptureScopeSelector from './CaptureScopeSelector';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
+import { isMultiCaptureScope } from '../lib/captureSelection';
 import { formatNumber, useTranslate } from '../lib/i18n';
 
 const drawerWidth = 264;
@@ -433,6 +434,7 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
   const Link = useNetcapLink();
   const { navigationItems = [], headerActions, fullscreen, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes = [], captureSelector } = useNetcapConfig();
   const settingsTab = findSettingsTab(settings, router.pathname);
+  const licensePath = settings?.licensePath;
   const shown = (path: string) => !hiddenRoutes.includes(path);
   const appBarRef = useRef<HTMLElement | null>(null);
   const [appBarHeight, setAppBarHeight] = useState(72);
@@ -492,7 +494,8 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
   );
 
   // Fetch alert statistics (not filtered by community ID in menu badge)
-  const hasCapture = status && (!status.isServiceMode || status.sessionId);
+  const multiCapture = !router.query.sessionId && isMultiCaptureScope();
+  const hasCapture = !multiCapture && status && (!status.isServiceMode || status.sessionId);
   const { data: alertStats, mutate: mutateAlertStats } = useSWR(hasCapture ? 'alertStats' : null, () => api.getAlertStats(), {
     refreshInterval: 10000,
   });
@@ -514,7 +517,7 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
   const extractedFilesCount = menuCounts?.extractedFilesCount || 0;
 
   const pcapCount = inputFiles?.length || 0;
-  const alertCount = isFilterActive ? (menuCounts?.alertsGroupCount || 0) : (alertStats?.groupCount || 0);
+  const alertCount = isFilterActive || multiCapture ? (menuCounts?.alertsGroupCount || 0) : (alertStats?.groupCount || 0);
 
   // The Data pages in order, grouped for the dock: record views, entities, findings, artifacts.
   const dataPages: DataPage[][] = ([
@@ -555,7 +558,8 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
     .filter(group => group.length > 0);
   // Once a capture is selected the dock is open on Data pages and collapsed to
   // its indicator elsewhere, where a click opens it until the next click away.
-  const showDock = dock && !!status?.activeInputFile && dockGroups.length > 0;
+  // Service-mode aggregate selections have counts but no active input file.
+  const showDock = dock && (status?.activeInputFile || (status?.isServiceMode && multiCapture)) && dockGroups.length > 0;
   const dockExpanded = isDataRoute || dockOpenHere;
   const dockInset = !showDock ? 0 : dockExpanded && isDataRoute ? DOCK_INSET.expanded : DOCK_INSET.collapsed;
 
@@ -979,7 +983,7 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
               </IconButton>
             </Box>
           </Box>
-          {status?.isServiceMode && (
+          {status?.isServiceMode && !licensePath && (
             <Box sx={{ display: 'flex', gap: 1.5, mt: 0.5 }}>
               {[
                 { href: 'https://amsterdam-technologies.com/imprint', label: t('ui:m_09938338a7467d920a86') },
@@ -1000,6 +1004,11 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
             </Box>
           )}
         </Box>
+      )}
+      {licensePath && settingsTab?.path !== licensePath && geoIPAttribution !== 'host' && (
+        <MuiLink href="https://db-ip.com" target="_blank" rel="noopener noreferrer" variant="caption" sx={{ px: 2, pb: 1 }}>
+          IP Geolocation by DB-IP
+        </MuiLink>
       )}
     </Box>
   );
@@ -1144,7 +1153,7 @@ export function Layout({ children, title, headerAction, topPadding, fill = false
           </Tabs>
         )}
         {children}
-        {geoIPAttribution !== 'host' && <GeoIPAttribution />}
+        {!licensePath && geoIPAttribution !== 'host' && <GeoIPAttribution />}
       </Box>
       {showDock && <DataDock groups={dockGroups} expanded={dockExpanded}
         onExpand={() => setDockOpenHere(true)} onCollapse={isDataRoute ? undefined : () => setDockOpenHere(false)} />}

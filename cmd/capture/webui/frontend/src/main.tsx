@@ -67,6 +67,23 @@ applyServiceDocument(initialLocale);
 // Host interfaces and packet injection are local-mode only; the backend answers 403 in service mode.
 const LOCAL_ONLY_PATHS = new Set(['/interfaces', '/inject']);
 
+const settings = {
+  label: 'Settings',
+  licensePath: '/license',
+  tabs: [
+    { path: '/config', label: 'Config' },
+    { path: '/dbs', label: 'Databases' },
+    { path: '/dpi', label: 'DPI' },
+    { path: '/decoders', label: 'Decoders' },
+    { path: '/protobuf', label: 'Protobuf Schemas' },
+    { path: '/harvesters', label: 'Harvesters' },
+    { path: '/service-signatures', label: 'Service Signatures', match: ['/probes'] },
+    { path: '/bpf', label: 'BPF Filters' },
+    { path: '/errors', label: 'Errors' },
+    { path: '/license', label: 'License' },
+  ],
+};
+
 const CAPTURE_DATA_PATHS = new Set([
   '/records', '/audit', '/explore', '/visualize', '/investigation-evidence', '/hosts', '/devices',
   '/connections', '/http', '/certificates', '/secrets', '/services', '/domains', '/fingerprints',
@@ -436,7 +453,7 @@ function App() {
     <BrowserRouter>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <ReactRouterNetcapProvider backendUrl={getBackendUrl()} navigationItems={navigationItems}>
+        <ReactRouterNetcapProvider backendUrl={getBackendUrl()} navigationItems={navigationItems} dataNavigation="dock" settings={settings}>
           <AppContent />
         </ReactRouterNetcapProvider>
       </ThemeProvider>

@@ -101,6 +101,8 @@ export interface SettingsTab {
 export interface SettingsConfig {
   label: string;
   tabs: SettingsTab[];
+  /** Tab that presents the host's legal links and full GeoIP attribution. */
+  licensePath?: string;
 }
 
 /**
