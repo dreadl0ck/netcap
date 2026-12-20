@@ -588,15 +588,15 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	bounded := r.URL.Query().Get("mcpPage") == "true"
-	release := admitAlertRead(w, r, bounded)
+	query := r.URL.Query()
+	mcpPage := query.Get("mcpPage") == "true"
+	release := admitAlertRead(w, r, mcpPage)
 	if release == nil {
 		return
 	}
 	defer release()
 
 	// Parse query parameters
-	query := r.URL.Query()
 	limitStr := query.Get("limit")
 	offsetStr := query.Get("offset")
 	severityFilter := query.Get("severity")
@@ -639,22 +639,21 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 
 	// Read alerts from the alerts audit record file
 	alertsFile := filepath.Join(outDir, "Alert.ncap.gz")
-	if bounded {
+	budget, uniqueLimit := alertListBudgetBytes, maxGroupUniqueValues
+	if mcpPage {
 		if _, err := parseCollectionPage(r); err != nil {
 			RespondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-	}
-	budget := alertListBudgetBytes
-	if bounded {
-		budget = maxCollectionPageScanBytes
+		// MCP returns a short preview and an exact total, bounded by the state budget.
+		budget, uniqueLimit = maxCollectionPageScanBytes, 0
 	}
 	kindMatch, err := alertKindFilter(r)
 	if err != nil {
 		RespondJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	acc := newAlertGroups(budget)
+	acc := newAlertGroups(budget, uniqueLimit)
 	ctx, scanStats := withAlertScanStats(r.Context())
 	_, err = s.scanFilteredAlertAudit(ctx, alertsFile, 0, alertStatsScanRows, alertStatsFrameBytes, kindMatch, func(alert AlertResponse) error {
 		return acc.add(alert, severityFilter, ruleNameFilter)
@@ -698,7 +697,7 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 		totalCount += g.Count
 	}
 	groupCount := len(groups)
-	if query.Get("mcpPage") == "true" {
+	if mcpPage {
 		if search := strings.ToLower(query.Get("pageSearch")); search != "" {
 			matched := make([]GroupedAlert, 0)
 			totalCount = 0
@@ -736,7 +735,7 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 
 // groupAlerts groups findings by rule, severity and observed endpoint pair.
 func groupAlerts(alerts []AlertResponse, severityFilter, ruleNameFilter string) []GroupedAlert {
-	acc := newAlertGroups(-1)
+	acc := newAlertGroups(-1, maxGroupUniqueValues)
 	for _, alert := range alerts {
 		_ = acc.add(alert, severityFilter, ruleNameFilter)
 	}
@@ -774,13 +773,14 @@ func inAlertGroup(alert *types.Alert, id string) bool {
 }
 
 type alertGroups struct {
-	groups    map[alertGroupKey]*GroupedAlert
-	unique    map[alertGroupKey][4]map[string]bool
-	remaining int
+	groups      map[alertGroupKey]*GroupedAlert
+	unique      map[alertGroupKey][4]map[string]bool
+	remaining   int
+	uniqueLimit int // Per-list display cap, or zero to retain exact sets.
 }
 
-func newAlertGroups(budget int) *alertGroups {
-	return &alertGroups{groups: make(map[alertGroupKey]*GroupedAlert), unique: make(map[alertGroupKey][4]map[string]bool), remaining: budget}
+func newAlertGroups(budget, uniqueLimit int) *alertGroups {
+	return &alertGroups{groups: make(map[alertGroupKey]*GroupedAlert), unique: make(map[alertGroupKey][4]map[string]bool), remaining: budget, uniqueLimit: uniqueLimit}
 }
 
 func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter string) error {
@@ -797,8 +797,20 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 	srcPort, dstPort := groupedAlertPorts(alert)
 	values := [4]string{alert.SrcIP, alert.DstIP, srcPort, dstPort}
 	seen := a.unique[key]
+	charge := 0
+	truncated := false
+	for i, value := range values {
+		switch {
+		case value == "" || seen[i][value]:
+			values[i] = ""
+		case a.uniqueLimit > 0 && len(seen[i]) >= a.uniqueLimit:
+			values[i] = ""
+			truncated = true
+		default:
+			charge += len(value) + 64
+		}
+	}
 	if a.remaining >= 0 {
-		charge := 0
 		if !exists || len(group.SampleAlerts) < 5 {
 			raw, err := json.Marshal(alert)
 			if err != nil {
@@ -807,11 +819,6 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 			charge += len(raw) + 512
 			if !exists {
 				charge += len(raw) + 1024
-			}
-		}
-		for i, value := range values {
-			if value != "" && !seen[i][value] && len(seen[i]) < maxGroupUniqueValues {
-				charge += len(value) + 64
 			}
 		}
 		if charge > a.remaining {
@@ -860,12 +867,12 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 	}
 
 	// Collect unique IPs and ports; a flood group can have one per alert.
+	group.UniqueValuesTruncated = group.UniqueValuesTruncated || truncated
 	for i, list := range []*[]string{&group.UniqueSrcIPs, &group.UniqueDstIPs, &group.UniqueSrcPorts, &group.UniqueDstPorts} {
-		if values[i] != "" && !seen[i][values[i]] && len(seen[i]) >= maxGroupUniqueValues {
-			group.UniqueValuesTruncated = true
-			continue
+		if value := values[i]; value != "" {
+			seen[i][value] = true
+			*list = append(*list, value)
 		}
-		appendGroupUnique(list, seen[i], values[i])
 	}
 
 	// Keep up to 5 sample alerts for detail view

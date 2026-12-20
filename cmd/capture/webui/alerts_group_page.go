@@ -59,10 +59,3 @@ func groupedAlertPageRows(groups []GroupedAlert) ([]map[string]any, error) {
 	}
 	return rows, nil
 }
-
-func appendGroupUnique(values *[]string, seen map[string]bool, value string) {
-	if value != "" && !seen[value] {
-		seen[value] = true
-		*values = append(*values, value)
-	}
-}

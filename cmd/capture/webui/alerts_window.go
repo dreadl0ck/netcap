@@ -13,7 +13,7 @@ const (
 	maxAlertListWindow = 5_000
 	// alertListBudgetBytes bounds the encoded alerts a list or group view holds.
 	alertListBudgetBytes = 64 << 20
-	// maxGroupUniqueValues bounds each unique IP/port list of a group.
+	// maxGroupUniqueValues bounds each unique IP/port list in the browser view.
 	maxGroupUniqueValues = 256
 )
 
