@@ -28,7 +28,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -38,11 +37,12 @@ import Grid from '@mui/material/GridLegacy';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import ShieldIcon from '@mui/icons-material/Shield';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 import Layout from '../components/Layout';
-import { YaraRuleInfo, YaraScanResult } from '../lib/api';
+import PageTabs from '../components/PageTabs';
+import { SingleCaptureAction, SingleCaptureAlert } from '../components/CaptureChips';
+import { isSingleCaptureRequired, YaraRuleInfo, YaraScanResult } from '../lib/api';
 
 import { translate as i18nText, richText as i18nRichText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as mutate } from "../lib/i18n";
@@ -63,6 +63,7 @@ export default function YaraPage() {
   const api = useNetcapApi();
   const [tabIndex, setTabIndex] = useState(0);
   const [scanning, setScanning] = useState(false);
+  const [singleCaptureError, setSingleCaptureError] = useState<unknown>(null);
   const [scanResults, setScanResults] = useState<YaraScanResult[]>([]);
   const [scanStats, setScanStats] = useState<{ totalFiles: number; filesScanned: number; totalMatches: number; scanTimeMs: number; state: string; failed: number } | null>(null);
   const [viewDialog, setViewDialog] = useState<{ open: boolean; filename: string; content: string }>({ open: false, filename: '', content: '' });
@@ -126,6 +127,7 @@ export default function YaraPage() {
   }, [api]);
 
   const handleScan = useCallback(async () => {
+    setSingleCaptureError(null);
     setScanning(true);
     setScanResults([]);
     setScanStats(null);
@@ -135,6 +137,7 @@ export default function YaraPage() {
       setScanStats({ totalFiles: result.totalFiles, filesScanned: result.filesScanned, totalMatches: result.totalMatches, scanTimeMs: result.scanTimeMs, state: result.state || 'unavailable', failed: result.failed || 0 });
       showSnackbar(message("removed:m_afbecd88e5f5e9d3c83e", { arg0: result.state || i18nParameterMessage("removed:m_db099c16558518a20832"), arg1: result.totalMatches, arg2: result.filesScanned }), result.state === 'complete' ? 'success' : 'warning');
     } catch (err: any) {
+      if (isSingleCaptureRequired(err)) { setSingleCaptureError(err); return; }
       showSnackbar(errorText(err) || message("removed:m_134198138f47ac86131b"), 'error');
     } finally {
       setScanning(false);
@@ -145,11 +148,11 @@ export default function YaraPage() {
   const hasRules = rules.length > 0;
 
   return (
-    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ p: 3 }}><Box sx={{ display: 'flex', alignItems: 'center', mb: 3, gap: 2 }}><ShieldIcon sx={{ fontSize: 32 }} /><Typography variant="h5">{i18nText("removed:m_cf9dce7499c811b57829")}</Typography></Box>{!available && (
+    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ minWidth: 0 }}><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} />{!available && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_48b14d0e9cbc3dcb961f", { ...__codeValues, code0: rawCode("noyara", __codeValues), code1: rawCode("libyara_x_capi", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
           </Alert>
-        )}<Tabs value={tabIndex} onChange={(_, v) => setTabIndex(v)} sx={{ mb: 2 }}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></Tabs>{/* Rules Tab */}{tabIndex === 0 && (
+        )}<PageTabs value={tabIndex} onChange={(_, v) => setTabIndex(v)}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></PageTabs>{/* Rules Tab */}{tabIndex === 0 && (
           <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><Button variant="contained" startIcon={<CloudUploadIcon />} onClick={handleUpload} disabled={!available}>
                 {i18nText("removed:m_cf268743245199dd1b5b")}
               </Button><Typography variant="body2" color="text.secondary">{status ? i18nText("removed:m_eb2678074f768dc416ca", { arg0: status.enabledRules, arg1: rules.length }) : ''}</Typography></Box>{rules.length === 0 ? (
@@ -164,10 +167,10 @@ export default function YaraPage() {
                 ))}</Grid>
             )}</Box>
         )}{/* Scan Results Tab */}{tabIndex === 1 && (
-          <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><Button variant="contained"
+          <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><SingleCaptureAction><Button variant="contained"
                 startIcon={scanning ? <CircularProgress size={20} color="inherit" /> : <PlayArrowIcon />}
                 onClick={handleScan}
-                disabled={!available || !hasRules || scanning}>{scanning ? i18nText("removed:m_9ae638b2de63c6ee0914") : i18nText("removed:m_86a2c95d6cffa4b0e8f2")}</Button>{!hasRules && available && (
+                disabled={!available || !hasRules || scanning}>{scanning ? i18nText("removed:m_9ae638b2de63c6ee0914") : i18nText("removed:m_86a2c95d6cffa4b0e8f2")}</Button></SingleCaptureAction>{!hasRules && available && (
                 <Typography variant="body2" color="text.secondary">{i18nText("removed:m_7f97987bac5d5ee0adb0")}</Typography>
               )}</Box>{scanning && <LinearProgress sx={{ mb: 2 }} />}{scanStats && (
               <Alert severity={scanStats.state !== 'complete' || scanStats.totalMatches > 0 ? 'warning' : 'success'} sx={{ mb: 2 }}>

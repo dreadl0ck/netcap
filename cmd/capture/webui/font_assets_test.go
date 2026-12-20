@@ -1,7 +1,6 @@
 package webui
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,17 +44,5 @@ func TestPublicFontBoundary(t *testing.T) {
 	next.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Fatal("font exception bypassed local Host validation")
-	}
-}
-
-func TestChartBundledFontContract(t *testing.T) {
-	document := finalizeChartHTML(presentChartHTML([]byte("<html><head></head><body></body></html>"), chartPresentation{Presentation: Presentation{Theme: "light", Locale: "zh-Hans"}}))
-	for _, text := range []string{`href="` + chartFontStylesheet + `"`, "Noto Sans SC Variable", "document.fonts.load", "fontFamily:cfg.fontFamily", "font-src 'self' data:"} {
-		if !bytes.Contains(document, []byte(text)) {
-			t.Fatalf("missing offline chart-font contract: %s", text)
-		}
-	}
-	if bytes.Contains(document, []byte("fonts.googleapis.com")) || bytes.Contains(document, []byte("fonts.gstatic.com")) {
-		t.Fatal("chart fonts must not depend on a CDN")
 	}
 }

@@ -2,8 +2,10 @@ package torobserve
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/dreadl0ck/netcap/types"
 )
@@ -29,6 +31,69 @@ type Index struct {
 	mu           sync.RWMutex
 	certificates map[key][]Observation
 	count        int
+	clients      map[clientKey][]int64
+}
+
+type clientKey struct{ scope, client, ja4 string }
+
+var clientName = regexp.MustCompile(`(?i)^www[.][a-z2-7]{8,32}[.](com|net)[.]?$`)
+
+func directEvidence(c *types.Connection) string {
+	if slices.Contains(c.Applications, "TOR") {
+		return "dpi"
+	}
+	if c.TorLikeCertificateSHA256 != "" {
+		return "certificate"
+	}
+	return ""
+}
+
+// Seed records a corroborated TLS client profile. The index is capture-local
+// and bounded; saturation leaves later candidates unclassified.
+func (i *Index) Seed(c *types.Connection) {
+	if i == nil || !c.TCPInitiatorObserved || c.SrcIP == "" || c.Ja4 == "" || !clientName.MatchString(c.Sni) || directEvidence(c) == "" {
+		return
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	k := clientKey{c.NetworkScope, c.SrcIP, c.Ja4}
+	if slices.Contains(i.clients[k], c.TimestampFirst) {
+		return
+	}
+	if i.clients == nil {
+		i.clients = make(map[clientKey][]int64)
+	}
+	if len(i.clients) >= 65536 || len(i.clients[k]) >= 64 {
+		return
+	}
+	i.clients[k] = append(i.clients[k], c.TimestampFirst)
+}
+
+func (i *Index) NeedsCorrelation() bool {
+	if i == nil {
+		return false
+	}
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.count > 0 || len(i.clients) > 0
+}
+
+// Evidence retains direct evidence and qualifies cross-flow inference separately.
+func (i *Index) Evidence(c *types.Connection) string {
+	if direct := directEvidence(c); direct != "" {
+		return direct
+	}
+	if i == nil || !c.TCPInitiatorObserved || c.Ja4 == "" || !clientName.MatchString(c.Sni) {
+		return ""
+	}
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	for _, at := range i.clients[clientKey{c.NetworkScope, c.SrcIP, c.Ja4}] {
+		if c.TimestampFirst >= at-int64(30*time.Minute) && c.TimestampFirst <= at+int64(30*time.Minute) {
+			return "client-ja4-sni"
+		}
+	}
+	return ""
 }
 
 func (i *Index) Observe(scope string, cert *types.TLSCertificate) {

@@ -3,7 +3,7 @@
 ARG TARGETPLATFORM=linux/amd64
 FROM dreadl0ck/netcap-builder:sdk-alpine-amd64-ndpi-eb0472fc0b30-v1@sha256:a954612ca58da25765aec3280c3101d6ca57fec22574f71d43168c9cfa095748 AS ndpi_sdk
 FROM dreadl0ck/netcap-builder:sdk-alpine-amd64-lpi-eb0472fc0b30-v1@sha256:5a8ada8f8116f8156d10872c1fbd9c7fc03040f24552944a02993e2fa34f4912 AS lpi_sdk
-FROM --platform=$TARGETPLATFORM golang:1.27-alpine3.24@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS base
+FROM --platform=$TARGETPLATFORM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 AS base
 RUN apk upgrade --no-cache && test "$(cat /etc/alpine-release)" = 3.24.4
 
 # Install all build dependencies

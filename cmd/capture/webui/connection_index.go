@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +32,9 @@ type connectionFilter struct {
 	offset, limit                                  int
 	observationID                                  string
 	snapshotSequence                               uint64
+	// country is an ISO code; countryAddrs are its hosts, resolved per capture.
+	country      string
+	countryAddrs map[string]bool
 }
 
 func parseConnectionFilter(q url.Values) (connectionFilter, error) {
@@ -40,6 +42,11 @@ func parseConnectionFilter(q url.Values) (connectionFilter, error) {
 		layer: q.Get("layer"), ipVersion: q.Get("ipVersion"),
 		host: q.Get("host"), srcIP: q.Get("srcIP"), dstIP: q.Get("dstIP"), protocol: q.Get("protocol"),
 	}
+	country, err := parseCountry(q.Get("country"))
+	if err != nil {
+		return opts, err
+	}
+	opts.country = country
 	if q.Has("observationId") || q.Has("snapshotSequence") {
 		if len(q["observationId"]) != 1 || len(q["snapshotSequence"]) != 1 {
 			return opts, errors.New("exact connection selection requires one observationId and snapshotSequence")
@@ -102,7 +109,7 @@ func (f connectionFilter) match(row ConnectionSummary) bool {
 	if f.host != "" && row.SrcIP != f.host && row.DstIP != f.host || f.srcIP != "" && row.SrcIP != f.srcIP || f.dstIP != "" && row.DstIP != f.dstIP {
 		return false
 	}
-	if f.protocol != "" && row.TransportProto != f.protocol && row.ApplicationProto != f.protocol {
+	if f.protocol != "" && row.TransportProto != f.protocol && row.ApplicationProto != f.protocol || !f.matchCountry(row) {
 		return false
 	}
 	return len(f.communityIDs) == 0 || row.CommunityID != "" && f.communityIDs[row.CommunityID]
@@ -110,6 +117,7 @@ func (f connectionFilter) match(row ConnectionSummary) bool {
 
 type connectionSnapshot struct {
 	rows         []ConnectionSummary
+	latest       *roaring.Bitmap
 	byID, byHost map[string]*roaring.Bitmap
 	byProtocol   map[string]*roaring.Bitmap
 	bytes        uint64
@@ -132,6 +140,21 @@ func (row *ConnectionSummary) retainedDataBytes() uint64 {
 
 func newConnectionSnapshot(rows []ConnectionSummary) *connectionSnapshot {
 	s := &connectionSnapshot{rows: rows, bytes: uint64(cap(rows)) * uint64(unsafe.Sizeof(ConnectionSummary{}))}
+	s.latest = roaring.New()
+	newest := make(map[string]int)
+	for i, row := range rows {
+		if row.ObservationID != "" {
+			if previous, ok := newest[row.ObservationID]; ok {
+				if row.SnapshotSequence <= rows[previous].SnapshotSequence {
+					continue
+				}
+				s.latest.Remove(uint32(previous))
+			}
+			newest[row.ObservationID] = i
+		}
+		s.latest.Add(uint32(i))
+	}
+	s.bytes += s.latest.GetSizeInBytes()
 	if len(rows) <= connectionMaxRows {
 		s.byID = make(map[string]*roaring.Bitmap)
 		s.byHost = make(map[string]*roaring.Bitmap)
@@ -202,9 +225,21 @@ func (s *connectionSnapshot) selectRows(f connectionFilter) ConnectionsResponse 
 		if f.protocol != "" {
 			intersect(s.byProtocol[f.protocol])
 		}
+		if f.country != "" {
+			hosts := roaring.New()
+			for addr := range f.countryAddrs {
+				if bitmap := s.byHost[addr]; bitmap != nil {
+					hosts.Or(bitmap)
+				}
+			}
+			intersect(hosts)
+		}
 	}
 	response := ConnectionsResponse{Connections: []ConnectionSummary{}}
-	appendRow := func(row ConnectionSummary) {
+	appendRow := func(row ConnectionSummary, index uint32) {
+		if f.observationID == "" && s.latest != nil && !s.latest.Contains(index) {
+			return
+		}
 		if !f.match(row) {
 			return
 		}
@@ -216,14 +251,27 @@ func (s *connectionSnapshot) selectRows(f connectionFilter) ConnectionsResponse 
 	if selected != nil {
 		iter := selected.Iterator()
 		for iter.HasNext() {
-			appendRow(s.rows[iter.Next()])
+			i := iter.Next()
+			appendRow(s.rows[i], i)
 		}
 	} else {
-		for _, row := range s.rows {
-			appendRow(row)
+		for i, row := range s.rows {
+			appendRow(row, uint32(i))
 		}
 	}
 	return response
+}
+
+func (s *connectionSnapshot) currentRows() []ConnectionSummary {
+	if s.latest == nil || s.latest.GetCardinality() == uint64(len(s.rows)) {
+		return s.rows
+	}
+	rows := make([]ConnectionSummary, 0, s.latest.GetCardinality())
+	iter := s.latest.Iterator()
+	for iter.HasNext() {
+		rows = append(rows, s.rows[iter.Next()])
+	}
+	return rows
 }
 
 type connectionCacheEntry struct {
@@ -249,18 +297,19 @@ var (
 )
 
 func connectionGeneration(outDir string) (os.FileInfo, error) {
-	info, err := os.Lstat(filepath.Join(outDir, "Connection.ncap.gz"))
+	file, info, err := artifactio.Open(outDir, "Connection.ncap.gz")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	return info, err
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return auditSnapshotInfo(file, info)
 }
 
 func sameConnectionGeneration(a, b os.FileInfo) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+	return sameAuditSnapshot(a, b, false)
 }
 
 func connectionSnapshotFor(outDir string) (*connectionSnapshot, error) {
@@ -340,7 +389,7 @@ func connectionSnapshotForContext(ctx context.Context, outDir string) (*connecti
 		if err != nil {
 			return nil, err
 		}
-		if sameConnectionGeneration(after, generation) {
+		if sameAuditSnapshot(after, generation, true) {
 			return entry.snapshot, nil
 		}
 	}
@@ -360,22 +409,22 @@ func readConnectionGeneration(outDir string, generation os.FileInfo) ([]Connecti
 	if generation == nil {
 		return []ConnectionSummary{}, nil
 	}
-	f, info, err := artifactio.Open(outDir, "Connection.ncap.gz")
+	f, _, err := artifactio.Open(outDir, "Connection.ncap.gz")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errConnectionAuditChanged
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !sameConnectionGeneration(info, generation) {
+	if !auditSnapshotStillAvailable(f, generation) {
 		f.Close()
 		return nil, errConnectionAuditChanged
 	}
-	if info.Size() > connectionScanBytes {
+	if generation.Size() > connectionScanBytes {
 		f.Close()
 		return nil, errConnectionScanLimit
 	}
-	reader, err := openInventoryAuditReader(f, info.Size(), context.Background(), types.Type_NC_Connection)
+	reader, err := openInventoryAuditReader(f, generation.Size(), context.Background(), types.Type_NC_Connection)
 	if err != nil {
 		return nil, err
 	}
@@ -384,11 +433,7 @@ func readConnectionGeneration(outDir string, generation os.FileInfo) ([]Connecti
 	rows, readErr := summarizeConnections(func(visit func(*types.Connection) error) error {
 		return visitAuditReader(reader, &budget, "Connection", visit)
 	}, connectionBackingBytes)
-	after, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !sameConnectionGeneration(info, after) {
+	if !auditSnapshotStillAvailable(f, generation) {
 		return nil, errConnectionAuditChanged
 	}
 	if errors.Is(readErr, errInventoryAuditLimit) {

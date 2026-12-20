@@ -25,6 +25,11 @@ func TestStoredTCPMaterializationBudgets(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer state.Close()
+			// A value over the budget goes to the file, so reads below are SQL
+			// reads that DiskReads counts.
+			if err := state.Do(func(tx *aggregate.Tx) error { return tx.Put("spill", make([]byte, 2048)) }); err != nil {
+				t.Fatal(err)
+			}
 			limit := int64(0)
 			if mode == "state" {
 				limit = 1

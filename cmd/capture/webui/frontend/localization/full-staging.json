@@ -17459,6 +17459,12 @@
           "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/CertificatesPage.tsx",
           "line": 913,
           "source": "Country: {arg0}"
+        },
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ConnectionsPage.tsx",
+          "line": 1,
+          "source": "Country: {arg0}"
         }
       ]
     },
@@ -114540,6 +114546,664 @@
           "file": "frontend/src/lib/releaseHighlights.json",
           "line": 13,
           "source": "Open capture files with the native file chooser on macOS, Windows and Linux. Linux drag and drop now uses native file paths, with clear feedback for accepted and rejected files."
+        }
+      ]
+    },
+    "ui:m_0b8a22ebfc730f83d94c": {
+      "namespace": "ui",
+      "key": "m_0b8a22ebfc730f83d94c",
+      "message": "Engine options (read-only)",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ConfigPage.tsx",
+          "line": 1,
+          "source": "Engine options (read-only)"
+        }
+      ]
+    },
+    "ui:m_7db2202fad3ec7fd1b90": {
+      "namespace": "ui",
+      "key": "m_7db2202fad3ec7fd1b90",
+      "message": "No matching options.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ConfigPage.tsx",
+          "line": 1,
+          "source": "No matching options."
+        }
+      ]
+    },
+    "removed:m_d4bf0d2161c812500e66": {
+      "namespace": "removed",
+      "key": "m_d4bf0d2161c812500e66",
+      "message": "Saved automatically. Applies to new analyses.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "Saved automatically. Applies to new analyses."
+        }
+      ]
+    },
+    "removed:m_59ea7acf1abfe8ccc603": {
+      "namespace": "removed",
+      "key": "m_59ea7acf1abfe8ccc603",
+      "message": "No modules enabled.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "No modules enabled."
+        }
+      ]
+    },
+    "removed:m_ea12d880a1352d90cb6e": {
+      "namespace": "removed",
+      "key": "m_ea12d880a1352d90cb6e",
+      "message": "No protocol list for this module.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "No protocol list for this module."
+        }
+      ]
+    },
+    "removed:m_68410dbf6164f3fa5049": {
+      "namespace": "removed",
+      "key": "m_68410dbf6164f3fa5049",
+      "message": "Results appear in the <tag0>{code0}</tag0> field of Connection, Service, DeviceProfile and Host records.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "Results appear in the <tag0>{code0}</tag0> field of Connection, Service, DeviceProfile and Host records."
+        }
+      ]
+    },
+    "removed:m_b65dc316dd85f18baf91": {
+      "namespace": "removed",
+      "key": "m_b65dc316dd85f18baf91",
+      "message": "Protocol identification (nDPI)",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "Protocol identification (nDPI)"
+        }
+      ]
+    },
+    "removed:m_8a9aac5aa3402208b024": {
+      "namespace": "removed",
+      "key": "m_8a9aac5aa3402208b024",
+      "message": "Lightweight identification (libprotoident)",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "Lightweight identification (libprotoident)"
+        }
+      ]
+    },
+    "removed:m_fbe2cddd094423b3aafa": {
+      "namespace": "removed",
+      "key": "m_fbe2cddd094423b3aafa",
+      "message": "Go heuristics",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DpiPage.tsx",
+          "line": 1,
+          "source": "Go heuristics"
+        }
+      ]
+    },
+    "removed:m_a8938c2020f4095d50a1": {
+      "namespace": "removed",
+      "key": "m_a8938c2020f4095d50a1",
+      "message": "Update started.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "Update started."
+        }
+      ]
+    },
+    "removed:m_8fda310b162596f59183": {
+      "namespace": "removed",
+      "key": "m_8fda310b162596f59183",
+      "message": "Saved. Applies to new captures.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "Saved. Applies to new captures."
+        }
+      ]
+    },
+    "removed:m_93400d31e172cd0a0485": {
+      "namespace": "removed",
+      "key": "m_93400d31e172cd0a0485",
+      "message": "Update databases",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "Update databases"
+        }
+      ]
+    },
+    "removed:m_63b413f7d6d5427fdba7": {
+      "namespace": "removed",
+      "key": "m_63b413f7d6d5427fdba7",
+      "message": "Location and ASN fall back in this order. Applies to new captures.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "Location and ASN fall back in this order. Applies to new captures."
+        }
+      ]
+    },
+    "removed:m_09c542527715977ed36c": {
+      "namespace": "removed",
+      "key": "m_09c542527715977ed36c",
+      "message": "DB-IP Lite is bundled. GeoLite2 needs <tag0>{code0}</tag0> and <tag1>{code1}</tag1>. City names are approximate.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "DB-IP Lite is bundled. GeoLite2 needs <tag0>{code0}</tag0> and <tag1>{code1}</tag1>. City names are approximate."
+        }
+      ]
+    },
+    "removed:m_0c631fa3616b766246ca": {
+      "namespace": "removed",
+      "key": "m_0c631fa3616b766246ca",
+      "message": "No databases installed. Click Update databases.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DbsPage.tsx",
+          "line": 1,
+          "source": "No databases installed. Click Update databases."
+        }
+      ]
+    },
+    "ui:m_c0649979a0b957a0d69c": {
+      "namespace": "ui",
+      "key": "m_c0649979a0b957a0d69c",
+      "message": "{arg1} of {arg0} enabled",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DecodersPage.tsx",
+          "line": 1,
+          "source": "{arg1} of {arg0} enabled"
+        }
+      ]
+    },
+    "ui:m_2803690d83a6a5dfa2f4": {
+      "namespace": "ui",
+      "key": "m_2803690d83a6a5dfa2f4",
+      "message": "No fields.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/DecodersPage.tsx",
+          "line": 1,
+          "source": "No fields."
+        }
+      ]
+    },
+    "ui:m_243c37dc66fb95257246": {
+      "namespace": "ui",
+      "key": "m_243c37dc66fb95257246",
+      "message": "Ports",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/HarvestersPage.tsx",
+          "line": 1,
+          "source": "Ports"
+        }
+      ]
+    },
+    "ui:m_2d8b2020bf966af58a61": {
+      "namespace": "ui",
+      "key": "m_2d8b2020bf966af58a61",
+      "message": "Comma-separated",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/HarvestersPage.tsx",
+          "line": 1,
+          "source": "Comma-separated"
+        }
+      ]
+    },
+    "ui:m_13d3330ae294809eb995": {
+      "namespace": "ui",
+      "key": "m_13d3330ae294809eb995",
+      "message": "No parameters.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/HarvestersPage.tsx",
+          "line": 1,
+          "source": "No parameters."
+        }
+      ]
+    },
+    "ui:m_46ae43ebf7359d2816d5": {
+      "namespace": "ui",
+      "key": "m_46ae43ebf7359d2816d5",
+      "message": "No schemas loaded.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ProtobufPage.tsx",
+          "line": 1,
+          "source": "No schemas loaded."
+        }
+      ]
+    },
+    "ui:m_3541eabb231691740f94": {
+      "namespace": "ui",
+      "key": "m_3541eabb231691740f94",
+      "message": "Show alternative types for unknown fields",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ProtobufPage.tsx",
+          "line": 1,
+          "source": "Show alternative types for unknown fields"
+        }
+      ]
+    },
+    "ui:m_437c909870fa6c4869a8": {
+      "namespace": "ui",
+      "key": "m_437c909870fa6c4869a8",
+      "message": "No mappings. A mapping sets the message type for a port.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ProtobufPage.tsx",
+          "line": 1,
+          "source": "No mappings. A mapping sets the message type for a port."
+        }
+      ]
+    },
+    "ui:m_2517e3ddebf4395ad33d": {
+      "namespace": "ui",
+      "key": "m_2517e3ddebf4395ad33d",
+      "message": "No message types loaded.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ProtobufPage.tsx",
+          "line": 1,
+          "source": "No message types loaded."
+        }
+      ]
+    },
+    "ui:m_614066fc08ba5b3b2635": {
+      "namespace": "ui",
+      "key": "m_614066fc08ba5b3b2635",
+      "message": "e.g. tcp port 443",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/BPFPage.tsx",
+          "line": 1,
+          "source": "e.g. tcp port 443"
+        }
+      ]
+    },
+    "ui:m_e5c5203fdaa66d2dcf7a": {
+      "namespace": "ui",
+      "key": "m_e5c5203fdaa66d2dcf7a",
+      "message": "BPF expression applied to new captures, e.g. tcp port 443 or host 192.168.1.1.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/BPFPage.tsx",
+          "line": 1,
+          "source": "BPF expression applied to new captures, e.g. tcp port 443 or host 192.168.1.1."
+        }
+      ]
+    },
+    "ui:m_be32117900a7d054281e": {
+      "namespace": "ui",
+      "key": "m_be32117900a7d054281e",
+      "message": "Examples (click to use):",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/BPFPage.tsx",
+          "line": 1,
+          "source": "Examples (click to use):"
+        }
+      ]
+    },
+    "ui:m_5110d61818f627114301": {
+      "namespace": "ui",
+      "key": "m_5110d61818f627114301",
+      "message": "No decoding errors.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ErrorsPage.tsx",
+          "line": 1,
+          "source": "No decoding errors."
+        }
+      ]
+    },
+    "ui:m_bfc3d38456b19d135a82": {
+      "namespace": "ui",
+      "key": "m_bfc3d38456b19d135a82",
+      "message": "{arg0, plural, one {# unique error} other {# unique errors}}",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ErrorsPage.tsx",
+          "line": 1,
+          "source": "{arg0, plural, one {# unique error} other {# unique errors}}"
+        }
+      ]
+    },
+    "removed:m_ddc9be0b472b4e791b54": {
+      "namespace": "removed",
+      "key": "m_ddc9be0b472b4e791b54",
+      "message": "Read-only protocol catalogue with source evidence. Every rule is active.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/pages/ProbesPage.tsx",
+          "line": 1,
+          "source": "Read-only protocol catalogue with source evidence. Every rule is active."
+        }
+      ]
+    },
+    "removed:m_57a3024bca714fdd9623": {
+      "namespace": "removed",
+      "key": "m_57a3024bca714fdd9623",
+      "message": "Connected to {arg0} {arg1} (MCP {arg2}).",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap-pro",
+          "file": "frontend/src/pages/mcp.tsx",
+          "line": 1,
+          "source": "Connected to {arg0} {arg1} (MCP {arg2})."
+        }
+      ]
+    },
+    "removed:m_acc10d04cac82d78f0e0": {
+      "namespace": "removed",
+      "key": "m_acc10d04cac82d78f0e0",
+      "message": "Local AI clients connect here while NETCAP Pro is open.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap-pro",
+          "file": "frontend/src/pages/mcp.tsx",
+          "line": 1,
+          "source": "Local AI clients connect here while NETCAP Pro is open."
+        }
+      ]
+    },
+    "removed:m_1e01679af78173b4d357": {
+      "namespace": "removed",
+      "key": "m_1e01679af78173b4d357",
+      "message": "Connected clients can read extracted secrets and capture paths, start reanalysis and change rules. Connect only clients you trust.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap-pro",
+          "file": "frontend/src/pages/mcp.tsx",
+          "line": 1,
+          "source": "Connected clients can read extracted secrets and capture paths, start reanalysis and change rules. Connect only clients you trust."
+        }
+      ]
+    },
+    "removed:m_3a58a084f3d04d55da89": {
+      "namespace": "removed",
+      "key": "m_3a58a084f3d04d55da89",
+      "message": "Sent as a Bearer token. Keep it private.",
+      "context": "Settings screen copy in a network-forensics desktop app. Keep it terse and plain; same length or shorter than the English.",
+      "locations": [
+        {
+          "repo": "netcap-pro",
+          "file": "frontend/src/pages/mcp.tsx",
+          "line": 1,
+          "source": "Sent as a Bearer token. Keep it private."
+        }
+      ]
+    },
+    "ui:m_8994a9f4ac87211b4caf": {
+      "namespace": "ui",
+      "key": "m_8994a9f4ac87211b4caf",
+      "message": "All captures ({arg0})",
+      "context": "Title bar capture selector option and label: analyse every loaded capture file together; arg0 is how many. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "All captures ({arg0})"
+        }
+      ]
+    },
+    "ui:m_cd90dd5231e2d5f29441": {
+      "namespace": "ui",
+      "key": "m_cd90dd5231e2d5f29441",
+      "message": "Custom selection…",
+      "context": "Title bar capture selector option that opens a dialog to pick several capture files to analyse together. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Custom selection…"
+        }
+      ]
+    },
+    "ui:m_6f38232f5c44f23727b6": {
+      "namespace": "ui",
+      "key": "m_6f38232f5c44f23727b6",
+      "message": "{arg0, plural, one {# capture} other {# captures}}",
+      "context": "Title bar capture selector label when a custom set of capture files is selected.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "{arg0, plural, one {# capture} other {# captures}}"
+        }
+      ]
+    },
+    "ui:m_d8976b5633fd13d7d957": {
+      "namespace": "ui",
+      "key": "m_d8976b5633fd13d7d957",
+      "message": "Select captures",
+      "context": "Dialog title: choose which capture files to analyse together.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select captures"
+        }
+      ]
+    },
+    "ui:m_32cec343a588a422ef05": {
+      "namespace": "ui",
+      "key": "m_32cec343a588a422ef05",
+      "message": "Search captures",
+      "context": "Placeholder of the search field filtering capture files by name.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Search captures"
+        }
+      ]
+    },
+    "ui:m_9694973e70d22a91c292": {
+      "namespace": "ui",
+      "key": "m_9694973e70d22a91c292",
+      "message": "Select all",
+      "context": "Button that ticks every listed capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select all"
+        }
+      ]
+    },
+    "ui:m_ebcc79dcbd99555d93fe": {
+      "namespace": "ui",
+      "key": "m_ebcc79dcbd99555d93fe",
+      "message": "Select none",
+      "context": "Button that unticks every capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Select none"
+        }
+      ]
+    },
+    "ui:m_2ce9a2eb0b03b5c337fa": {
+      "namespace": "ui",
+      "key": "m_2ce9a2eb0b03b5c337fa",
+      "message": "Apply",
+      "context": "Dialog button that applies the chosen capture files.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "Apply"
+        }
+      ]
+    },
+    "ui:m_d9a3a61361c8a44c2d65": {
+      "namespace": "ui",
+      "key": "m_d9a3a61361c8a44c2d65",
+      "message": "{arg0} of {arg1} selected",
+      "context": "Count of ticked capture files out of all listed ones.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureScopeSelector.tsx",
+          "line": 1,
+          "source": "{arg0} of {arg1} selected"
+        }
+      ]
+    },
+    "ui:m_f9d809ff87f82ceec27e": {
+      "namespace": "ui",
+      "key": "m_f9d809ff87f82ceec27e",
+      "message": "Select one capture to use this action.",
+      "context": "Tooltip on a disabled button while several capture files are selected; the action works on one capture only.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "Select one capture to use this action."
+        }
+      ]
+    },
+    "ui:m_f847c3fb60912f4fbbb1": {
+      "namespace": "ui",
+      "key": "m_f847c3fb60912f4fbbb1",
+      "message": "This action works on one capture at a time. Pick one capture in the title bar.",
+      "context": "Message when the server refused an action because several capture files are selected; the capture selector is in the title bar.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "This action works on one capture at a time. Pick one capture in the title bar."
+        }
+      ]
+    },
+    "ui:m_50dd1f28b3f19f0518e7": {
+      "namespace": "ui",
+      "key": "m_50dd1f28b3f19f0518e7",
+      "message": "Pick capture",
+      "context": "Button opening the title bar capture selector so the user can choose one capture file.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/CaptureChips.tsx",
+          "line": 1,
+          "source": "Pick capture"
+        }
+      ]
+    },
+    "ui:m_8d6d07dd6e37d3f0b574": {
+      "namespace": "ui",
+      "key": "m_8d6d07dd6e37d3f0b574",
+      "message": "Click to show connections",
+      "context": "Tooltip line under a country name on the dashboard world map: clicking the country opens the Connections page filtered to that country. Keep it terse.",
+      "locations": [
+        {
+          "repo": "netcap",
+          "file": "cmd/capture/webui/frontend/packages/netcap-ui/src/components/OverviewView.tsx",
+          "line": 1,
+          "source": "Click to show connections"
         }
       ]
     }

@@ -398,6 +398,8 @@ message TLSRecord {
   uint32 AlertDescription = 22;
   string AlertState = 23; // plaintext, encrypted_or_unknown, malformed; empty for non-alert records
   string TCPObservation = 24; // Post-close wire evidence; endpoint delivery unconfirmed
+  string ParentObservationID = 25; // Empty if the producer could not prove an owner.
+  uint64 AvailableInputPacketOrdinal = 26; // Packet that made this record available; zero when unknown.
 }
 
 message PKTAP {
@@ -480,6 +482,7 @@ message AgentHello {
 message PacketContext {
   string SrcMAC = 13;
   string DstMAC = 14;
+  ProtocolEvidence Evidence = 195;
   string SrcIP = 1;
   string DstIP = 2;
   int32 SrcPort = 3;
@@ -492,6 +495,14 @@ message PacketContext {
   string Normalization = 10; // complete | fragment-pending | fragment-rejected | malformed | depth-limit
   bool TimestampUnavailable = 11;
   repeated LinkTransformation LinkTransformations = 12;
+}
+
+message ProtocolEvidence {
+  string ParentObservationID = 1; // Empty if the producer could not prove an owner.
+  string NetworkScope = 2;
+  uint64 InputPacketOrdinal = 3; // Source record by which the audit was available (zero when unknown).
+  string Availability = 4; // packet, stream-packet, capture-final, or unknown.
+  uint32 TransportProtocol = 5; // IANA IP protocol number, zero if unknown.
 }
 
 message LinkTransformation {
@@ -616,6 +627,224 @@ message Connection {
   bool Established = 72;
   bool TCPInitiatorObserved = 73; // A SYN without ACK was observed from SrcIP:SrcPort.
   string TorLikeCertificateSHA256 = 74; // Candidate certificate from this scoped TCP observation.
+  string Ja4 = 75; // BSD-licensed TLS client JA4, scoped to this observation.
+  string TorEvidence = 76; // dpi, certificate, or client-ja4-sni correlation.
+  string RunID = 77;
+  uint64 CaptureSequence = 78; // Shared HTTP/Connection admission order for this collector run.
+  int64 AvailableAtNS = 79;
+  ConnectionCheckpoint Checkpoint = 80; // Present only for scheduled offline observations.
+  ConnectionLifecycle Lifecycle = 81;
+  ConnectionTiming Timing = 82;
+  ConnectionActivity Activity = 83;
+  ConnectionPrefix Prefix = 84; // Opt-in with -connection-prefix.
+  ConnectionStatistics Statistics = 85; // Opt-in with -connection-statistics.
+  ConnectionProtocolCounts ProtocolCounts = 86; // Accepted protocol records at this checkpoint.
+  string ObservationQuality = 87; // complete or incomplete (a known gap in what was observed); empty on legacy records.
+  repeated string ObservationQualityReasons = 88; // midstream, sequence-gap, timestamps-unavailable or capture-stopped.
+  string SrcDeviceID = 89; // Source device key from identity known at or before AvailableInputPacketOrdinal.
+  string DstDeviceID = 90; // Destination device key from identity known at or before AvailableInputPacketOrdinal.
+  int64 AvailablePacketNS = 91; // Capture timestamp of the packet named by Checkpoint.AvailableInputPacketOrdinal. AvailableAtNS stays writer wall time.
+  ConnectionDNSContext DNSContext = 92; // Causal DNS summary at this snapshot. Field 92 avoids colliding with sibling v0.8 tags.
+  ConnectionStreamingTLS StreamingTLS = 93; // Causal TLS handshake timing and numeric summaries observed so far.
+  ConnectionStreamingHTTP StreamingHTTP = 94; // Causal HTTP/1 counters observed so far.
+  // Causal ICS/OT summaries observed so far. Nested protocol messages leave
+  // room for IEC-104, ENIP and S7 without taking another Connection tag.
+  ConnectionICS ICS = 95;
+}
+
+// Compact ML-ready DNS context observed at or before this Connection snapshot.
+// Names stay on DNSResolvedName; this message holds only bounded numerical signals.
+message ConnectionDNSContext {
+  bool HasPriorDNS = 1;          // Destination IP had a causal prior DNS answer for this client/scope before connection start.
+  int32 DNSTTLBucket = 2;        // 0 absent, 1 ttl=0, 2 1-60s, 3 61-300s, 4 301-3600s, 5 >3600s.
+  uint32 ResolvedTTL = 3;        // TTL seconds from the matching answer; 0 when absent.
+  double DNSQNameEntropy = 4;    // Shannon entropy of the resolved qname; 0 when absent.
+  int32 NXDomainHost300s = 5;    // Causal 300s rolling NXDOMAIN count for the source host at this snapshot.
+}
+
+// TLS evidence from packets admitted at or before this snapshot. JA4S
+// fingerprints stay ja4plus-only; JA4SPresent records a parsed ServerHello.
+message ConnectionStreamingTLS {
+  bool ClientHelloPresent = 1;
+  bool ServerHelloPresent = 2;
+  bool SNIPresent = 3;
+  bool ALPNPresent = 4;
+  uint32 CipherSuiteCount = 5;
+  uint32 ExtensionCount = 6;
+  uint32 Version = 7; // Negotiated version when the ServerHello is known, else the ClientHello offer.
+  bool JA4Present = 8;
+  bool JA4SPresent = 9;
+  int64 HandshakeNanos = 10; // ServerHello minus ClientHello when both timestamps were observed.
+}
+
+// HTTP/1 evidence from packets admitted at or before this snapshot.
+message ConnectionStreamingHTTP {
+  uint64 RequestCount = 1;
+  uint64 ResponseCount = 2;
+  uint64 Status2XX = 3;
+  uint64 Status3XX = 4;
+  uint64 Status4XX = 5;
+  uint64 Status5XX = 6;
+  uint64 WriteMethodCount = 7; // POST, PUT, PATCH or DELETE.
+  bool POSTOrWrite = 8;
+  bool HostPresent = 9;
+  bool UserAgentPresent = 10;
+  uint32 HostLenMax = 11;
+  uint32 UserAgentLenMax = 12;
+  uint64 HostLenSum = 13;
+  uint64 UserAgentLenSum = 14;
+}
+
+message ConnectionProtocolCounts {
+  repeated ProtocolRecordCount Packet = 1;
+  repeated ProtocolRecordCount CaptureFinal = 2;
+  bool CaptureFinalAvailable = 3;
+}
+
+// Causal ICS/OT protocol evidence observed on a Connection snapshot.
+// Each nested message is updated as packets arrive; later protocols plug in
+// beside Modbus without changing the Connection field number.
+message ConnectionICS {
+  ConnectionModbus Modbus = 1;
+}
+
+// Causal Modbus summaries for one Connection observation.
+// Dataset feature names: modbus_req_count, modbus_resp_count,
+// modbus_write_count, modbus_write_ratio, modbus_exception_count,
+// unique_function_codes, register_span.
+message ConnectionModbus {
+  uint64 RequestCount = 1;         // Requests observed so far
+  uint64 ResponseCount = 2;        // Responses observed so far
+  uint64 WriteCount = 3;           // Write requests (FC 5, 6, 15, 16, 22, 23)
+  double WriteRatio = 4;           // WriteCount / RequestCount; 0 when RequestCount is 0
+  uint64 ExceptionCount = 5;       // Exception responses (function code >= 0x80)
+  uint32 UniqueFunctionCodes = 6;  // Distinct 7-bit function codes seen so far
+  uint32 RegisterSpan = 7;         // max_addr - min_addr across observed coil/register addresses
+}
+
+message ProtocolRecordCount {
+  Type RecordType = 1;
+  uint64 Count = 2;
+  repeated ProtocolMetric Metrics = 3;
+}
+
+message ProtocolMetric {
+  string Name = 1;
+  int32 Bucket = 2; // Numeric category; -1 is outside the recognized range.
+  uint64 Samples = 3;
+  uint64 Sum = 4;
+  uint64 Max = 5;
+}
+
+// Streaming statistics in admission order. Variance is M2 / (n - 1).
+message ConnectionStatistics {
+  ConnectionDirectionStatistics Client = 1;
+  ConnectionDirectionStatistics Server = 2;
+  uint64 DirectionSwitches = 3;
+  uint64 Bursts = 4;             // Runs of consecutive packets in one direction.
+  uint64 MaxBurstPackets = 5;
+  uint64 CurrentBurstPackets = 6;
+  bool LastFromClient = 7;
+  int64 IdleThresholdNS = 8;     // 1 s
+  uint64 IdlePeriods = 9;        // Gaps between consecutive packets at or above the threshold.
+  int64 IdleNS = 10;
+  int64 LastNS = 11;
+  uint64 LatePackets = 12;       // Excluded from gaps and idle periods.
+  uint64 Measured = 13;          // Bit N is set when field N was measured, including a measured zero.
+}
+
+message ConnectionDirectionStatistics {
+  uint64 Packets = 1;
+  uint64 PayloadPackets = 2;
+  uint64 SmallPayloadPackets = 3; // 1 to 63 payload bytes
+  uint32 MinWireBytes = 4;
+  uint32 MaxWireBytes = 5;
+  double MeanWireBytes = 6;
+  double M2WireBytes = 7;
+  uint64 Gaps = 8;                // Interarrival gaps within this direction
+  int64 MinGapNS = 9;
+  int64 MaxGapNS = 10;
+  double MeanGapNS = 11;
+  double M2GapNS = 12;
+  int64 LastNS = 13;
+  uint64 Measured = 14; // Bit N is set when field N was measured, including a measured zero.
+}
+
+// The first packets of an observation in admission order. Parallel arrays hold
+// Length entries; FromClient flips with the record's endpoints.
+message ConnectionPrefix {
+  uint32 Horizon = 1;
+  uint32 Length = 2;
+  repeated bool FromClient = 3;
+  repeated uint32 WireBytes = 4;
+  repeated uint32 PayloadBytes = 5;
+  repeated int64 GapNS = 6;     // Since the previous prefix packet; negative for a late packet.
+  repeated uint32 TCPFlags = 7; // FIN 1, SYN 2, RST 4, PSH 8, ACK 16, URG 32, ECE 64, CWR 128, NS 256. Empty for other transports.
+  repeated uint64 Ordinals = 8; // Input ordinal of the first datagram; zero when unavailable.
+  uint32 LatePackets = 9;
+  // One value per prefix entry. Bit N is set when column N was measured, including a measured zero.
+  // GapNS (bit 6) stays unset until a previous prefix packet exists. PayloadBytes (bit 5) is set for every observed entry, including a 0-byte payload.
+  repeated uint32 EntryMeasured = 10;
+}
+
+// Client and server are SrcIP:SrcPort and DstIP:DstPort of the same record.
+message ConnectionLifecycle {
+  bool SYNObserved = 1;          // SYN without ACK from the client
+  bool SYNACKObserved = 2;       // SYN with ACK from the server
+  bool HandshakeACKObserved = 3; // Client ACK of the SYN-ACK sequence number
+  bool HandshakeComplete = 4;    // All three, in capture-time order
+  bool Midstream = 5;            // TCP without an observed SYN or SYN-ACK
+  bool ClientFIN = 6;
+  bool ServerFIN = 7;
+  bool ClientRST = 8;
+  bool ServerRST = 9;
+  string DirectionSource = 10;   // syn, syn-ack or first-packet
+  uint32 DirectionChanges = 11;  // Endpoint swaps so far; compare before directional deltas.
+  uint64 SequenceRegressions = 12; // Payload segments starting below the highest end seen: retransmission or reordering.
+  uint64 SequenceGapBytes = 13;    // Bytes skipped ahead of the highest end seen; later fills are not subtracted.
+  uint64 LatePackets = 14;         // Admitted with a capture time before the latest already seen.
+}
+
+// Each state is measured, pending, missing-peer, midstream, unobserved,
+// not-tcp, approximate or invalid-clock. Only measured and approximate carry a value.
+message ConnectionTiming {
+  int64 SYNToSYNACKNS = 1;
+  string SYNToSYNACK = 2;
+  int64 SYNACKToACKNS = 3;
+  string SYNACKToACK = 4;
+  int64 ClientHelloToServerHelloNS = 5;
+  string ClientHelloToServerHello = 6;
+  int64 FirstPayloadToResponseNS = 7; // First payload on either side to the first on the other.
+  string FirstPayloadToResponse = 8;
+  int64 MaxIdleNS = 9;                // Largest gap between packets in admission order.
+  string MaxIdle = 10;
+}
+
+message ConnectionActivity {
+  uint64 FirstPacketOrdinal = 1; // Input ordinals; zero when the collector supplies none.
+  uint64 LastPacketOrdinal = 2;
+  bool HasClientPayload = 3;
+  int64 FirstClientPayloadNS = 4;
+  int64 LastClientPayloadNS = 5;
+  bool HasServerPayload = 6;
+  int64 FirstServerPayloadNS = 7;
+  int64 LastServerPayloadNS = 8;
+  int64 LastProductiveNS = 9;
+  int64 ProductiveDurationNS = 10;
+  string ProductiveDurationDefinition = 11; // zeek-closed-v1: excludes packets after both FINs or over 5 s after the first RST.
+  string TerminationReason = 12; // rst, fin, half-closed, new-syn or open
+  uint64 TimestampsUnavailable = 13;
+}
+
+message ConnectionCheckpoint {
+  uint64 InputPacketOrdinal = 1; // Last source record represented: the barrier's last admitted record, or the first packet for an initial snapshot.
+  uint64 ObservationGeneration = 2;
+  string Reason = 3; // initial (state after the observation's first packet), interval, packets, eof or stopped
+  int64 WatermarkNS = 4;
+  bool HasWatermark = 5;
+  int64 SnapshotAtNS = 6;
+  bool Final = 7;
+  uint64 AvailableInputPacketOrdinal = 8; // Source record whose admission made the row available: the packet past an interval boundary, the Nth packet, the first packet for an initial snapshot, the last record at EOF.
 }
 
 //
@@ -1067,6 +1296,7 @@ message ICMPv6Option {
 // case referred to as datagrams, to other hosts on an Internet Protocol (IP) network.
 // Prior communications are not required in order to set up communication channels or data paths.
 message UDP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 SrcPort = 2;
   int32 DstPort = 3;
@@ -1088,6 +1318,7 @@ message UDP {
 // administration, and file transfer rely on TCP, which is part of the Transport Layer
 // of the TCP/IP suite. SSL/TLS often runs on top of TCP.
 message TCP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 SrcPort = 2;
   int32 DstPort = 3;
@@ -1246,6 +1477,7 @@ message SCTP {
 // worldwide, distributed directory service, the Domain Name System has been an essential
 // component of the functionality of the Internet since 1985.
 message DNS {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   // Header fields
   int32 ID = 2;
@@ -1464,6 +1696,8 @@ message LLC {
 // data networks. In operation since before 1985, NTP is one of the oldest Internet
 // protocols in current use. NTP was designed by David L. Mills of the University of Delaware.
 message NTP {
+  ProtocolEvidence Evidence = 195;
+  string CommunityID = 196;
   int64 Timestamp = 1;
   int32 LeapIndicator = 2; // [0,3]. Indicates whether leap second(s) is to be added.
   int32 Version = 3; // [0,7]. Version of the NTP protocol.
@@ -1644,6 +1878,7 @@ message ICMPv6RouterSolicitation {
 // collaborative, hypermedia information systems. HTTP is the foundation of data
 // communication for the World Wide Web.
 message HTTP {
+  ProtocolEvidence Evidence = 195;
 	string ReassemblyStatus = 51;
   bytes RawRequestLine = 52;
   bytes RawResponseLine = 53;
@@ -1653,6 +1888,27 @@ message HTTP {
   uint32 HTTP2StreamID = 57;
   repeated HTTPHeaderEvidence RequestTrailers = 58;
   repeated HTTPHeaderEvidence ResponseTrailers = 59;
+  string TCPRole = 60; // Role of SrcIP:SrcPort: initiator/responder; empty without an observed handshake role.
+  // HTTP producer namespace. Sequence numbers are local to one writer run.
+  string ProducerID = 61;
+  string RunID = 62;
+  string ExchangeID = 63; // One observed logical exchange, including informational responses.
+  string ParentObservationID = 64;
+  string NetworkScope = 65;
+  uint64 CommitSequence = 66; // (ProducerID, RunID, CommitSequence) identifies the record.
+  int64 AvailableAtNS = 67; // Wall time at writer admission, distinct from packet time.
+  string ForwardedFrom = 68; // Inbound ExchangeID in the same producer run.
+  uint32 AttemptIndex = 69; // One-based explicit outbound RoundTrip, not a TCP retry.
+  string LinkStatus = 70; // verified | unknown | ambiguous; empty on legacy records.
+  string LinkSource = 71;
+  string ExchangeRole = 72; // observed | inbound | upstream
+  string AttemptOutcome = 73; // response | redirect | transport-error | read-error
+  uint64 CaptureSequence = 74; // Zero on independent proxy runs.
+  uint32 TransportWrites = 75; // Successful WroteRequest callbacks observed by attempt emission, not receipts.
+  repeated sint64 TransportWriteNS = 76; // Elapsed ns per callback, negative on failure; first 64.
+  uint32 TransportWriteOverflow = 77;
+  string TransactionID = 78; // Logical transaction; an observed exchange is its own transaction.
+  uint32 TransactionSequence = 79; // 1-based order of transactions on the owning conversation.
   int64 Timestamp = 1;
   string Proto = 2;
   string Method = 3;
@@ -1744,6 +2000,7 @@ message HTTPCookie {
 // TLS Client Hello
 
 message TLSClientHello {
+  ProtocolEvidence Evidence = 195;
   string Ja3 = 39; // Legacy JA3 identifier, MD5 of ordered Hello attributes.
   string HelloFormat = 100; // SSLv2 for legacy framing; empty on older TLS records
   repeated uint32 SSLv2CipherSpecs = 101; // Full 24-bit cipher identifiers, not TLS cipher suites
@@ -1796,6 +2053,7 @@ message TLSClientHello {
 // TLS Server Hello
 
 message TLSServerHello {
+  ProtocolEvidence Evidence = 195;
   string Ja3S = 33; // Legacy JA3S identifier, MD5 of ordered Hello attributes.
   string HelloFormat = 100;
   repeated uint32 SSLv2CipherSpecs = 101; // Offered cipher list, not a selected TLS cipher
@@ -2054,6 +2312,7 @@ message MPLS {
 // size on the format of the data to be transmitted. The Modbus uses the RS485 as its physical layer.
 // It is possible to use the DC-BUS as power line communication physical layer to save wires.
 message Modbus {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 TransactionID = 2; // Identification of a MODBUS Request/Response transaction
   int32 ProtocolID = 3; // It is used for intra-system multiplexing
@@ -2625,6 +2884,7 @@ message NortelDiscovery {
 // automation applications – control, safety, synchronization, motion, configuration and information.
 // It allows users to integrate these manufacturing applications with enterprise-level Ethernet networks and the Internet.
 message CIP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   bool Response = 2; // false if request, true if response
   int32 ServiceID = 3; // The service specified for the request
@@ -2647,6 +2907,8 @@ message CIP {
 // over both TCP and UDP.
 // See the EtherNet/IP Developer's Guide for more information: https://www.odva.org/Portals/0/Library/Publications_Numbered/PUB00213R0_EtherNetIP_Developers_Guide.pdf
 message ENIP {
+  ProtocolEvidence Evidence = 195;
+  string CommunityID = 196;
   int64 Timestamp = 1;
   uint32 Command = 2;
   uint32 Length = 3;
@@ -2670,6 +2932,17 @@ message ENIPCommandSpecificData {
 
 // Device Profiling
 message DeviceProfile {
+  string DeviceID = 18;
+  string IdentityKind = 19; // ip-endpoint or link-endpoint; no inferred IP-to-MAC binding.
+  string NetworkScope = 20;
+  int64 TimestampLast = 21;
+  bool HasTimestamps = 22;
+  uint64 PacketsSent = 23;
+  uint64 PacketsReceived = 24;
+  uint64 BytesSent = 25;
+  uint64 BytesReceived = 26;
+  uint64 SnapshotSequence = 27;
+  ConnectionCheckpoint Checkpoint = 28;
   repeated string AdvertisedServices = 17;
 	uint64 ContactObservations = 14;
 	uint64 ContactCountLowerBound = 15;
@@ -2817,6 +3090,7 @@ message SMTPCommand {
 
 // Simple Mail Transfer Protocol
 message SMTP {
+  ProtocolEvidence Evidence = 195;
 	string ServerGreeting = 13;
   int64 Timestamp = 1;
   bool IsEncrypted = 2;
@@ -2834,6 +3108,7 @@ message SMTP {
 
 // File Transfer Protocol
 message FTP {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -2896,6 +3171,7 @@ message IRC {
 
 // Server Message Block Protocol
 message SMB {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -3272,6 +3548,11 @@ message Secret {
 }
 
 message SSH {
+  ProtocolEvidence Evidence = 195;
+  string SrcIP = 196;
+  string DstIP = 197;
+  int32 SrcPort = 198;
+  int32 DstPort = 199;
   int64 Timestamp = 1;
   string Ja4ssh = 2;                    // JA4SSH fingerprint (FoxIO License 1.1)
   string Flow = 3;
@@ -3369,6 +3650,16 @@ message Alert {
   int64 FirstSeen = 28; // First matching observation, Unix nanoseconds (0 is valid when Count > 0)
   int64 LastSeen = 29; // Last matching observation, Unix nanoseconds
   repeated string Examples = 30; // Bounded JSON evidence examples; first samples plus latest
+  AlertResponse Response = 31; // Requested firewall response; recorded even when no firewall manager applies it
+}
+
+// AlertResponse records a rule action's firewall intent for the alerted endpoint.
+message AlertResponse {
+  string Kind = 1;   // "block" or "reject"
+  string Target = 2; // "src" or "dst"
+  string IP = 3;
+  int64 DurationSeconds = 4;
+  string Rule = 5;
 }
 
 // RADIUS (Remote Authentication Dial-In User Service) is a networking protocol
@@ -3483,6 +3774,7 @@ message SyslogStructuredData {
 // RDP (Remote Desktop Protocol) captures remote desktop connection events.
 // Critical for detecting unauthorized remote access and lateral movement.
 message RDP {
+  ProtocolEvidence Evidence = 195;
   string NegotiationOutcome = 44; // accepted, rejected, not-observed, malformed
   string AuthenticationOutcome = 45; // unknown: negotiation is not authentication
   bool NegotiatedSecurityKnown = 46;
@@ -3692,6 +3984,7 @@ message BGPCapability {
 // used between components in process automation systems. Critical for
 // ICS/SCADA security monitoring.
 message DNP3 {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -4164,6 +4457,7 @@ message S7Comm {
   uint32 SZLID = 54;
   uint32 SZLIndex = 55;
   uint32 SZLRecords = 56;
+  ProtocolEvidence Evidence = 195;
   string CommunityID = 52;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
@@ -4280,6 +4574,7 @@ message BACnetIP {
   string NetworkScope = 54;
   string LinkSource = 52;
   string LinkDestination = 53;
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
   string DstIP = 3;               // Destination IP address
@@ -4361,6 +4656,7 @@ message BACnetIP {
 // It uses UDP transport and supports features like topic ID registration,
 // sleeping clients, and gateway discovery.
 message MQTTSN {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
   string DstIP = 3;               // Destination IP address
@@ -4600,6 +4896,7 @@ message PROFINET {
 // multiplexed connections. This audit record captures QUIC packet
 // header information for both IETF QUIC (RFC 9000) and Google QUIC (gQUIC).
 message QUIC {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -4632,6 +4929,7 @@ message QUIC {
 // For gQUIC, this is the CHLO (Client Hello) message with proprietary tags.
 // This enables JA4 fingerprinting with the 'q' protocol prefix.
 message QUICClientHello {
+  ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
   string DstIP = 3;
@@ -4731,6 +5029,7 @@ message STUNAttribute {
 
 // Kerberos v5 authentication protocol
 message Kerberos {
+  ProtocolEvidence Evidence = 195;
   string CommunityID = 19;
   repeated int32 RequestedEncryptionTypes = 18;
   int64 Timestamp = 1;

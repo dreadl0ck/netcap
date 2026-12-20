@@ -22,12 +22,9 @@ package webui
 import (
 	"fmt"
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleCertificatesTopIssuers returns HTML for bar chart showing top certificate issuers
+// handleCertificatesTopIssuers returns display data for bar chart showing top certificate issuers
 func (s *Server) handleCertificatesTopIssuers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -46,17 +43,10 @@ func (s *Server) handleCertificatesTopIssuers(w http.ResponseWriter, r *http.Req
 	showLegend := showLegendStr == "true"
 
 	chart := generateCertificatesTopIssuersChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleCertificatesStatusDistribution returns HTML for pie chart showing certificate status distribution
+// handleCertificatesStatusDistribution returns display data for pie chart showing certificate status distribution
 func (s *Server) handleCertificatesStatusDistribution(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -75,17 +65,10 @@ func (s *Server) handleCertificatesStatusDistribution(w http.ResponseWriter, r *
 	showLegend := showLegendStr != "false"
 
 	chart := generateCertificatesStatusDistributionChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleCertificatesKeyAlgorithms returns HTML for bar chart showing key algorithm distribution
+// handleCertificatesKeyAlgorithms returns display data for bar chart showing key algorithm distribution
 func (s *Server) handleCertificatesKeyAlgorithms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -104,17 +87,10 @@ func (s *Server) handleCertificatesKeyAlgorithms(w http.ResponseWriter, r *http.
 	showLegend := showLegendStr == "true"
 
 	chart := generateCertificatesKeyAlgorithmsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleCertificatesExpirationTimeline returns HTML for scatter chart showing certificate expiration timeline
+// handleCertificatesExpirationTimeline returns display data for scatter chart showing certificate expiration timeline
 func (s *Server) handleCertificatesExpirationTimeline(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -133,18 +109,11 @@ func (s *Server) handleCertificatesExpirationTimeline(w http.ResponseWriter, r *
 	showLegend := showLegendStr == "true"
 
 	chart := generateCertificatesExpirationTimelineChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateCertificatesTopIssuersChart creates a bar chart showing top certificate issuers
-func generateCertificatesTopIssuersChart(outDir string, showLegend bool) *charts.Bar {
+func generateCertificatesTopIssuersChart(outDir string, showLegend bool) *displayChart {
 	certificates := cachedCertificateRows(outDir)
 
 	// Aggregate issuers
@@ -180,7 +149,7 @@ func generateCertificatesTopIssuersChart(outDir string, showLegend bool) *charts
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topIssuers))
-	barData := make([]opts.BarData, 0, len(topIssuers))
+	barData := make([]displayPoint, 0, len(topIssuers))
 
 	for _, issuer := range topIssuers {
 		label := issuer.name
@@ -188,59 +157,14 @@ func generateCertificatesTopIssuersChart(outDir string, showLegend bool) *charts
 			label = label[:37] + "..."
 		}
 		xAxis = append(xAxis, label)
-		barData = append(barData, opts.BarData{Value: issuer.count})
+		barData = append(barData, displayPoint{Value: issuer.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Certificate Issuers",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Formatter: labels.axisFormatter(),
-				Rotate:    45,
-				Color:     "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Certificate Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Certificates", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Certificate Issuers", ShowLegend: showLegend, Categories: xAxis, YName: "Certificate Count", Labels: labels.axisLabels(), Series: []displaySeries{{Name: "Certificates", Data: barData}}}
 }
 
 // generateCertificatesStatusDistributionChart creates a pie chart showing certificate status distribution
-func generateCertificatesStatusDistributionChart(outDir string, showLegend bool) *charts.Pie {
+func generateCertificatesStatusDistributionChart(outDir string, showLegend bool) *displayChart {
 	certificates := cachedCertificateRows(outDir)
 
 	// Count by status
@@ -264,58 +188,20 @@ func generateCertificatesStatusDistributionChart(outDir string, showLegend bool)
 	}
 
 	// Prepare data
-	pieData := make([]opts.PieData, 0)
+	pieData := make([]displayPoint, 0)
 	for status, count := range statusCount {
-		pieData = append(pieData, opts.PieData{
+		pieData = append(pieData, displayPoint{
 			Name:  status,
-			Label: chartOwnedLabel(status),
+			Label: ownedText(status),
 			Value: count,
 		})
 	}
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Certificate Status Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Status", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Certificate Status Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Status", Data: pieData}}}
 }
 
 // generateCertificatesKeyAlgorithmsChart creates a bar chart showing public key algorithm distribution
-func generateCertificatesKeyAlgorithmsChart(outDir string, showLegend bool) *charts.Bar {
+func generateCertificatesKeyAlgorithmsChart(outDir string, showLegend bool) *displayChart {
 	certificates := cachedCertificateRows(outDir)
 
 	// Aggregate algorithms with key size
@@ -369,68 +255,23 @@ func generateCertificatesKeyAlgorithmsChart(outDir string, showLegend bool) *cha
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topAlgos))
-	barData := make([]opts.BarData, 0, len(topAlgos))
+	barData := make([]displayPoint, 0, len(topAlgos))
 
 	for _, algo := range topAlgos {
 		xAxis = append(xAxis, algo.name)
-		barData = append(barData, opts.BarData{Value: algo.count})
+		barData = append(barData, displayPoint{Value: algo.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Public Key Algorithms",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Formatter: labels.axisFormatter(),
-				Rotate:    45,
-				Color:     "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Certificate Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Certificates", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Public Key Algorithms", ShowLegend: showLegend, Categories: xAxis, YName: "Certificate Count", Labels: labels.axisLabels(), Series: []displaySeries{{Name: "Certificates", Data: barData}}}
 }
 
 // generateCertificatesExpirationTimelineChart creates a scatter chart showing certificate expiration timeline
-func generateCertificatesExpirationTimelineChart(outDir string, showLegend bool) *charts.Scatter {
+func generateCertificatesExpirationTimelineChart(outDir string, showLegend bool) *displayChart {
 	certificates := cachedCertificateRows(outDir)
 
 	// Filter out expired certificates and prepare data
 	// X-axis: Days until expiration, Y-axis: Seen count
-	scatterData := make([]opts.ScatterData, 0)
+	scatterData := make([]displayPoint, 0)
 
 	for _, cert := range certificates {
 		// Skip expired or not yet valid certificates
@@ -443,64 +284,12 @@ func generateCertificatesExpirationTimelineChart(outDir string, showLegend bool)
 			continue
 		}
 
-		scatterData = append(scatterData, opts.ScatterData{
+		scatterData = append(scatterData, displayPoint{
 			Value: []any{cert.DaysUntilExpiration, cert.SeenCount},
 			// Add tooltip with subject name
 			Name: cert.SubjectCommonName,
 		})
 	}
 
-	scatter := charts.NewScatter()
-	scatter.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Certificate Expiration Timeline",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			Name: "Days Until Expiration",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-			// Add visual zone for "expiring soon" (< 30 days)
-			SplitLine: &opts.SplitLine{
-				Show: opts.Bool(true),
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Times Seen",
-			Type: "value",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	scatter.AddSeries("Certificates", scatterData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:  opts.Bool(false),
-				Color: "#ffffff",
-			}),
-		)
-
-	return scatter
+	return &displayChart{Kind: "scatter", Title: "Certificate Expiration Timeline", ShowLegend: showLegend, XName: "Days Until Expiration", YName: "Times Seen", Series: []displaySeries{{Name: "Certificates", Data: scatterData}}}
 }

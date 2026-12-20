@@ -23,7 +23,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"math"
 	"net"
 	"sort"
@@ -103,10 +102,6 @@ type connection struct {
 	clientIP   string
 	clientPort string
 
-	// to break the initialization loop when accessing the connectionDecoder variable within the connection processor
-	// we simply set a reference to it when passing connections to the workers.
-	decoder *Decoder
-
 	// track unique applications detected via DPI
 	applications map[string]struct{}
 
@@ -119,20 +114,47 @@ type connection struct {
 	endedAt               int64
 	generation            uint64
 	archived              bool
-	tcpClosed             bool
-	tcpSynSeen            bool
-	tcpSynSequence        uint32
-	finClient, finServer  bool
+	// flushed is set by a live flush and cleared by every later update.
+	flushed bool
+	// ident is the Items key used to mark this connection dirty after an update.
+	ident string
+	// snapshotOrder caches the checkpoint sort key derived from ident.
+	snapshotOrder        string
+	tcpClosed            bool
+	terminalOrdinal      uint64
+	terminalPacketNS     int64
+	lastOrdinalNS        int64
+	tcpSynSeen           bool
+	tcpSynSequence       uint32
+	finClient, finServer bool
+	synAckSequence       uint32
+	seqEnd               [2]uint32 // Highest sequence end per side: client, server
+	seqSeen              [2]bool
 
-	// JA4L timing fields (tracked at runtime, calculated at flush)
-	synTimestamp         int64 // Timestamp when SYN was first seen
-	synAckTimestamp      int64 // Timestamp when SYN-ACK was first seen
-	synTTL               uint8 // TTL from the SYN packet
-	clientHelloTimestamp int64 // Timestamp when TLS ClientHello was first seen
-	serverHelloTimestamp int64 // Timestamp when TLS ServerHello was first seen
+	// Handshake timestamps are published on every build; only ja4plus derives JA4L.
+	synTimestamp          int64 // Timestamp when SYN was first seen
+	synAckTimestamp       int64 // Timestamp when SYN-ACK was first seen
+	synTTL                uint8 // TTL from the SYN packet
+	handshakeACKTimestamp int64
+	resetTimestamp        int64
+	prefixLastNS          int64
+	clientHelloTimestamp  int64 // Timestamp when TLS ClientHello was first seen
+	serverHelloTimestamp  int64 // Timestamp when TLS ServerHello was first seen
 
 	// TLS SNI (Server Name Indication)
 	sni string // SNI hostname from TLS ClientHello
+
+	// The first ClientHello sets Ja4 and sni; hello buffers it while it spans
+	// segments, and helloCredit passes a reassembled one on to Host.
+	helloDone   bool
+	hello       *helloAssembly
+	helloCredit *hostHelloCredit
+
+	// http reassembles HTTP/1 headers so snapshots can carry causal counters.
+	http *httpAssembly
+
+	// ics holds causal ICS/OT framing and counters for Connection snapshots.
+	ics *icsTracker
 }
 
 // atomicConnMap contains all connections and provides synchronized access.
@@ -141,6 +163,7 @@ type atomicConnMap struct {
 	operations sync.RWMutex
 	Items      map[string]*connection
 	History    map[string][]*connection
+	dirty      map[string]struct{}
 }
 
 // Size returns the number of elements in the Items map.
@@ -178,7 +201,136 @@ func ResetConnections() {
 	conns.Lock()
 	conns.Items = make(map[string]*connection)
 	conns.History = make(map[string][]*connection)
+	conns.dirty = nil
 	conns.Unlock()
+	storedDirty = nil
+	resetCausalDevices()
+	initialSnapshots.Lock()
+	initialSnapshots.pending, initialSnapshots.index = nil, nil
+	initialSnapshots.Unlock()
+	resetObservationEmissions()
+}
+
+// initialSnapshot is a scheduled observation's state after its first packet.
+// It is written with Checkpoint.Reason "initial" at the next barrier, before
+// that barrier's periodic rows, so a connection's first contribution is not
+// merged into the first interval.
+type initialSnapshot struct {
+	record     *types.Connection
+	apps       map[string]struct{}
+	clientIP   string
+	clientPort string
+	sni        string
+	pktsC2S    int64
+	pktsS2C    int64
+	ordinal    uint64
+	at         int64
+	generation uint64
+	timestamps bool
+	// changed is set once a later packet updates the live connection.
+	changed bool
+}
+
+var initialSnapshots struct {
+	sync.Mutex
+	enabled bool
+	pending []initialSnapshot
+	index   map[string]int
+}
+
+// initialEnabled lets the packet path skip the lock while snapshots are off.
+var initialEnabled atomic.Bool
+
+// EnableInitialSnapshots makes each new observation queue an initial snapshot.
+// Offline Connection schedules enable it; it also drops pending snapshots.
+func EnableInitialSnapshots(on bool) {
+	initialSnapshots.Lock()
+	initialSnapshots.enabled, initialSnapshots.pending, initialSnapshots.index = on, nil, nil
+	initialEnabled.Store(on)
+	initialSnapshots.Unlock()
+}
+
+// touchConnection records an update to the live state. The first update after
+// a written row also marks a pending initial snapshot as superseded, so it does
+// not borrow protocol counts read at the later boundary.
+func touchConnection(c *connection) {
+	if c.flushed && initialEnabled.Load() {
+		initialSnapshots.Lock()
+		if i, ok := initialSnapshots.index[c.ObservationID]; ok {
+			initialSnapshots.pending[i].changed = true
+		}
+		initialSnapshots.Unlock()
+	}
+	c.flushed = false
+	markConnectionDirty(c)
+}
+
+// queueInitialSnapshot freezes the state of a connection created by its first
+// packet. The live state continues at SnapshotSequence 1 and counts as written,
+// so an unchanged connection gets no periodic row at the next boundary.
+func queueInitialSnapshot(c *connection) {
+	initialSnapshots.Lock()
+	defer initialSnapshots.Unlock()
+	if !initialSnapshots.enabled {
+		return
+	}
+	finishObservation(c, false)
+	calculateJA4L(c)
+	s := initialSnapshot{record: proto.Clone(c.Connection).(*types.Connection), clientIP: c.clientIP, clientPort: c.clientPort, sni: c.sni,
+		pktsC2S: c.packetsClientToServer, pktsS2C: c.packetsServerToClient, at: c.startedAt, generation: c.generation, timestamps: true}
+	if len(c.applications) > 0 {
+		s.apps = make(map[string]struct{}, len(c.applications))
+		for app := range c.applications {
+			s.apps[app] = struct{}{}
+		}
+	}
+	if a := c.Activity; a != nil {
+		s.ordinal, s.timestamps = a.FirstPacketOrdinal, a.TimestampsUnavailable == 0
+	}
+	initialSnapshots.pending = append(initialSnapshots.pending, s)
+	if initialSnapshots.index == nil {
+		initialSnapshots.index = map[string]int{}
+	}
+	initialSnapshots.index[s.record.ObservationID] = len(initialSnapshots.pending) - 1
+	c.SnapshotSequence = 1
+	c.flushed = true
+}
+
+// writeInitialSnapshots writes the pending initial snapshots in input order.
+func writeInitialSnapshots(decoder *Decoder) (int64, error) {
+	if decoder.Checkpoint == nil {
+		return 0, nil
+	}
+	initialSnapshots.Lock()
+	pending := initialSnapshots.pending
+	initialSnapshots.pending, initialSnapshots.index = nil, nil
+	initialSnapshots.Unlock()
+	sort.SliceStable(pending, func(i, j int) bool {
+		if pending[i].ordinal != pending[j].ordinal {
+			return pending[i].ordinal < pending[j].ordinal
+		}
+		return pending[i].record.ObservationID < pending[j].record.ObservationID
+	})
+	var n int64
+	for _, s := range pending {
+		mark := initialCheckpoint(decoder, s)
+		s.record.Checkpoint = mark
+		stampConnectionRow(s.record, s.at)
+		// Counts read at this boundary describe the first packet only while the
+		// connection is unchanged; a superseded initial row carries none.
+		if !s.changed && decoder.ReadProtocolCounts != nil {
+			counts, err := decoder.ReadProtocolCounts(s.record.ObservationID, false)
+			if err != nil {
+				return n, err
+			}
+			s.record.ProtocolCounts = counts
+		}
+		if err := decoder.writeConn(s.record, s.clientIP, s.clientPort, s.apps, s.pktsC2S, s.pktsS2C, s.sni); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 var connectionDecoder = newAccumulatingPacketDecoder(
@@ -192,72 +344,82 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 	func(decoder *Decoder) error {
 		conns.operations.Lock()
 		defer conns.operations.Unlock()
+		if _, err := writeInitialSnapshots(decoder); err != nil {
+			return err
+		}
 		if conf != nil && conf.AggregateStore != nil {
-			_, err := flushStoredConnections(decoder)
+			_, err := flushStoredConnections(decoder, false)
 			return err
 		}
 
-		cp := connectionProcessor{}
-		cp.initWorkers(decoderconfig.Instance.StreamBufferSize, decoderconfig.Instance.NumStreamWorkers)
-
 		conns.Lock()
-		cp.numTotal = len(conns.Items)
-
+		defer conns.Unlock()
 		// stable output order: Items is a map
-		idents := make([]string, 0, len(conns.Items))
-		for ident := range conns.Items {
-			idents = append(idents, ident)
-		}
-		sort.Strings(idents)
+		idents := connectionKeysLocked()
+		sortConnectionKeys(decoder, idents)
 
-		for _, ident := range idents {
-			conn := conns.Items[ident]
-			conn.decoder = decoder
-			cp.handleConnection(conn)
+		if conf.TorCertificates.NeedsCorrelation() {
+			for _, ident := range idents {
+				seedConnectionTor(conns.Items[ident])
+			}
 		}
-		conns.Unlock()
-		cp.wg.Wait()
-
-		// CRITICAL: Stop all workers by sending nil, then close channels
-		for i, w := range cp.workers {
-			w <- nil            // Signal worker to exit
-			close(w)            // Close the channel
-			cp.workers[i] = nil // Nil out reference to help GC
+		// The writer serializes records anyway; writing in key order keeps the
+		// output identical between runs, as the aggregate-store path does.
+		for i, ident := range idents {
+			if err := writeConnectionRecord(decoder, conns.Items[ident], true); err != nil {
+				return err
+			}
+			if !decoderconfig.Instance.Quiet {
+				utils.ClearLine()
+				fmt.Print("processing remaining Connection audit records... ", "(", i+1, "/", len(idents), ")")
+			}
 		}
-
 		return nil
 	},
 	// FlushState: Write current state without clearing in-memory data
 	func(decoder *Decoder) int64 {
 		conns.operations.RLock()
 		defer conns.operations.RUnlock()
+		numInitial, err := writeInitialSnapshots(decoder)
+		if err != nil {
+			decoder.recordFlushError(err)
+			return numInitial
+		}
 		if conf != nil && conf.AggregateStore != nil {
-			count, _ := flushStoredConnections(decoder)
-			return count
+			count, err := flushStoredConnections(decoder, true)
+			decoder.recordFlushError(err)
+			return numInitial + count
 		}
-		var numFlushed int64
+		numFlushed := numInitial
 
-		// Take a snapshot of items under lock to avoid race conditions
+		// Snapshot only connections dirtied since the previous flush. Clearing
+		// the dirty set first lets concurrent updates re-queue themselves.
 		conns.Lock()
-		idents := make([]string, 0, len(conns.Items))
-		for ident := range conns.Items {
-			idents = append(idents, ident)
-		}
-		// stable output order: Items is a map
-		sort.Strings(idents)
+		idents := takeDirtyConnectionKeysLocked()
+		sortConnectionKeys(decoder, idents)
 
 		items := make([]*connection, 0, len(idents))
 		for _, ident := range idents {
-			items = append(items, conns.Items[ident])
+			if conn := conns.Items[ident]; conn != nil {
+				items = append(items, conn)
+			}
 		}
 		conns.Unlock()
 
-		// Write current state of each connection without clearing
-		for _, conn := range items {
+		// Write connections changed since the previous flush without clearing
+		for i, conn := range items {
 			conn.Lock()
-			// Write the connection record directly without going through the worker pool
-			writeConnectionRecord(decoder, conn)
-			numFlushed++
+			if !conn.flushed {
+				// Write the connection record directly without going through the worker pool
+				if err := writeConnectionRecord(decoder, conn, false); err != nil {
+					conn.Unlock()
+					restoreDirtyConnections(items[i:])
+					decoder.recordFlushError(err)
+					return numFlushed
+				}
+				conn.flushed = true
+				numFlushed++
+			}
 			conn.Unlock()
 		}
 
@@ -265,10 +427,18 @@ var connectionDecoder = newAccumulatingPacketDecoder(
 	},
 )
 
+// ObservedPacket carries the assigned generation from the packet decoder to
+// reassembly during one worker iteration, without changing shared packet metadata.
+type ObservedPacket struct {
+	gopacket.Packet
+	ObservationID string
+}
+
 func handlePacket(p gopacket.Packet) proto.Message {
 	// Reset and final flushing must wait for admitted updates to finish.
 	conns.operations.RLock()
 	defer conns.operations.RUnlock()
+	observeCausalDevice(p)
 
 	// assemble connectionID
 	connID := connectionID{}
@@ -346,64 +516,49 @@ retry:
 				conn.Unlock()
 				goto retry
 			}
-			conn.archived = true
+			conn.archived, conn.flushed = true, false
 			conn.endedAt = p.Metadata().Timestamp.UnixNano()
+			conn.snapshotOrder = ""
+			noteTerminal(conn, p)
 			conns.History[key] = append(conns.History[key], conn)
-			conns.Items[key+"/"+strconv.FormatUint(conn.generation, 10)] = conn
-			conns.Items[key] = makeConnection(p, connID, ll, nl, tl, conn.generation+1)
+			archivedKey := key + "/" + strconv.FormatUint(conn.generation, 10)
+			conns.Items[archivedKey] = conn
+			markConnectionDirtyLocked(archivedKey, conn)
+			next := makeConnection(p, connID, ll, nl, tl, conn.generation+1)
+			conns.Items[key] = next
+			markConnectionDirtyLocked(key, next)
 			conns.Unlock()
 			conn.Unlock()
 			return nil
 		}
 
 		updateConnection(conn, p, ll, nl, tl)
+		credit := conn.takeHelloCredit()
 		conn.Unlock()
+		credit.apply()
 	} else {
-		conns.Items[key] = makeConnection(p, connID, ll, nl, tl, 0)
+		created := makeConnection(p, connID, ll, nl, tl, 0)
+		conns.Items[key] = created
+		markConnectionDirtyLocked(key, created)
 		conns.Unlock()
 	}
 	return nil
 }
 
 func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer, nl gopacket.NetworkLayer, tl gopacket.TransportLayer) {
-	// check if received packet from the same connection
-	// was captured BEFORE the connections FIRST seen timestamp
+	if view, ok := p.(*ObservedPacket); ok {
+		view.ObservationID = conn.ObservationID
+	}
+	touchConnection(conn)
+	if conn.Lifecycle == nil {
+		newObservationEvidence(conn.Connection, conn.TimestampFirst)
+	}
+	prevLast := conn.TimestampLast
+	// An earlier packet decides the direction only while no handshake has.
 	if p.Metadata().Timestamp.Before(time.Unix(0, conn.TimestampFirst).UTC()) {
-
-		// rewrite timestamp
 		conn.TimestampFirst = p.Metadata().Timestamp.UnixNano()
-
-		// rewrite source and destination parameters
-		// since the first packet decides about the connection direction
-		if ll != nil {
-			if len(ll.LinkFlow().Src().Raw()) > 0 {
-				conn.SrcMAC = ll.LinkFlow().Src().String()
-			}
-			if len(ll.LinkFlow().Dst().Raw()) > 0 {
-				conn.DstMAC = ll.LinkFlow().Dst().String()
-			}
-		}
-
-		if nl != nil {
-			if len(nl.NetworkFlow().Src().Raw()) > 0 {
-				conn.SrcIP = nl.NetworkFlow().Src().String()
-			}
-			if len(nl.NetworkFlow().Dst().Raw()) > 0 {
-				conn.DstIP = nl.NetworkFlow().Dst().String()
-			}
-		}
-
-		if tl != nil {
-			// TODO: change field type to int and use binary.LittleEndian.Uint16(...Src().Raw())
-			// Check if the endpoint has valid data before converting to string
-			conn.SrcPort = connectionPort(tl.TransportFlow().Src())
-			conn.DstPort = connectionPort(tl.TransportFlow().Dst())
-		}
-		if conn.clientIP != conn.SrcIP || conn.clientPort != conn.SrcPort {
-			conn.clientIP, conn.clientPort = conn.SrcIP, conn.SrcPort
-			conn.BytesClientToServer, conn.BytesServerToClient = conn.BytesServerToClient, conn.BytesClientToServer
-			conn.packetsClientToServer, conn.packetsServerToClient = conn.packetsServerToClient, conn.packetsClientToServer
-			conn.finClient, conn.finServer = conn.finServer, conn.finClient
+		if conn.Lifecycle.DirectionSource == directionFirstPacket && nl != nil && !fromClient(conn, p) {
+			reorient(conn, directionFirstPacket)
 		}
 	}
 
@@ -420,8 +575,9 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	if context := packetview.FromCapture(p.Metadata().CaptureInfo); context != nil && context.Reassembled {
 		conn.ReassembledDatagrams++
 	}
+	trackObservation(conn, p, prevLast, false)
 	if nl != nil {
-		if conn.clientIP == nl.NetworkFlow().Src().String() && (tl == nil || conn.clientPort == connectionPort(tl.TransportFlow().Src())) {
+		if fromClient(conn, p) {
 			conn.BytesClientToServer += wireBytes
 			conn.packetsClientToServer += packetCount
 		} else {
@@ -433,8 +589,7 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	conn.NumPackets = connectionLegacyCounter(conn.NumPackets64, conn.Connection)
 	conn.AppPayloadSize = connectionLegacyCounter(conn.AppPayloadSize64, conn.Connection)
 	trackTCPStats(conn, p)
-	trackConnectionLifecycle(conn, p)
-	trackJA4LTiming(conn, p)
+	trackICS(conn, p)
 	conn.TotalSize64 += wireBytes
 	conn.TotalSize = connectionLegacyCounter(conn.TotalSize64, conn.Connection)
 
@@ -459,6 +614,9 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 			conn.applications = make(map[string]struct{})
 		}
 		conn.applications[protocol] = struct{}{}
+		if protocol == "TOR" {
+			seedConnectionTor(conn)
+		}
 	}
 
 }
@@ -476,11 +634,14 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	}
 	for _, context := range p.Metadata().CaptureInfo.AncillaryData {
 		if stamp, ok := context.(dnscontext.Snapshot); ok {
-			co.DNSResolvedName, co.DNSResolvedAt, co.DNSResolutionState = stamp.Name, stamp.AnsweredAt, stamp.State
+			applyDNSSnapshot(co, stamp)
 		}
 	}
 	observationID := sha256.Sum256([]byte(connID.String() + "/" + strconv.FormatInt(p.Metadata().Timestamp.UnixNano(), 10) + "/" + strconv.FormatUint(generation, 10)))
 	co.ObservationID = hex.EncodeToString(observationID[:])
+	if view, ok := p.(*ObservedPacket); ok {
+		view.ObservationID = co.ObservationID
+	}
 	co.CounterSemantics = "tuple-cumulative"
 	co.ObservationBoundary = "first-observed"
 	if tcp, ok := tl.(*layers.TCP); ok && tcp.SYN && !tcp.ACK {
@@ -554,10 +715,14 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 		startedAt:             p.Metadata().Timestamp.UnixNano(),
 		generation:            generation,
 	}
+	newObservationEvidence(co, newConn.startedAt)
 	trackTCPStats(newConn, p)
-	trackConnectionLifecycle(newConn, p)
-	// Track JA4L timing for the first packet
-	trackJA4LTiming(newConn, p)
+	trackObservation(newConn, p, newConn.startedAt, true)
+	trackICS(newConn, p)
+	if _, ok := apps["TOR"]; ok {
+		seedConnectionTor(newConn)
+	}
+	queueInitialSnapshot(newConn)
 	return newConn
 }
 
@@ -584,31 +749,6 @@ func connectionNewSYN(conn *connection, p gopacket.Packet) bool {
 	tcp, ok := p.TransportLayer().(*layers.TCP)
 	return ok && tcp.SYN && !tcp.ACK && p.Metadata().Timestamp.UnixNano() >= conn.TimestampLast &&
 		(conn.tcpClosed || !conn.tcpSynSeen || tcp.Seq != conn.tcpSynSequence)
-}
-
-func trackConnectionLifecycle(conn *connection, p gopacket.Packet) {
-	tcp, ok := p.TransportLayer().(*layers.TCP)
-	if !ok {
-		return
-	}
-	if tcp.SYN && !tcp.ACK && !conn.tcpSynSeen {
-		conn.tcpSynSeen = true
-		conn.tcpSynSequence = tcp.Seq
-		if network := p.NetworkLayer(); network != nil {
-			conn.TCPInitiatorObserved = network.NetworkFlow().Src().String() == conn.SrcIP && connectionPort(tcp.TransportFlow().Src()) == conn.SrcPort
-		}
-	}
-	if tcp.FIN {
-		client := p.NetworkLayer() != nil && p.NetworkLayer().NetworkFlow().Src().String() == conn.clientIP && connectionPort(p.TransportLayer().TransportFlow().Src()) == conn.clientPort
-		if client {
-			conn.finClient = true
-		} else {
-			conn.finServer = true
-		}
-	}
-	if tcp.RST || (conn.finClient && conn.finServer) {
-		conn.tcpClosed = true
-	}
 }
 
 func trackTCPStats(conn *connection, p gopacket.Packet) {
@@ -687,10 +827,11 @@ func incrementConnectionFlag(counter *int32, record *types.Connection) {
 }*/
 
 // writeConn writes the connection.
-func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string, apps map[string]struct{}, pktsC2S, pktsS2C int64, sni string) {
-	conn.SnapshotSequence++
+func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string, apps map[string]struct{}, pktsC2S, pktsS2C int64, sni string) error {
+	state := conn
 	// Derive traffic fields on a copy, preserving subsequent packet accounting.
 	conn = proto.Clone(conn).(*types.Connection)
+	conn.SnapshotSequence++
 
 	// calculate duration
 	conn.Duration = time.Unix(0, conn.TimestampLast).Sub(time.Unix(0, conn.TimestampFirst)).Nanoseconds()
@@ -737,7 +878,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	conn.TorLikeCertificateSHA256 = conf.TorCertificates.Match(conn)
 
 	// Check if connection is external (either IP is not RFC1918 private)
-	conn.IsExternal = !isPrivateIP(conn.SrcIP) || !isPrivateIP(conn.DstIP)
+	conn.IsExternal = (conn.SrcIP != "" && !isPrivateIP(conn.SrcIP)) || (conn.DstIP != "" && !isPrivateIP(conn.DstIP))
 
 	// Check for broadcast/multicast
 	conn.IsBroadcast = isBroadcastIP(conn.DstIP)
@@ -753,6 +894,7 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 		// map order would otherwise decide which protocol gets reported.
 		sort.Strings(conn.Applications)
 	}
+	conn.TorEvidence = conf.TorCertificates.Evidence(conn)
 
 	// Lookup service name for the destination (server) port
 	if conn.DstPort != "" {
@@ -797,102 +939,212 @@ func (d *Decoder) writeConn(conn *types.Connection, clientIP, clientPort string,
 	if conf.ExportMetrics {
 		conn.Inc()
 	}
-
-	atomic.AddInt64(&d.NumRecordsWritten, 1)
-
-	err := d.Writer.Write(conn)
-	if err != nil {
-		log.Fatal("failed to write proto: ", err)
+	// Availability is remembered under the real observation id. A numerical
+	// profile rewrites that id on the clone that is written.
+	emittedID, emittedNS := conn.ObservationID, conn.AvailablePacketNS
+	var emittedOrdinal uint64
+	if conn.Checkpoint != nil {
+		emittedOrdinal = conn.Checkpoint.AvailableInputPacketOrdinal
 	}
-}
+	if conf.ObservationProfile == ProfileNumerical {
+		sequence := conn.SnapshotSequence
+		conn = numericalConnection(conn, conf.PseudonymKey)
+		conn.SnapshotSequence = sequence
+	}
 
-// internal data structure to parallelize processing of Connection audit records
-// when the core engine is stopped and the stored connections are processed.
-type connectionProcessor struct {
-	sync.Mutex
-	workers    []chan *connection
-	numWorkers int
-	next       int
-	wg         sync.WaitGroup
-	numDone    int
-	numTotal   int
-	bufferSize int
-}
-
-// to process the streams in parallel
-// they are passed to several worker goroutines in round robin style.
-func (cp *connectionProcessor) handleConnection(conn *connection) {
-	cp.wg.Add(1)
-
-	// send the packetInfo to the decoder routine
-	cp.workers[cp.next] <- conn
-
-	// increment or reset next
-	if cp.numWorkers == cp.next+1 {
-		// reset
-		cp.next = 0
+	var err error
+	if conf.ExchangeRun != nil {
+		err = conf.ExchangeRun.WriteConnection(conn, d.Writer.Write)
+	} else if conf.ConnectionRun != nil {
+		err = conf.ConnectionRun.WriteConnectionReplay(conn, d.Writer.Write)
 	} else {
-		cp.next++
+		err = d.Writer.Write(conn)
 	}
+	if err != nil {
+		return fmt.Errorf("write Connection snapshot %d: %w", conn.SnapshotSequence, err)
+	}
+	state.SnapshotSequence = conn.SnapshotSequence
+	atomic.AddInt64(&d.NumRecordsWritten, 1)
+	d.noteScheduledEmission(conn.Checkpoint)
+	noteObservationEmission(emittedID, emittedOrdinal, emittedNS)
+	return nil
 }
 
-// worker spawns a new worker goroutine
-// and returns a channel for receiving input connections.
-// the wait group has already been incremented for each non-nil connection,
-// so wg.Done() must be called before returning for each item.
-func (cp *connectionProcessor) connectionWorker(wg *sync.WaitGroup) chan *connection {
-
-	// init channel to receive input connections
-	chanInput := make(chan *connection, cp.bufferSize)
-
-	// start worker
-	go func() {
-		for conn := range chanInput {
-			// nil conn is used to exit the loop,
-			// the processing logic will never send a streamReader in here that is nil
-			if conn == nil {
-				return
-			}
-
-			// Calculate JA4L fingerprints before writing
-			calculateJA4L(conn)
-			conn.decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
-
-			cp.Lock()
-			cp.numDone++
-
-			if !decoderconfig.Instance.Quiet {
-				utils.ClearLine()
-				fmt.Print("processing remaining Connection audit records... ", "(", cp.numDone, "/", cp.numTotal, ")")
-			}
-
-			cp.Unlock()
-			wg.Done()
+// initialCheckpoint is the first-packet row. Its clock never goes backwards
+// relative to a row already emitted in this run, and it is never unmarked.
+func initialCheckpoint(decoder *Decoder, s initialSnapshot) *types.ConnectionCheckpoint {
+	mark := &types.ConnectionCheckpoint{InputPacketOrdinal: s.ordinal, AvailableInputPacketOrdinal: s.ordinal, ObservationGeneration: s.generation, Reason: "initial"}
+	if s.timestamps && s.at > 0 {
+		mark.HasWatermark, mark.WatermarkNS, mark.SnapshotAtNS = true, s.at, s.at
+	}
+	if mark.SnapshotAtNS <= 0 || !mark.HasWatermark {
+		mark.HasWatermark = true
+		switch {
+		case decoder.lastEmittedSnapshotAt > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = decoder.lastEmittedSnapshotAt, decoder.lastEmittedSnapshotAt
+		case s.at > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = s.at, s.at
+		case decoder.Checkpoint != nil && decoder.Checkpoint.SnapshotAtNS > 0:
+			mark.WatermarkNS, mark.SnapshotAtNS = decoder.Checkpoint.WatermarkNS, decoder.Checkpoint.SnapshotAtNS
+		default:
+			mark.WatermarkNS, mark.SnapshotAtNS = 1, 1
 		}
-	}()
-
-	// return input channel
-	return chanInput
-}
-
-// spawn the configured number of workers.
-func (cp *connectionProcessor) initWorkers(bufferSize int, numStreamWorkers int) {
-	cp.bufferSize = bufferSize
-	// Zero workers would make handleConnection index an empty slice.
-	cp.workers = make([]chan *connection, max(numStreamWorkers, 1))
-
-	for i := range cp.workers {
-		cp.workers[i] = cp.connectionWorker(&cp.wg)
 	}
-
-	cp.numWorkers = len(cp.workers)
+	if decoder.lastEmittedSnapshotAt > mark.SnapshotAtNS {
+		mark.HasWatermark = true
+		mark.SnapshotAtNS = decoder.lastEmittedSnapshotAt
+		if mark.WatermarkNS <= 0 {
+			mark.WatermarkNS = mark.SnapshotAtNS
+		}
+	}
+	if mark.AvailableInputPacketOrdinal == 0 {
+		switch {
+		case decoder.lastEmittedAvailable > 0:
+			mark.AvailableInputPacketOrdinal = decoder.lastEmittedAvailable
+		case decoder.Checkpoint != nil && decoder.Checkpoint.AvailableInputPacketOrdinal > 0:
+			mark.AvailableInputPacketOrdinal = decoder.Checkpoint.AvailableInputPacketOrdinal
+		default:
+			mark.AvailableInputPacketOrdinal = 1
+		}
+	}
+	if mark.InputPacketOrdinal == 0 {
+		mark.InputPacketOrdinal = mark.AvailableInputPacketOrdinal
+	}
+	return mark
 }
 
-// writeConnectionRecord writes a connection record during periodic flushing.
-// This is a simpler version that doesn't use workers since we're flushing
-// existing state, not processing new packets.
-func writeConnectionRecord(decoder *Decoder, conn *connection) {
+func (d *Decoder) noteScheduledEmission(mark *types.ConnectionCheckpoint) {
+	if mark == nil {
+		return
+	}
+	if mark.SnapshotAtNS > d.lastEmittedSnapshotAt {
+		d.lastEmittedSnapshotAt = mark.SnapshotAtNS
+	}
+	if mark.AvailableInputPacketOrdinal > d.lastEmittedAvailable {
+		d.lastEmittedAvailable = mark.AvailableInputPacketOrdinal
+	}
+}
+
+func noteTerminal(conn *connection, p gopacket.Packet) {
+	if conn.terminalOrdinal != 0 {
+		return
+	}
+	ordinal, at := packetOrdinalTime(p)
+	if ordinal == 0 {
+		return
+	}
+	conn.terminalOrdinal = ordinal
+	conn.terminalPacketNS = at
+}
+
+func packetOrdinalTime(p gopacket.Packet) (uint64, int64) {
+	if p == nil {
+		return 0, 0
+	}
+	context := packetview.FromCapture(p.Metadata().CaptureInfo)
+	var ordinal uint64
+	var at int64
+	if context != nil {
+		for _, ref := range context.Packets {
+			if ref != nil && ref.Ordinal > ordinal {
+				ordinal = ref.Ordinal
+				at = ref.Timestamp
+			}
+		}
+	}
+	if ordinal == 0 {
+		return 0, 0
+	}
+	if at == 0 {
+		at = p.Metadata().Timestamp.UnixNano()
+	}
+	return ordinal, at
+}
+
+// ordinalPacketNS is the capture time of the packet named by ordinal.
+func (conn *connection) ordinalPacketNS(ordinal uint64) int64 {
+	if ordinal == 0 {
+		return 0
+	}
+	if conn.terminalOrdinal == ordinal && conn.terminalPacketNS != 0 {
+		return conn.terminalPacketNS
+	}
+	if conn.Activity != nil && conn.Activity.LastPacketOrdinal == ordinal && conn.lastOrdinalNS != 0 {
+		return conn.lastOrdinalNS
+	}
+	return 0
+}
+
+// closingOrdinal is the packet that closed, replaced or timed the observation
+// out. Zero leaves the capture-final ordinal in place for a connection that is
+// still open at EOF.
+func (conn *connection) closingOrdinal(mark *types.ConnectionCheckpoint) uint64 {
+	if mark == nil || !mark.Final {
+		return 0
+	}
+	if conn.terminalOrdinal > 0 {
+		return conn.terminalOrdinal
+	}
+	if conn.tcpClosed || conn.archived {
+		if conn.Activity != nil {
+			return conn.Activity.LastPacketOrdinal
+		}
+		return 0
+	}
+	if conf == nil || conf.ConnTimeOut <= 0 || conn.TimestampLast <= 0 || mark.WatermarkNS <= conn.TimestampLast {
+		return 0
+	}
+	if time.Duration(mark.WatermarkNS-conn.TimestampLast) < conf.ConnTimeOut {
+		return 0
+	}
+	if conn.Activity != nil {
+		return conn.Activity.LastPacketOrdinal
+	}
+	return 0
+}
+
+// writeConnectionRecord writes a connection's current state.
+func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error {
+	if decoder.ReadProtocolCounts != nil {
+		counts, err := decoder.ReadProtocolCounts(conn.ObservationID, final)
+		if err != nil {
+			return err
+		}
+		conn.ProtocolCounts = counts
+		defer func() { conn.ProtocolCounts = nil }()
+	}
+	var lowered uint64
+	if decoder.Checkpoint != nil {
+		checkpoint := *decoder.Checkpoint
+		checkpoint.ObservationGeneration = conn.generation
+		barrier := checkpoint.AvailableInputPacketOrdinal
+		if ordinal := conn.closingOrdinal(&checkpoint); ordinal > 0 {
+			checkpoint.AvailableInputPacketOrdinal = ordinal
+			if ordinal != barrier {
+				lowered = ordinal
+			}
+		}
+		conn.Checkpoint = &checkpoint
+		defer func() { conn.Checkpoint = nil }()
+	}
+	finishObservation(conn, final || decoder.Checkpoint != nil && decoder.Checkpoint.Final)
 	// Calculate JA4L fingerprints before writing
 	calculateJA4L(conn)
-	decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
+	packetNS := int64(0)
+	if conn.Checkpoint != nil {
+		packetNS = decoder.AvailablePacketNS
+		// A lowered EoC ordinal names the closing or timeout packet, not the
+		// capture-final barrier packet whose time is still on the decoder.
+		if lowered != 0 {
+			if ns := conn.ordinalPacketNS(lowered); ns != 0 {
+				packetNS = ns
+			}
+		}
+		// An interval row already published for this observation cannot be
+		// followed by a final row that names an earlier packet.
+		packetNS = clampFinalAvailability(conn.ObservationID, conn.Checkpoint, packetNS)
+	}
+	stampConnectionRow(conn.Connection, packetNS)
+	refreshDNSContext(conn.Connection, conn.clientIP, decoder)
+	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
 }

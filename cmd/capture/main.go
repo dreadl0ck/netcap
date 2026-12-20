@@ -67,17 +67,6 @@ import (
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/packet"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
-	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/network"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/udp"
-	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
-	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/dreadl0ck/netcap/internal/metrics"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
@@ -394,22 +383,53 @@ func Run() {
 	}
 }
 
+// defaultPayloadBudgetPolicy keeps the implicit TCP payload budget
+// (defaults.MaxRetainedTCPBytes) from ever aborting a capture: direct -read and
+// -iface captures degrade the affected flows instead (exit 2, as
+// -local-retained-payload-loss), and incremental HTTP, which has no loss mode,
+// keeps the previous unlimited behavior. An explicit -max-retained-tcp-bytes
+// or -local-retained-payload-loss keeps its documented meaning. It returns the
+// effective payload-loss setting and may clear flagMaxRetainedTCPBytes.
+func defaultPayloadBudgetPolicy(budgetSet, lossSet, loss bool) bool {
+	direct := !flagService && (flagInput != "" || flagInterface != "")
+	if budgetSet || flagMaxRetainedTCPBytes <= 0 || !direct {
+		return loss
+	}
+	if flagIncrementalHTTP {
+		if !loss {
+			flagMaxRetainedTCPBytes = 0
+		}
+		return loss
+	}
+	return loss || !lossSet
+}
+
+// validateLocalLoss admits page and payload loss for direct offline and live
+// captures; completion-state loss stays offline only.
+func validateLocalLoss(pageLoss, payloadLoss, completionLoss bool) error {
+	direct := !flagService && (flagInput != "" || flagInterface != "")
+	if completionLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPStateBytes <= 0) {
+		return errors.New("local-completion-state-loss requires offline -read, a positive TCP state budget, and incremental HTTP disabled")
+	}
+	if payloadLoss && (!direct || flagIncrementalHTTP || flagMaxRetainedTCPBytes <= 0) {
+		return errors.New("local-retained-payload-loss requires offline -read or live -iface, a positive TCP payload budget, and incremental HTTP disabled")
+	}
+	if pageLoss && (!direct || flagIncrementalHTTP || flagMaxRetainedReassemblyBytes <= 0) {
+		return errors.New("local-reassembly-page-loss requires offline -read or live -iface, a positive TCP page budget, and incremental HTTP disabled")
+	}
+	return nil
+}
+
 // RunWithContext runs the capture command with a CLI context.
 func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	behaviorCommand := c
 	// Populate global variables from CLI context
 	setFlagsFromContext(c)
 	localReassemblyPageLoss := c.Bool("local-reassembly-page-loss")
-	localRetainedPayloadLoss := c.Bool("local-retained-payload-loss")
+	localRetainedPayloadLoss := defaultPayloadBudgetPolicy(c.IsSet("max-retained-tcp-bytes"), c.IsSet("local-retained-payload-loss"), c.Bool("local-retained-payload-loss"))
 	localCompletionStateLoss := c.Bool("local-completion-state-loss")
-	if localCompletionStateLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPStateBytes <= 0) {
-		return errors.New("local-completion-state-loss requires offline -read, a positive TCP state budget, and incremental HTTP disabled")
-	}
-	if localRetainedPayloadLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedTCPBytes <= 0) {
-		return errors.New("local-retained-payload-loss requires offline -read, a positive TCP payload budget, and incremental HTTP disabled")
-	}
-	if localReassemblyPageLoss && (flagService || flagInput == "" || flagInterface != "" || flagIncrementalHTTP || flagMaxRetainedReassemblyBytes <= 0) {
-		return errors.New("local-reassembly-page-loss requires offline -read, a positive TCP page budget, and incremental HTTP disabled")
+	if err := validateLocalLoss(localReassemblyPageLoss, localRetainedPayloadLoss, localCompletionStateLoss); err != nil {
+		return err
 	}
 	if c.Bool("firewall-schema") {
 		return json.NewEncoder(c.Writer).Encode(firewallaudit.Discover())
@@ -867,25 +887,29 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 
 	// init collector
 	coll := collector.New(collector.Config{
-		MergePCAPNGSections:     flagMergePCAPNGSections,
-		NetworkDetection:        flagNetworkDetection,
-		DNSResolutionContext:    flagDNSResolutionContext,
-		NetworkDetectionConfig:  flagNetworkDetectionConfig,
-		Workers:                 flagWorkers,
-		PacketBufferSize:        flagPacketBuffer,
-		LiveMaintenanceInterval: flagLiveMaintenanceInterval,
-		LiveFlushInterval:       flagLiveFlushInterval,
-		WriteUnknownPackets:     !flagIgnoreUnknown,
-		Promisc:                 flagPromiscMode,
-		SnapLen:                 flagSnapLen,
-		BaseLayer:               utils.GetBaseLayer(flagBaseLayer),
-		DecodeOptions:           utils.GetDecodeOptions(flagDecodeOptions),
-		DPI:                     flagDPI,
-		DPIModules:              flagDPIModules,
-		DPIWorkers:              flagDPIWorkers,
-		ReassembleConnections:   flagReassembleConnections,
-		FlowExports:             flagFlowExports,
-		CaptureEvidence:         flagCaptureEvidence, RetainPackets: flagRetainPackets, PacketSegmentBytes: flagPacketSegmentBytes, PacketRetentionBytes: flagPacketRetentionBytes,
+		MergePCAPNGSections:        flagMergePCAPNGSections,
+		AllowPartialInput:          flagAllowPartialInput,
+		NetworkDetection:           flagNetworkDetection,
+		DNSResolutionContext:       flagDNSResolutionContext,
+		NetworkDetectionConfig:     flagNetworkDetectionConfig,
+		Workers:                    flagWorkers,
+		PacketBufferSize:           flagPacketBuffer,
+		LiveMaintenanceInterval:    flagLiveMaintenanceInterval,
+		LiveFlushInterval:          flagLiveFlushInterval,
+		ConnectionSnapshotInterval: flagConnectionSnapshotInterval,
+		ConnectionSnapshotPackets:  flagConnectionSnapshotPackets,
+		WriteUnknownPackets:        !flagIgnoreUnknown,
+		Promisc:                    flagPromiscMode,
+		SnapLen:                    flagSnapLen,
+		LiveBufferBytes:            flagLiveBufferMB << 20,
+		BaseLayer:                  utils.GetBaseLayer(flagBaseLayer),
+		DecodeOptions:              utils.GetDecodeOptions(flagDecodeOptions),
+		DPI:                        flagDPI,
+		DPIModules:                 flagDPIModules,
+		DPIWorkers:                 flagDPIWorkers,
+		ReassembleConnections:      flagReassembleConnections,
+		FlowExports:                flagFlowExports,
+		CaptureEvidence:            flagCaptureEvidence, RetainPackets: flagRetainPackets, PacketSegmentBytes: flagPacketSegmentBytes, PacketRetentionBytes: flagPacketRetentionBytes,
 		FlowExportPorts:      flagFlowExportPorts,
 		FreeOSMem:            flagFreeOSMemory,
 		LogErrors:            flagLogErrors,
@@ -969,10 +993,17 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			LocalRetainedPayloadLoss:       localRetainedPayloadLoss,
 			LocalCompletionStateLoss:       localCompletionStateLoss,
 			IncrementalHTTP:                flagIncrementalHTTP,
+			HTTPExchangeIDs:                flagHTTPExchangeIDs,
+			ProtocolEvidence:               flagProtocolEvidence,
+			DeviceProfileSnapshots:         flagDeviceProfileSnapshots,
 			MaxRetainedTCPStateBytes:       flagMaxRetainedTCPStateBytes,
 			MaxAggregateStateBytes:         flagMaxAggregateStateBytes,
+			AggregateScratchDir:            flagAggregateScratchDir,
 			LinkProfilesPath:               flagLinkProfiles,
 			CaptureTimeIdleExpiry:          flagCaptureTimeIdleExpiry,
+			ConnectionPrefixPackets:        flagConnectionPrefix,
+			ConnectionStatistics:           flagConnectionStatistics,
+			ObservationProfile:             flagObservationProfile,
 			IgnoreDecoderInitErrors:        flagIgnoreInitErrs,
 			DisableGenericVersionHarvester: flagDisableGenericVersionHarvester,
 			RemoveClosedStreams:            flagRemoveClosedStreams,
@@ -1024,38 +1055,65 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 		}
 	}
 
-	// Initialize rules engine if rules file provided
+	var finalizedRules *rules.Config
+	configureFinalizedRules := func(c *collector.Collector) {
+		if finalizedRules != nil {
+			c.SetAuditFinalizer(func(dir string) (int, error) { return webui.FinalizeCaptureRules(dir, finalizedRules) })
+		}
+	}
+	// File input uses the same ordered replay as service mode.
 	if flagRules != "" {
 		fmt.Println("Loading rules from:", flagRules)
-
-		// Create alert writer
-		alertWriter, err := rules.NewFileAlertWriter(flagOutDir)
+		pack, err := rules.LoadConfig(flagRules)
 		if err != nil {
-			return fmt.Errorf("create alert writer: %w", err)
+			return err
 		}
-
-		// Create rules engine
-		rulesEngine, err := rules.NewEngine(flagRules, alertWriter)
-		if err != nil {
-			return errors.Join(fmt.Errorf("create rules engine: %w", err), alertWriter.Close())
-		}
-		if rulesEngine.CaptureTimeEnabled() && len(inputFiles) > 1 {
-			return errors.Join(fmt.Errorf("capture-time rules require one qualified input source per engine; process inputs separately"), rulesEngine.Close())
-		}
-
-		// Set rules engine in collector
-		coll.SetRulesEngine(rulesEngine)
-
-		// Register alert writer for cleanup
-		defer func() {
-			if err := rulesEngine.Close(); err != nil {
-				runErr = errors.Join(runErr, fmt.Errorf("finalize rules engine: %w", err))
+		if !live && pack.CaptureTime == nil {
+			if err := fileRuleReplayOutput(flagProto, flagNull, flagCSV, flagJSON, flagUNIX, flagElastic); err != nil {
+				return err
 			}
-		}()
+			if err := rules.CompileRules(pack); err != nil {
+				return err
+			}
+			finalizedRules = pack
+			configureFinalizedRules(coll)
+			enabled := 0
+			for _, rule := range pack.Rules {
+				if rule.Enabled {
+					enabled++
+				}
+			}
+			fmt.Printf("Loaded %d rules; evaluated in capture-time order after the input completes\n", enabled)
+		} else {
+			// Create alert writer
+			alertWriter, err := rules.NewFileAlertWriter(flagOutDir)
+			if err != nil {
+				return fmt.Errorf("create alert writer: %w", err)
+			}
 
-		stats := rulesEngine.GetStats()
-		if totalRules, ok := stats["total_rules"].(int); ok {
-			fmt.Printf("Loaded %d rules\n", totalRules)
+			// Create rules engine
+			rulesEngine, err := rules.NewEngine(flagRules, alertWriter)
+			if err != nil {
+				return errors.Join(fmt.Errorf("create rules engine: %w", err), alertWriter.Close())
+			}
+			if rulesEngine.CaptureTimeEnabled() && len(inputFiles) > 1 {
+				return errors.Join(fmt.Errorf("capture-time rules require one qualified input source per engine; process inputs separately"), rulesEngine.Close())
+			}
+
+			// Set rules engine in collector
+			coll.SetRulesEngine(rulesEngine)
+
+			// Register alert writer for cleanup
+			defer func() {
+				if err := rulesEngine.Close(); err != nil {
+					runErr = errors.Join(runErr, fmt.Errorf("finalize rules engine: %w", err))
+				}
+			}()
+
+			stats := rulesEngine.GetStats()
+			if totalRules, ok := stats["total_rules"].(int); ok {
+				fmt.Printf("Loaded %d rules\n", totalRules)
+			}
 		}
 	}
 
@@ -1069,7 +1127,12 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	}
 	defer func() { runErr = errors.Join(runErr, stopBehavior()) }()
 
-	coll.PrintConfiguration()
+	defer func() { coll.Stop() }()
+	if live || len(inputFiles) <= 1 {
+		if err := coll.PrintConfiguration(); err != nil {
+			return err
+		}
+	}
 
 	// Connect collector to webui server for runtime debug logging
 	if webUIServer != nil {
@@ -1181,58 +1244,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 				fmt.Printf("Memory before cleanup: Heap Alloc=%s, Heap Sys=%s, Goroutines=%d\n",
 					humanize.Bytes(m.HeapAlloc), humanize.Bytes(m.HeapSys), numGoroutines)
 
-				// Step 1: Reset packet-level state (lightweight, no heavy allocations)
-				packet.ResetDeviceProfiles()
-				packet.ResetHosts()
-				packet.ResetConnections()
-
-				// Step 2: Reset stream-level state (lightweight)
-				service.ResetStore()
-				service.ResetProbeEnums()
-				udp.ResetStreams()
-				network.ResetStreams()
-				httpstream.ResetHTTPStore()
-				streamutils.ResetStats()
-
-				// Step 2a: CRITICAL - Reset global caches that accumulate unbounded
-				// UserAgentCache and Software Store accumulate across all files
-				software.ResetCaches()
-
-				// Step 2b: CRITICAL - Reset deduplication stores
-				// These accumulate ALL unique credentials/exploits/vulns across files
-				secret.ResetSecretStore()
-				exploit.ResetExploitStore()
-				vulnerability.ResetVulnStore()
-
-				// Step 3: CRITICAL - Flush all assemblers to release pageCaches
-				// THE ROOT CAUSE: Assembler.pageCache grows unbounded and NEVER SHRINKS
-				// Each page holds AssemblerContext which references packet data
-				// pageCaches can grow to GB of memory and are NOT released on collector cleanup
-				// NOTE: cleanup() is already called at the end of CollectPcap(), which stops all goroutines
-				// including workers, TCP stream readers, and freeOSMemory goroutine
-				if c != nil {
-					fmt.Println("Flushing assemblers to release pageCaches...")
-					coll.FlushAssemblers()
-				}
-
-				// Step 4: CRITICAL - Nil out collector to release all references
-				// This breaks the reference chain: collector -> assemblers -> pageCaches -> packets
-				c = nil
-
-				// Step 5: Force GC to clear assemblers, pageCaches, and packet data
-				// This is CRITICAL - we must GC everything before resetting the TCP factory
-				runtime.GC()
-
-				// Step 6: Reset TCP factory so the old StreamPool can be GC'd.
-				// Because assemblers, pageCaches, and stream readers are gone, old pool has no references
-				tcp.ResetStreamFactory()
-
-				// Step 7: Reset DPI flow tracker if DPI is enabled
-				if flagDPI {
-					dpi.Reset(flagDPIModules)
-				}
-
-				// Step 8: Final GC and OS memory release
+				coll.Stop() // Also release logging when input validation skipped a file.
 				runtime.GC()
 				debug.FreeOSMemory()
 
@@ -1261,25 +1273,29 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 
 			// Create a fresh collector instance with updated configuration for this file
 			coll = collector.New(collector.Config{
-				MergePCAPNGSections:     flagMergePCAPNGSections,
-				NetworkDetection:        flagNetworkDetection,
-				DNSResolutionContext:    flagDNSResolutionContext,
-				NetworkDetectionConfig:  flagNetworkDetectionConfig,
-				Workers:                 flagWorkers,
-				PacketBufferSize:        flagPacketBuffer,
-				LiveMaintenanceInterval: flagLiveMaintenanceInterval,
-				LiveFlushInterval:       flagLiveFlushInterval,
-				WriteUnknownPackets:     !flagIgnoreUnknown,
-				Promisc:                 flagPromiscMode,
-				SnapLen:                 flagSnapLen,
-				BaseLayer:               utils.GetBaseLayer(flagBaseLayer),
-				DecodeOptions:           utils.GetDecodeOptions(flagDecodeOptions),
-				DPI:                     flagDPI,
-				DPIModules:              flagDPIModules,
-				DPIWorkers:              flagDPIWorkers,
-				ReassembleConnections:   flagReassembleConnections,
-				FlowExports:             flagFlowExports,
-				CaptureEvidence:         flagCaptureEvidence, RetainPackets: flagRetainPackets, PacketSegmentBytes: flagPacketSegmentBytes, PacketRetentionBytes: flagPacketRetentionBytes,
+				ReleaseCaches:              fileIdx+1 < len(inputFiles),
+				MergePCAPNGSections:        flagMergePCAPNGSections,
+				AllowPartialInput:          flagAllowPartialInput,
+				NetworkDetection:           flagNetworkDetection,
+				DNSResolutionContext:       flagDNSResolutionContext,
+				NetworkDetectionConfig:     flagNetworkDetectionConfig,
+				Workers:                    flagWorkers,
+				PacketBufferSize:           flagPacketBuffer,
+				LiveMaintenanceInterval:    flagLiveMaintenanceInterval,
+				LiveFlushInterval:          flagLiveFlushInterval,
+				ConnectionSnapshotInterval: flagConnectionSnapshotInterval,
+				ConnectionSnapshotPackets:  flagConnectionSnapshotPackets,
+				WriteUnknownPackets:        !flagIgnoreUnknown,
+				Promisc:                    flagPromiscMode,
+				SnapLen:                    flagSnapLen,
+				BaseLayer:                  utils.GetBaseLayer(flagBaseLayer),
+				DecodeOptions:              utils.GetDecodeOptions(flagDecodeOptions),
+				DPI:                        flagDPI,
+				DPIModules:                 flagDPIModules,
+				DPIWorkers:                 flagDPIWorkers,
+				ReassembleConnections:      flagReassembleConnections,
+				FlowExports:                flagFlowExports,
+				CaptureEvidence:            flagCaptureEvidence, RetainPackets: flagRetainPackets, PacketSegmentBytes: flagPacketSegmentBytes, PacketRetentionBytes: flagPacketRetentionBytes,
 				FlowExportPorts:      flagFlowExportPorts,
 				FreeOSMem:            flagFreeOSMemory,
 				LogErrors:            flagLogErrors,
@@ -1363,10 +1379,17 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 					LocalRetainedPayloadLoss:       localRetainedPayloadLoss,
 					LocalCompletionStateLoss:       localCompletionStateLoss,
 					IncrementalHTTP:                flagIncrementalHTTP,
+					HTTPExchangeIDs:                flagHTTPExchangeIDs,
+					ProtocolEvidence:               flagProtocolEvidence,
+					DeviceProfileSnapshots:         flagDeviceProfileSnapshots,
 					MaxRetainedTCPStateBytes:       flagMaxRetainedTCPStateBytes,
 					MaxAggregateStateBytes:         flagMaxAggregateStateBytes,
+					AggregateScratchDir:            flagAggregateScratchDir,
 					LinkProfilesPath:               flagLinkProfiles,
 					CaptureTimeIdleExpiry:          flagCaptureTimeIdleExpiry,
+					ConnectionPrefixPackets:        flagConnectionPrefix,
+					ConnectionStatistics:           flagConnectionStatistics,
+					ObservationProfile:             flagObservationProfile,
 					IgnoreDecoderInitErrors:        flagIgnoreInitErrs,
 					DisableGenericVersionHarvester: flagDisableGenericVersionHarvester,
 					RemoveClosedStreams:            flagRemoveClosedStreams,
@@ -1390,6 +1413,7 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 				},
 			})
 			coll.Bpf = flagBPF
+			configureFinalizedRules(coll)
 			coll.SetSignalExitHook(stopCapture)
 			coll.InputFile = inputFile
 			coll.PrintTime = flagTime
@@ -1400,7 +1424,9 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			}
 			stopBehavior = nextStopBehavior
 
-			coll.PrintConfiguration()
+			if err := coll.PrintConfiguration(); err != nil {
+				return err
+			}
 
 			// Connect collector to webui server for runtime debug logging
 			if webUIServer != nil {
@@ -1698,4 +1724,14 @@ func makeWriterConfig(name string, typ types.Type, elasticAddrs []string) *netio
 		Version:       netcap.Version,
 		StartTime:     time.Now(),
 	}
+}
+
+// fileRuleReplayOutput refuses outputs that leave no local protobuf audit
+// files: file captures replay rules from them. Elastic replaces the protobuf
+// writer, so it would replay nothing and report no alerts.
+func fileRuleReplayOutput(proto, null, csv, json, unix, elastic bool) error {
+	if !proto || null || csv || json || unix || elastic {
+		return errors.New("file rule replay requires protobuf audit output; -csv, -json, -null, -unix and -elastic replace it")
+	}
+	return nil
 }

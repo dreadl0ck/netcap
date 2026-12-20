@@ -22,7 +22,7 @@ package rules
 import (
 	"embed"
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"gopkg.in/yaml.v2"
@@ -51,7 +51,7 @@ func LoadEmbeddedRules() (*Config, error) {
 			continue
 		}
 
-		data, err := embeddedRulesFS.ReadFile(filepath.Join("examples", entry.Name()))
+		data, err := embeddedRulesFS.ReadFile(path.Join("examples", entry.Name()))
 		if err != nil {
 			return nil, fmt.Errorf("failed to read embedded rule file %s: %w", entry.Name(), err)
 		}
@@ -200,7 +200,7 @@ func GetEmbeddedRuleSetInfo() (map[string]EmbeddedRuleSetInfo, error) {
 
 		name := strings.TrimSuffix(entry.Name(), ".yml")
 
-		data, err := embeddedRulesFS.ReadFile(filepath.Join("examples", entry.Name()))
+		data, err := embeddedRulesFS.ReadFile(path.Join("examples", entry.Name()))
 		if err != nil {
 			continue
 		}

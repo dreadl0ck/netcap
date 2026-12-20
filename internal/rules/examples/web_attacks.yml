@@ -13,6 +13,8 @@ rules:
     mitre: ["T1190"]
     tags: ["sql-injection"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Cross-Site Scripting (XSS)
   - name: XSS Attempt
@@ -23,6 +25,8 @@ rules:
     mitre: ["T1189"]
     tags: ["xss"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Directory Traversal
   - name: Directory Traversal
@@ -33,6 +37,8 @@ rules:
     mitre: ["T1083"]
     tags: ["path-traversal"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Command Injection
   - name: Command Injection
@@ -43,6 +49,8 @@ rules:
     mitre: ["T1059"]
     tags: ["command-injection"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Web Shell Upload
   - name: Webshell Upload Attempt
@@ -53,6 +61,8 @@ rules:
     mitre: ["T1505.003"]
     tags: ["webshell"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Suspicious User-Agent
   - name: Web Vulnerability Scanner
@@ -63,6 +73,8 @@ rules:
     mitre: ["T1595.002"]
     tags: ["scanner"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Directory/File Brute Forcing Tools
   - name: Directory Brute Force Tool Detected
@@ -73,6 +85,8 @@ rules:
     mitre: ["T1595.002", "T1083"]
     tags: ["scanner", "brute-force", "enumeration"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Port Scanning Tools
   - name: Port Scanner User Agent Detected
@@ -83,6 +97,8 @@ rules:
     mitre: ["T1046"]
     tags: ["scanner", "port-scan"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # WordPress Scanner
   - name: WordPress Scanner Detected
@@ -93,6 +109,8 @@ rules:
     mitre: ["T1595.002"]
     tags: ["scanner", "wordpress", "cms"]
     enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 1800
 
   # Python User-Agent
   - name: Python User Agent Detected
@@ -229,10 +247,14 @@ rules:
     # tuned-v0.16.13: unpaired response records have Method=="" and UserAgent=="" and matched before
     description: Detect missing or empty user agent string (suspicious for legitimate browsers)
     type: HTTP
-    expression: (UserAgent == "") && Method != ""
+    expression: (UserAgent == "") && Method != "" && !MatchesPattern(Host, "(?i)^(connectivity-check\\.ubuntu\\.com|nmcheck\\.gnome\\.org|detectportal\\.firefox\\.com)(:\\d+)?$")
     severity: low
     mitre: ["T1071.001"]
     tags: ["suspicious-ua", "anomaly"]
+    dedupe_by: [SrcIP, DstIP, DstPort, Host]
+    dedupe_optional: [Host]
+    dedupe_window: 3600
+    count_suppressed: true
     enabled: true
 
   # Short Suspicious User-Agent
@@ -244,6 +266,10 @@ rules:
     severity: low
     mitre: ["T1071.001"]
     tags: ["suspicious-ua", "anomaly"]
+    dedupe_by: [SrcIP, DstIP, DstPort, Host, UserAgent]
+    dedupe_optional: [Host]
+    dedupe_window: 3600
+    count_suppressed: true
     enabled: true
 
   # .NET WebClient
@@ -305,6 +331,10 @@ rules:
     severity: low
     mitre: ["T1071.001"]
     tags: ["anomaly", "legacy"]
+    dedupe_by: [SrcIP, DstIP, DstPort, Host]
+    dedupe_optional: [Host]
+    dedupe_window: 3600
+    count_suppressed: true
     enabled: true
 
   # Automated Tool Direct IP Access
@@ -340,29 +370,33 @@ rules:
 
   # Excessive HTTP Errors from Client
   - name: Excessive HTTP Errors Client
-    description: 'One client receives 50+ HTTP 4xx/5xx responses within 300 seconds'
+    description: 'One client receives 50+ HTTP 4xx/5xx responses from one server within 300 seconds'
     type: HTTP
     expression: StatusCode >= 400
     severity: low
     mitre: ["T1595.002"]
     tags: ["scanning"]
     enabled: true
-    group_by: ["SrcIP"]
+    group_by: [SrcIP, DstIP]
     threshold: 50
     threshold_window: 300
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
 
   # HTTP 404 Scanning
   - name: HTTP 404 Scanning
-    description: 'One client receives 100+ HTTP 404 responses within 300 seconds, indicating directory or file scanning'
+    description: 'One client receives 100+ HTTP 404 responses from one server within 300 seconds'
     type: HTTP
     expression: StatusCode == 404
     severity: low
     mitre: ["T1595.002"]
     tags: ["scanning"]
     enabled: true
-    group_by: ["SrcIP"]
+    group_by: [SrcIP, DstIP]
     threshold: 100
     threshold_window: 300
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
 
   # HTTP OPTIONS Enumeration
   - name: HTTP OPTIONS Enumeration

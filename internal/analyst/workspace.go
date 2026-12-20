@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,37 +89,37 @@ func SaveDocument(ctx context.Context, dir string, binding Binding, doc Document
 	}
 	defer func() { resultErr = errors.Join(resultErr, root.Remove(WorkspaceLockFile), root.Close()) }()
 	if doc.Binding != binding || len(doc.Title) < 1 || len(doc.Title) > 256 || len(doc.Body) > 16384 || len(doc.References) > 16 {
-		return doc, fmt.Errorf("invalid document bounds/binding")
+		return doc, Reject("invalid document bounds/binding")
 	}
 	if len(doc.IncludedSources) > 8 {
-		return doc, fmt.Errorf("document source inclusion exceeds eight captures")
+		return doc, Reject("document source inclusion exceeds eight captures")
 	}
 	if doc.Kind != "query" && doc.Kind != "report" {
-		return doc, fmt.Errorf("document kind must be query or report")
+		return doc, Reject("document kind must be query or report")
 	}
 	if doc.Review != "draft" && doc.Review != "reviewed" {
-		return doc, fmt.Errorf("explicit draft/reviewed state required")
+		return doc, Reject("explicit draft/reviewed state required")
 	}
 	if doc.Kind == "query" {
 		if !IsHash(doc.CatalogueSnapshotSHA256) {
-			return doc, fmt.Errorf("saved query requires the complete catalogue snapshot")
+			return doc, Reject("saved query requires the complete catalogue snapshot")
 		}
 		if len(doc.IncludedSources) < 1 || len(doc.IncludedSources) > 8 || doc.IncludedSources[0].Binding != binding {
-			return doc, fmt.Errorf("saved query requires its original explicit source inclusion")
+			return doc, Reject("saved query requires its original explicit source inclusion")
 		}
 		if doc.Query == nil {
-			return doc, fmt.Errorf("saved query is required")
+			return doc, Reject("saved query is required")
 		}
 		if err := ValidateQuery(*doc.Query); err != nil {
 			return doc, err
 		}
 	}
 	if doc.Review == "reviewed" && (doc.Reviewer == "" || len(doc.Reviewer) > 128) {
-		return doc, fmt.Errorf("reviewer is required")
+		return doc, Reject("reviewer is required")
 	}
 	for _, ref := range doc.References {
 		if ref.Binding != binding {
-			return doc, fmt.Errorf("document references must belong to its capture")
+			return doc, Reject("document references must belong to its capture")
 		}
 		if _, err := Resolve(ctx, dir, ref); err != nil {
 			return doc, err
@@ -138,7 +137,7 @@ func SaveDocument(ctx context.Context, dir string, binding Binding, doc Document
 	}
 	if index < 0 {
 		if doc.ID != "" || expected != 0 || len(w.Documents) >= 64 || doc.Review != "draft" {
-			return doc, fmt.Errorf("new document requires draft, revision zero and available capacity")
+			return doc, Reject("new document requires draft, revision zero and available capacity")
 		}
 		var id [16]byte
 		if _, err = rand.Read(id[:]); err != nil {
@@ -152,7 +151,7 @@ func SaveDocument(ctx context.Context, dir string, binding Binding, doc Document
 			return doc, ErrStale
 		}
 		if doc.Kind != old.Kind {
-			return doc, fmt.Errorf("document kind is immutable")
+			return doc, Reject("document kind is immutable")
 		}
 		if doc.Review == "reviewed" {
 			before, after := old, doc
@@ -167,7 +166,7 @@ func SaveDocument(ctx context.Context, dir string, binding Binding, doc Document
 			a, _ := json.Marshal(before)
 			b, _ := json.Marshal(after)
 			if string(a) != string(b) {
-				return doc, fmt.Errorf("save changed content as draft before review")
+				return doc, Reject("save changed content as draft before review")
 			}
 		}
 		doc.Revision = old.Revision + 1
@@ -186,7 +185,7 @@ func SaveDocument(ctx context.Context, dir string, binding Binding, doc Document
 		return doc, err
 	}
 	if len(data) > 2<<20 {
-		return doc, fmt.Errorf("workspace byte limit exceeded")
+		return doc, Reject("workspace byte limit exceeded")
 	}
 	if err = AtomicJSON(ctx, dir, WorkspaceFile, data, func() error { return Check(ctx, dir, binding) }); err != nil {
 		return doc, err

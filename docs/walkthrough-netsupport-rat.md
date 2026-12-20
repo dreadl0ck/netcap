@@ -138,7 +138,7 @@ net dump -read lucky-turkey/Alert.ncap.gz -csv -select Name,Severity,SrcIP,DstIP
 | `HTTP POST to IP`, `Suspicious HTTP Beaconing` | `malware.yml` | the poll | True positive |
 | `PowerShell User Agent Detected` | `web_attacks.yml` | the first-stage fetch | True positive, and the most useful alert in the run |
 | `Unknown HTTP Proxy Detection` | `suspicious_traffic.yml` | the poll | Right flow, wrong reason: NetSupport writes absolute URIs, no proxy is involved |
-| `Legacy Windows OS Detected` | `asset_discovery.yml` | `DeviceProfile.OS` `MSFT 5.0` | False positive. Every Windows version since 2000 sends DHCP vendor class `MSFT 5.0`; this host runs build 26100 |
+| `Legacy Windows OS Detected` | `asset_discovery.yml` | `DeviceProfile.OS` `MSFT 5.0` | False positive. Every Windows version since 2000 sends DHCP vendor class `MSFT 5.0`; this host runs build 26100. Fixed: the profile now names the release the host states, here `Windows 10 or later` from `Microsoft-CryptoAPI/10.0` |
 | `Suspicious File Download` | `malware.yml` | Defender update from `au.download.windowsupdate[.]com` | False positive |
 | `DotNet WebClient Detected` | `web_attacks.yml` | `Microsoft-CryptoAPI/10.0` fetching a certificate list | False positive. CryptoAPI is not .NET |
 | `ICS Kerberos Detected` | `industrial_ports.yml` | any TCP/88 | Misleading. Office Kerberos labelled as ICS |
@@ -176,7 +176,7 @@ GOWORK=off go test -tags nodpi,noyara -run TestNetSupport ./internal/rules/
 
 Rerunning the capture with the fixed rule pack raises `NetSupport Gateway Server Header Detected` once, on `10.11.10.147` → `93.152.209[.]36`. The test uses no bytes from the capture, so the malware traffic never enters the repository.
 
-The false positives in the table are open for the same treatment. The `MSFT 5.0` one is the most interesting: the rule is wrong, but so is the field it reads, because a DHCP vendor class is being reported as an operating system.
+The false positives in the table are open for the same treatment. The `MSFT 5.0` one was the most interesting: the rule was wrong, but so was the field it read, because a DHCP vendor class was reported as an operating system. Profiles now take the release from NTLM, SMB1, NetBIOS browser, CryptoAPI or UPnP traffic and keep the vendor class only when nothing names a release.
 
 ## 6. Indicators
 

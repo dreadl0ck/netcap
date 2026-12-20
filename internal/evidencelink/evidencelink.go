@@ -122,6 +122,7 @@ type Session struct {
 	DstPort       string              `json:"dstPort"`
 	Ordinal       int64               `json:"ordinal"`
 	snapshot      uint64
+	networkScope  string
 }
 
 // Result is the API and CLI response.
@@ -162,6 +163,8 @@ type Index struct {
 	indexed     int64
 	full        bool
 	bytes       uint64
+	unjoinable  map[string]int64
+	unsupported map[string]bool
 }
 
 func refKey(typ string, ordinal int64) string { return typ + "#" + strconv.FormatInt(ordinal, 10) }
@@ -182,7 +185,7 @@ func Build(dir string, config Config) (*Index, error) {
 	}
 	idx := &Index{
 		config: config, byRef: map[string]Record{}, byCID: map[string][]Record{},
-		sessions: map[string][]*Session{}, byObs: map[string]*Session{}, conns: map[string][]*Session{},
+		sessions: map[string][]*Session{}, byObs: map[string]*Session{}, conns: map[string][]*Session{}, unjoinable: map[string]int64{}, unsupported: map[string]bool{},
 		answers: map[string][]dnsAnswer{}, dnsIPs: map[string][]string{}, dnsPeer: map[string]string{},
 	}
 	if err := idx.loadScopes(dir); err != nil {
@@ -309,6 +312,7 @@ func (idx *Index) readFile(typ, path, digest string) error {
 	hasID = hasID && field.Type.Kind() == reflect.String
 	isAlert := header.Type == types.Type_NC_Alert
 	if !hasID && !isAlert {
+		idx.unsupported[typ] = true
 		return nil
 	}
 	for ordinal := int64(0); ; ordinal++ {
@@ -334,6 +338,7 @@ func (idx *Index) readFile(typ, path, digest string) error {
 			cid = matchedCommunityID(alert.MatchedRecord)
 		}
 		if !Joinable(cid) {
+			idx.unjoinable[typ]++
 			continue
 		}
 		entry := Record{Scope: idx.scopeFor(cid), ID: recordID(typ, digest+"\x00"+idx.captureID+"\x00"+idx.manifestSHA, ordinal), FileSHA256: digest, Type: typ, Ordinal: ordinal, Timestamp: record.Time(), CommunityID: cid, Summary: Summarize(typ, message)}
@@ -382,7 +387,7 @@ func (idx *Index) addConnection(c *types.Connection, entry Record) {
 	session := &Session{
 		Scope:         entry.Scope,
 		ObservationID: c.ObservationID, CommunityID: entry.CommunityID, First: c.TimestampFirst, Last: last,
-		SrcIP: c.SrcIP, SrcPort: c.SrcPort, DstIP: c.DstIP, DstPort: c.DstPort, Ordinal: entry.Ordinal, snapshot: c.SnapshotSequence,
+		SrcIP: c.SrcIP, SrcPort: c.SrcPort, DstIP: c.DstIP, DstPort: c.DstPort, Ordinal: entry.Ordinal, snapshot: c.SnapshotSequence, networkScope: c.NetworkScope,
 	}
 	if c.ObservationID != "" {
 		if prior := idx.byObs[c.ObservationID]; prior != nil {
@@ -609,6 +614,62 @@ func (idx *Index) sameObservation(record Record, session *Session) bool {
 		}
 	}
 	return false
+}
+
+// LinkCoverage counts how the records of one type resolve to a Connection
+// observation by Community ID and containing time.
+type LinkCoverage struct {
+	Verified   int64 `json:"verified"`   // Exactly one observation contains the record.
+	Ambiguous  int64 `json:"ambiguous"`  // Several do; no link is made.
+	Unmatched  int64 `json:"unmatched"`  // None does.
+	Unjoinable int64 `json:"unjoinable"` // No computed Community ID.
+}
+
+// CoverageReport summarizes attribution for every indexed record type.
+type CoverageReport struct {
+	Types       map[string]*LinkCoverage `json:"types"`
+	Unsupported []string                 `json:"unsupported"` // Types without a Community ID field.
+	Truncated   bool                     `json:"truncated"`
+}
+
+// Coverage applies the same containment rule as Related to every record.
+func (idx *Index) Coverage() CoverageReport {
+	report := CoverageReport{Types: map[string]*LinkCoverage{}, Unsupported: []string{}, Truncated: idx.full}
+	entry := func(typ string) *LinkCoverage {
+		if report.Types[typ] == nil {
+			report.Types[typ] = &LinkCoverage{}
+		}
+		return report.Types[typ]
+	}
+	for typ, n := range idx.unjoinable {
+		if typ != "Connection" && typ != "Alert" {
+			entry(typ).Unjoinable += n
+		}
+	}
+	for typ := range idx.unsupported {
+		report.Unsupported = append(report.Unsupported, typ)
+	}
+	sort.Strings(report.Unsupported)
+	for _, record := range idx.byRef {
+		if record.Type == "Connection" || record.Type == "Alert" {
+			continue
+		}
+		containing := 0
+		for _, s := range idx.sessions[record.CommunityID] {
+			if record.Timestamp >= s.First && record.Timestamp <= s.Last {
+				containing++
+			}
+		}
+		switch c := entry(record.Type); {
+		case containing == 1:
+			c.Verified++
+		case containing > 1:
+			c.Ambiguous++
+		default:
+			c.Unmatched++
+		}
+	}
+	return report
 }
 
 // session selects the connection observation that contains the target.

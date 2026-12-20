@@ -72,12 +72,15 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import ViewListIcon from '@mui/icons-material/ViewList';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
 import ResponsiveDataView from '../components/ResponsiveDataView';
-import { formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api';
-import { useNetcapApi, useTableKeyboardNavigation, useIsMobile } from '../hooks';
+import { apiForCapture, formatBytes, formatTimestamp, type ExtractedFileInfo } from '../lib/api';
+import { rowCaptureId } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, SingleCaptureAction } from '../components/CaptureChips';
+import { useNetcapApi, useIsMobile } from '../hooks';
 
 import ArtifactAnalysisPanel from '../components/ArtifactAnalysisPanel';
+import { rawCode } from "../lib/i18n";
+import { CopyButton } from '../components/RecordDetail';
 import OptimizedPieChart from '../components/OptimizedPieChart';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { useTheme } from '@mui/material/styles';
@@ -103,7 +106,6 @@ export default function ExtractedFilesPage() {
   const [mimeTypeFilter, setMimeTypeFilter] = useState<string>('');
   const [protocolFilter, setProtocolFilter] = useState<string>('');
   const [magikaGroupFilter, setMagikaGroupFilter] = useState<string>('');
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [previewFile, setPreviewFile] = useState<ExtractedFileInfo | null>(null);
   const [previewContent, setPreviewContent] = useState<string>('');
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -112,7 +114,7 @@ export default function ExtractedFilesPage() {
   const [viewMode, setViewMode] = useState<'table' | 'gallery'>('table');
   const [galleryPage, setGalleryPage] = useState(0);
   const [galleryRowsPerPage, setGalleryRowsPerPage] = useState(50);
-  const [selectedFileKey, setSelectedFileKey] = useState<string | null>(null);
+  const selectedFileKey = previewFile?.path;
   
   // Binary file hex dump state
   const [binaryContent, setBinaryContent] = useState<string>('');
@@ -237,10 +239,10 @@ export default function ExtractedFilesPage() {
   }, [binaryContent, binaryOffset, generateHexRows]);
 
   // Load binary file content
-  const loadBinaryContent = useCallback(async (filePath: string, offset: number = 0) => {
+  const loadBinaryContent = useCallback(async (filePath: string, offset: number = 0, captureId?: string) => {
     setBinaryLoading(true);
     try {
-      const data = await api.getExtractedFileContent(filePath, offset, BINARY_CHUNK_SIZE);
+      const data = await apiForCapture(api, captureId).getExtractedFileContent(filePath, offset, BINARY_CHUNK_SIZE);
       setBinaryContent(data.data);
       setBinaryOffset(data.offset);
       setBinaryTotalSize(data.totalSize);
@@ -257,21 +259,21 @@ export default function ExtractedFilesPage() {
   const handleBinaryNext = useCallback(() => {
     if (previewFile && binaryHasMore) {
       const newOffset = binaryOffset + BINARY_CHUNK_SIZE;
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, binaryHasMore, binaryOffset, loadBinaryContent]);
 
   const handleBinaryPrevious = useCallback(() => {
     if (previewFile && binaryOffset > 0) {
       const newOffset = Math.max(0, binaryOffset - BINARY_CHUNK_SIZE);
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, binaryOffset, loadBinaryContent]);
 
   const handleBinaryPageChange = useCallback((_event: React.ChangeEvent<unknown>, page: number) => {
     if (previewFile) {
       const newOffset = (page - 1) * BINARY_CHUNK_SIZE;
-      loadBinaryContent(previewFile.path, newOffset);
+      loadBinaryContent(previewFile.path, newOffset, rowCaptureId(previewFile));
     }
   }, [previewFile, loadBinaryContent]);
 
@@ -576,24 +578,6 @@ export default function ExtractedFilesPage() {
     galleryPage * galleryRowsPerPage + galleryRowsPerPage
   );
 
-  // Generate row keys for keyboard navigation (table view)
-  const rowKeys = useMemo(() => 
-    paginatedFiles.map((file) => file.path),
-    [paginatedFiles]
-  );
-
-  // Generate row keys for gallery view
-  const galleryRowKeys = useMemo(() => 
-    paginatedImageFiles.map((file) => file.path),
-    [paginatedImageFiles]
-  );
-
-  // Use appropriate row keys based on view mode
-  const currentRowKeys = viewMode === 'gallery' ? galleryRowKeys : rowKeys;
-
-  // Enable keyboard navigation for file selection (UP/DOWN arrows)
-  useTableKeyboardNavigation(selectedFileKey, currentRowKeys, setSelectedFileKey);
-
   // Helper function to determine if file is text-based - defined here before handlePreviewFile
   const isTextFile = useCallback((mimeType: string): boolean => {
     if (!mimeType) return false;
@@ -890,7 +874,6 @@ export default function ExtractedFilesPage() {
   // Handler to preview file - defined here to be available for keyboard navigation
   const handlePreviewFile = useCallback(async (file: ExtractedFileInfo) => {
     setPreviewFile(file);
-    setSelectedFileKey(file.path); // Keep selection in sync with preview
     setPreviewContent('');
     setPreviewError('');
     setPreviewLoading(true);
@@ -903,7 +886,7 @@ export default function ExtractedFilesPage() {
     setPreviewTab(file.mimeType === 'text/html' ? 'raw' : 'rendered');
 
     try {
-      const downloadUrl = api.downloadExtractedFile(file.path);
+      const downloadUrl = apiForCapture(api, rowCaptureId(file)).downloadExtractedFile(file.path);
       
       // For text-based files, fetch content as text
       if (isTextFile(file.mimeType)) {
@@ -914,7 +897,7 @@ export default function ExtractedFilesPage() {
       }
       // For binary files (non-text, non-media), load hex dump content
       else if (isBinaryFile(file.mimeType)) {
-        await loadBinaryContent(file.path, 0);
+        await loadBinaryContent(file.path, 0, rowCaptureId(file));
       }
       // For media files (image, video, audio, pdf), we'll display them via iframe/embed
     } catch (err) {
@@ -924,40 +907,6 @@ export default function ExtractedFilesPage() {
       setPreviewLoading(false);
     }
   }, [api, isTextFile, isBinaryFile, loadBinaryContent, __uiLocale]);
-
-  // Spacebar to toggle preview for selected file
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger when typing in input fields
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-      
-      // Check for spacebar
-      if (e.code === 'Space') {
-        e.preventDefault();
-        
-        // If preview is open, close it
-        if (previewFile) {
-          setPreviewFile(null);
-          return;
-        }
-        
-        // If we have a selected file, open preview
-        if (selectedFileKey) {
-          // Find the file by path
-          const currentFiles = viewMode === 'gallery' ? paginatedImageFiles : paginatedFiles;
-          const file = currentFiles.find(f => f.path === selectedFileKey);
-          if (file) {
-            handlePreviewFile(file);
-          }
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedFileKey, paginatedFiles, paginatedImageFiles, viewMode, previewFile, handlePreviewFile]);
 
   const handleChangePage = (_event: unknown, newPage: number) => {
     setPage(newPage);
@@ -991,32 +940,8 @@ export default function ExtractedFilesPage() {
     }
   };
 
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
-  const handleDownloadFile = (relativePath: string) => {
-    const downloadUrl = api.downloadExtractedFile(relativePath);
+  const handleDownloadFile = (relativePath: string, captureId?: string) => {
+    const downloadUrl = apiForCapture(api, captureId).downloadExtractedFile(relativePath);
     window.open(downloadUrl, '_blank');
   };
 
@@ -1070,28 +995,6 @@ export default function ExtractedFilesPage() {
     }
   }, [previewFile, getCurrentFileList, handlePreviewFile]);
 
-  // Add keyboard navigation for arrow keys
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Only handle keyboard events when preview dialog is open
-      if (!previewFile) return;
-
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        handlePreviousFile();
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        handleNextFile();
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        handleClosePreview();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewFile, handlePreviousFile, handleNextFile, handleClosePreview]);
-
   // Get file type category for icon display
   const getFileTypeIcon = (mimeType: string) => {
     if (isTextFile(mimeType)) return <CodeIcon fontSize="small" color="info" />;
@@ -1102,24 +1005,14 @@ export default function ExtractedFilesPage() {
     return <InsertDriveFileIcon fontSize="small" color="action" />;
   };
 
-  // Get only completed files for the selector, sorted alphabetically for consistency
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_64c84d626db2c4e291e2")} />
-  );
-
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")} headerAction={fileSelector}><Box><Typography color="error">{i18nRichText("ui:m_58170637c4bb6684df25", { arg0: renderError(error) })}</Typography></Box></Layout>
+      <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")}><Box><Typography color="error">{i18nRichText("ui:m_58170637c4bb6684df25", { arg0: renderError(error) })}</Typography></Box></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{extractedFilesData?.partialMetadata && <Alert severity="info" sx={{ mb: 2 }}>The file list is available, but some files have no indexed metadata.</Alert>}<ArtifactAnalysisPanel selection={status?.sessionId ? { sessionId: status.sessionId } : { inputFile: status?.activeInputFile }} /><Box sx={{
+    <Layout title={i18nText("ui:m_9398bbdae27b6b92fc35")}><Box sx={{ minWidth: 0 }}>{extractedFilesData?.partialMetadata && <Alert severity="info" sx={{ mb: 2 }}>The file list is available, but some files have no indexed metadata.</Alert>}<Box sx={{
           display: 'flex', 
           flexDirection: { xs: 'column', md: 'row' },
           justifyContent: 'space-between', 
@@ -1157,19 +1050,19 @@ export default function ExtractedFilesPage() {
                   size="small"
                   variant="outlined"
                   sx={{ fontSize: '0.75rem' }} /></Box>
-            )}</Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><ToggleButtonGroup data-learn={i18nText("ui:m_4212613ef7939c5540c7")}
+            )}</Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><ToggleButtonGroup data-learn={i18nText("ui:m_74633f9d2ea6de70efa1")}
               value={viewMode}
               exclusive
               onChange={handleViewModeChange}
               size="small"
-              aria-label={i18nText("ui:m_fef0e21a6be3955a3e5a")}><ToggleButton value="table" aria-label={i18nText("ui:m_abe49aa45f29e32637b8")}><Tooltip title={i18nText("ui:m_d3a98a319416bbeb7f84")}><ViewListIcon /></Tooltip></ToggleButton><ToggleButton value="gallery" aria-label={i18nText("ui:m_2ac5a0df1f224eef6776")}><Tooltip title={i18nText("ui:m_4e3ff07afe32f49bfe99")}><ViewModuleIcon /></Tooltip></ToggleButton></ToggleButtonGroup><Button data-learn={i18nText("ui:m_d5894b7db60d093e022d")}
+              aria-label={i18nText("ui:m_fef0e21a6be3955a3e5a")}><ToggleButton value="table" aria-label={i18nText("ui:m_abe49aa45f29e32637b8")}><Tooltip title={i18nText("ui:m_d3a98a319416bbeb7f84")}><ViewListIcon /></Tooltip></ToggleButton><ToggleButton value="gallery" aria-label={i18nText("ui:m_2ac5a0df1f224eef6776")}><Tooltip title={i18nText("ui:m_4e3ff07afe32f49bfe99")}><ViewModuleIcon /></Tooltip></ToggleButton></ToggleButtonGroup><Button
               variant="outlined" 
               startIcon={<RefreshIcon />} 
               onClick={handleRefresh}
               size="small"
               sx={{ display: { xs: 'flex', sm: 'inline-flex' } }}>
               {i18nText("ui:m_230fc1b63eb3ef4e6a34")}
-            </Button><Button data-learn={i18nText("ui:m_d68abc8a909a3a88f609")}
+            </Button><SingleCaptureAction><Button data-learn={i18nText("ui:m_a0075463c05239f95d26")}
               variant="contained" 
               startIcon={<DownloadForOfflineIcon />} 
               onClick={handleDownloadAll}
@@ -1177,9 +1070,9 @@ export default function ExtractedFilesPage() {
               disabled={totalCount === 0}
               sx={{ display: { xs: 'flex', sm: 'inline-flex' } }}>
               {i18nText("ui:m_733fd6c3bfd4d9f84cee")}
-            </Button></Box></Box>{/* Distribution Pie Charts - only show if there's more than one category */}{totalCount > 0 && (mimeTypeDistribution.length > 1 || protocolDistribution.length > 1) && (
+            </Button></SingleCaptureAction></Box></Box>{/* Distribution Pie Charts - only show if there's more than one category */}{totalCount > 0 && (mimeTypeDistribution.length > 1 || protocolDistribution.length > 1) && (
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, gap: 2, mb: 3 }}>{/* MIME Type Distribution - only show if more than one MIME type */}{mimeTypeDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_3f792b6754be57399297")}
+              <Paper data-learn={i18nText("ui:m_0fa1dad8635367fc74d8")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_3231e088ff3964cc137e", { arg0: mimeTypeFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: mimeTypeFilter })} 
@@ -1194,7 +1087,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleMimeTypeChartClick} /></Paper>
             )}{/* Protocol Distribution - only show if more than one protocol */}{protocolDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_3653a00357277f300824")}
+              <Paper data-learn={i18nText("ui:m_0a9e62a2ed4a83c695ec")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_2f819e8890fb673336aa", { arg0: protocolFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: protocolFilter })}
@@ -1209,7 +1102,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleProtocolChartClick} /></Paper>
             )}{/* AI Type Group Distribution - only show if Magika data exists */}{magikaGroupDistribution.length > 1 && (
-              <Paper data-learn={i18nText("ui:m_faf7528afa1dc98e2e14")}
+              <Paper data-learn={i18nText("ui:m_496472abb50ffe44c43c")}
                 sx={{ flex: 1, p: 2 }}><Typography variant="h6" gutterBottom>
                   {i18nRichText("ui:m_59b224370af838511a11", { arg0: magikaGroupFilter && (
                     <Chip label={i18nText("ui:m_e97641d80d31f3b57270", { arg0: magikaGroupFilter })}
@@ -1224,7 +1117,7 @@ export default function ExtractedFilesPage() {
                   style={{ height: '250px', width: '100%' }}
                   onItemClick={handleMagikaGroupChartClick} /></Paper>
             )}</Box>
-        )}{/* Filters */}<Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><FormControl size="small" sx={{ minWidth: 200 }}><Select data-learn={i18nText("ui:m_4a078241b0a40a46096e")}
+        )}{/* Filters */}<Box sx={{ mb: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}><FormControl size="small" sx={{ minWidth: 200 }}><Select
               value={mimeTypeFilter}
               onChange={(e) => {
                 setMimeTypeFilter(e.target.value);
@@ -1234,7 +1127,7 @@ export default function ExtractedFilesPage() {
                 {i18nRichText("ui:m_a08ded9082aef8a12c3e", { tag0: (chunks: import('react').ReactNode[]) => <em>{chunks}</em> })}
               </MenuItem>{mimeTypes.sort().map((mimeType) => (
                 <MenuItem key={mimeType} value={mimeType}>{mimeType}</MenuItem>
-              ))}</Select></FormControl><FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_59a0d76bf2e8205bf8f9")}
+              ))}</Select></FormControl><FormControl size="small" sx={{ minWidth: 150 }}><Select
               value={protocolFilter}
               onChange={(e) => {
                 setProtocolFilter(e.target.value);
@@ -1245,7 +1138,7 @@ export default function ExtractedFilesPage() {
               </MenuItem>{protocols.sort().map((protocol) => (
                 <MenuItem key={protocol} value={protocol}>{protocol}</MenuItem>
               ))}</Select></FormControl>{hasMagikaData && (
-            <FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_08561c334b9dacc313d9")}
+            <FormControl size="small" sx={{ minWidth: 150 }}><Select data-learn={i18nText("ui:m_407acbbd9bd7892c3367")}
                 value={magikaGroupFilter}
                 onChange={(e) => {
                   setMagikaGroupFilter(e.target.value);
@@ -1286,14 +1179,12 @@ export default function ExtractedFilesPage() {
                           border: selectedFileKey === file.path ? 2 : 0,
                           borderColor: selectedFileKey === file.path ? 'primary.main' : 'transparent',
                           '&:hover': {
-                            boxShadow: 6,
-                            transform: 'translateY(-2px)',
-                            transition: 'all 0.2s ease-in-out',
+                            transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease'
                           },
                         }}
                         onClick={() => handlePreviewFile(file)}><CardMedia component="img"
                           height="200"
-                          image={api.downloadExtractedFile(file.path)}
+                          image={apiForCapture(api, rowCaptureId(file)).downloadExtractedFile(file.path)}
                           alt={file.originalName || file.name}
                           sx={{ 
                             objectFit: 'contain', 
@@ -1328,7 +1219,7 @@ export default function ExtractedFilesPage() {
                               color="primary"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDownloadFile(file.path);
+                                handleDownloadFile(file.path, rowCaptureId(file));
                               }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></CardActions></Card></Grid>
                   ))}</Grid><TablePagination component="div"
                   count={sortedGalleryImages.length}
@@ -1351,13 +1242,14 @@ export default function ExtractedFilesPage() {
             onCardClick={(file) => handlePreviewFile(file)}
             desktopTable={<TableContainer component={Paper} sx={{ overflowX: 'auto', maxWidth: '100%' }}><Table size="small" sx={{ minWidth: { xs: 700, md: 'auto' } }}><TableHead><TableRow><TableCell>{i18nText("ui:m_5d34ee7e08288ec90fcd")}</TableCell><TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{i18nText("ui:m_556c65741b2aed6a7212")}</TableCell><TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{i18nText("ui:m_2d5b0d13af7edb332cfd")}</TableCell>{hasMagikaData && (
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_430987501760eef87ee6")}</TableCell>
-                      )}<TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_6f363cfa683bf9206042")}</TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_a9eeecf9878ff9d6165d")}</TableCell><TableCell align="right">{i18nText("ui:m_9f40c21a49494ff4c88e")}</TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_b335bad6aaf88c35cb6c")}</TableCell><TableCell align="right">{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell></TableRow></TableHead><TableBody>{paginatedFiles.map((file) => (
+                      )}<TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{i18nText("ui:m_6f363cfa683bf9206042")}</TableCell><TableCell sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_a9eeecf9878ff9d6165d")}</TableCell><TableCell align="right">{i18nText("ui:m_9f40c21a49494ff4c88e")}</TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{i18nText("ui:m_b335bad6aaf88c35cb6c")}</TableCell><TableCell align="right">{i18nText("ui:m_8b59af6a47204b74041c")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedFiles.map((file) => (
                       <TableRow key={file.path}
                         data-row-key={file.path}
                         hover
                         onClick={() => handlePreviewFile(file)}
                         selected={selectedFileKey === file.path}
-                        sx={{ cursor: 'pointer' }}><TableCell><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>{getFileTypeIcon(file.mimeType)}<Tooltip title={(file.originalName || file.name).length > 50 ? (file.originalName || file.name) : ''}><Typography sx={{
+                        sx={{ cursor: 'pointer' }}><TableCell><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          {getFileTypeIcon(file.mimeType)}<Tooltip title={(file.originalName || file.name).length > 50 ? (file.originalName || file.name) : ''}><Typography sx={{
                                   fontFamily: 'monospace',
                                   fontSize: '0.85rem',
                                   maxWidth: 300,
@@ -1407,16 +1299,17 @@ export default function ExtractedFilesPage() {
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap'
                             }}>{file.path}</Typography></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(file.size)}</Typography></TableCell><TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}><Typography variant="body2">{formatTimestamp(file.modifiedTime, 'seconds')}</Typography></TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}><Tooltip title={i18nText("ui:m_51d5f7104286c4e9f9fd")}><IconButton size="small"
-                                color="secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handlePreviewFile(file);
+                                 color="secondary"
+                                 aria-label={`${i18nText("ui:m_51d5f7104286c4e9f9fd")}: ${file.originalName || file.name}`}
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   handlePreviewFile(file);
                                 }}><VisibilityIcon fontSize="small" /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_c25666eccc4b67b314d7")}><IconButton size="small"
                                 color="primary"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleDownloadFile(file.path);
-                                }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></Box></TableCell></TableRow>
+                                  handleDownloadFile(file.path, rowCaptureId(file));
+                                }}><DownloadIcon fontSize="small" /></IconButton></Tooltip></Box></TableCell><CaptureCell captures={file.captures} /></TableRow>
                     ))}</TableBody></Table></TableContainer>}
             renderCard={(file) => (
               <Card variant="outlined"><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{getFileTypeIcon(file.mimeType)}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{truncateFileName(file.originalName || file.name, 40)}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Chip label={file.mimeType || i18nText("ui:m_b1b6b391498fb13c454c")} size="small" variant="outlined" sx={{ fontSize: '0.7rem' }} />{file.protocol && (
@@ -1456,7 +1349,8 @@ export default function ExtractedFilesPage() {
                         const currentList = getCurrentFileList();
                         const currentIndex = previewFile ? currentList.findIndex(f => f.path === previewFile.path) : -1;
                         return currentIndex < 0 || currentIndex >= currentList.length - 1;
-                      })()}><KeyboardArrowDownIcon /></IconButton></span></Tooltip><IconButton onClick={handleClosePreview} size="small"><CloseIcon /></IconButton></Box></Box></DialogTitle><DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>{previewFile && <Box sx={{ p: 2 }}><ArtifactAnalysisPanel selection={status?.sessionId ? { sessionId: status.sessionId } : { inputFile: status?.activeInputFile }} sha256={previewFile.sha256} /><Typography sx={{ overflowWrap: 'anywhere', fontFamily: 'monospace' }}>{i18nRichText("ui:m_2ba4d6dcbf0f69f5cbc2", { arg0: previewFile.sha256 || i18nText("ui:m_ddddc9fec2c62ce5d4b3") })}</Typography><Alert severity={previewFile.isComplete === false ? 'warning' : 'info'}>{i18nRichText("ui:m_acc8386c765ce98598c9", { arg0: previewFile.isComplete === undefined ? i18nText("ui:m_ddddc9fec2c62ce5d4b3") : previewFile.isComplete ? i18nText("ui:m_5a4b12b35bf2a22c227d") : i18nText("ui:m_c76ca91e5bb3bc6b0f46"), arg1: previewFile.completenessReason ? ` — ${previewFile.completenessReason}` : '' })}</Alert>{previewFile.occurrences && <details><summary>{i18nRichText("ui:m_8b4c5f86149c7096a905", { arg0: previewFile.occurrences.length, arg1: previewFile.occurrencesCapped ? i18nText("ui:m_010f532eef2582a23872") : '' })}</summary><Box component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(previewFile.occurrences, null, 2)}</Box></details>}</Box>}{previewLoading ? (
+                      })()}><KeyboardArrowDownIcon /></IconButton></span></Tooltip><IconButton onClick={handleClosePreview} size="small"><CloseIcon /></IconButton></Box></Box></DialogTitle><DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>{previewFile && <Box sx={{ px: 2, pt: 2 }}><ArtifactAnalysisPanel selection={status?.sessionId ? { sessionId: status.sessionId } : { inputFile: status?.activeInputFile }} sha256={previewFile.sha256}
+                leading={<><Typography variant="body2" component="span" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center' }}>{rawCode("SHA-256")} {previewFile.sha256 || i18nText("ui:m_ddddc9fec2c62ce5d4b3")}{previewFile.sha256 && <CopyButton text={previewFile.sha256} />}</Typography>{previewFile.isComplete === false && <Tooltip title={previewFile.completenessReason || ''}><Chip size="small" color="warning" variant="outlined" label={i18nText("ui:m_7ffed0eaf3231e993c97")} /></Tooltip>}</>}>{previewFile.occurrences && <Box><Typography variant="caption" color="text.secondary">{i18nRichText("ui:m_8b4c5f86149c7096a905", { arg0: previewFile.occurrences.length, arg1: previewFile.occurrencesCapped ? i18nText("ui:m_010f532eef2582a23872") : '' })}</Typography><Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(previewFile.occurrences, null, 2)}</Box></Box>}</ArtifactAnalysisPanel></Box>}{previewLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><CircularProgress /></Box>
             ) : previewError ? (
               <Box sx={{ p: 3 }}><Alert severity="error">{i18nRenderText(previewError)}</Alert></Box>
@@ -1554,7 +1448,7 @@ export default function ExtractedFilesPage() {
                             }}>{previewContent}</pre></Paper>)
                       )}</>
                   )}{/* Images */}{isImageFile(previewFile.mimeType) && (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}><img src={api.downloadExtractedFile(previewFile.path)}
+                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}><img src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)}
                         alt={previewFile.originalName || previewFile.name}
                         style={{
                           maxWidth: '100%',
@@ -1562,7 +1456,7 @@ export default function ExtractedFilesPage() {
                           objectFit: 'contain'
                         }} /></Box>
                   )}{/* PDFs */}{isPDFFile(previewFile.mimeType) && (
-                    <iframe src={api.downloadExtractedFile(previewFile.path)}
+                    <iframe src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)}
                       style={{
                         width: '100%',
                         height: 'calc(90vh - 200px)',
@@ -1574,12 +1468,12 @@ export default function ExtractedFilesPage() {
                         style={{
                           maxWidth: '100%',
                           maxHeight: 'calc(90vh - 250px)',
-                        }}><source src={api.downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
+                        }}><source src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
                         {i18nText("ui:m_afe677ced438aa6f437c")}
                       </video></Box>
                   )}{/* Audio */}{isAudioFile(previewFile.mimeType) && (
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200, flexDirection: 'column', gap: 2 }}><AudiotrackIcon sx={{ fontSize: 80, color: 'primary.main' }} /><audio controls
-                        style={{ width: '100%', maxWidth: 500 }}><source src={api.downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
+                        style={{ width: '100%', maxWidth: 500 }}><source src={apiForCapture(api, rowCaptureId(previewFile)).downloadExtractedFile(previewFile.path)} type={previewFile.mimeType} />
                         {i18nText("ui:m_cffabe40f3dc46d3e5a2")}
                       </audio></Box>
                   )}{/* Binary file hex dump view */}{isBinaryFile(previewFile.mimeType) && (
@@ -1640,7 +1534,7 @@ export default function ExtractedFilesPage() {
                                 py: 0.25,
                                 px: 1,
                                 '&:hover': {
-                                  bgcolor: 'action.hover',
+                                  bgcolor: 'action.hover'
                                 },
                               }}>{/* Offset */}<Box sx={{ color: 'text.secondary', minWidth: '60px' }}>{row.offset.toString(16).padStart(8, '0')}</Box>{/* Hex bytes (split into two groups of 8) */}<Box sx={{ display: 'flex', gap: 2, minWidth: '400px' }}><Box sx={{ display: 'flex', gap: 0.5 }}>{row.hexBytes.slice(0, 8).map((hex, i) => (
                                     <Box key={i} sx={{ minWidth: '20px' }}>{hex}</Box>
@@ -1662,10 +1556,10 @@ export default function ExtractedFilesPage() {
                             showLastButton /></Box>
                       )}</Box>
                   )}</Box></>
-            ) : null}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_7891b836223018d2ec2d")} onClick={handleClosePreview}>{i18nText("ui:m_a695258f28d817037ea8")}</Button>{previewFile && (
+            ) : null}</DialogContent><DialogActions><Button onClick={handleClosePreview}>{i18nText("ui:m_a695258f28d817037ea8")}</Button>{previewFile && (
               <Button variant="contained"
                 startIcon={<DownloadIcon />}
-                onClick={() => handleDownloadFile(previewFile.path)}>
+                onClick={() => handleDownloadFile(previewFile.path, rowCaptureId(previewFile))}>
                 {i18nText("ui:m_5f1c36a45f9be850c2ff")}
               </Button>
             )}</DialogActions></Dialog></Box></Layout>

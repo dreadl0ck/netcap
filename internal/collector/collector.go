@@ -47,6 +47,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"github.com/mgutz/ansi"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
 	"github.com/dreadl0ck/netcap/internal/table"
@@ -70,6 +71,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/linkaudit"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/networkdetect"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/packetview"
 	"github.com/dreadl0ck/netcap/internal/performance"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
@@ -99,6 +101,9 @@ type Collector struct {
 	hostIdentity           *identity.Engine
 	recordScopes           map[string]recordScope
 	ipScopes               map[string]recordScope
+	osReleases             map[string]osrelease.Release
+	browserOSReleases      map[string]browserOSClaim
+	removeOSObserver       func()
 	applicationRecords     []networkdetect.ApplicationObservation
 	applicationDetector    *networkdetect.ApplicationEngine
 	applicationQueuedBytes int64
@@ -106,18 +111,15 @@ type Collector struct {
 	applicationQueueDrops  uint64
 	reassemblyPageBudget   *reassembly.PageBudget
 	streamStateBudget      *core.StateBudget
+	tcpFactory             *tcp.Factory
 	offlineWatermark       time.Time
 	offlineMaintenance     time.Time
 	offlineLatePackets     uint64
 	analysisOverflow       uint64
 	analysisUnscoped       uint64
-	lifecycleMu            sync.Mutex // full initialization and task registration
-	lifecycleStopped       bool
-	initialized            bool
-	runCtx                 context.Context
-	runCancel              context.CancelFunc
-	producersWG            sync.WaitGroup
-	backgroundWG           sync.WaitGroup
+	captureLifecycle
+	registeredMetrics      []prometheus.Collector
+	restoreDecoders        func()
 	mu                     sync.Mutex
 	statMutex              sync.Mutex
 	acceptingPackets       bool
@@ -140,6 +142,7 @@ type Collector struct {
 	workersWG              sync.WaitGroup
 	workersStopped         bool
 	admittedPackets        uint64
+	snapshots              connectionSchedule
 	admittedBytes          uint64 // captured bytes, excluding wire truncation and file framing
 	start                  time.Time
 
@@ -148,10 +151,10 @@ type Collector struct {
 	assemblers               []*reassembly.Assembler
 	goPacketDecoders         map[gopacket.LayerType][]*packet.GoPacketDecoder
 	packetDecoders           []packet.DecoderAPI
+	liveKernelStats          func() // samples libpcap counters; set before the periodic flush starts
 	streamDecoders           []core.StreamDecoderAPI
 	abstractDecoders         []core.DecoderAPI
 	progressString           string
-	next                     atomic.Int64
 	unkownPcapWriterAtomic   *atomicPcapGoWriter
 	unknownPcapFile          *os.File
 	errorsPcapWriterBuffered *bufio.Writer
@@ -168,7 +171,6 @@ type Collector struct {
 	wg                       sync.WaitGroup
 	shutdown                 bool
 	isLive                   bool
-	cleanupOnce              sync.Once      // ensure cleanup only runs once
 	logFilesClosed           atomic.Bool    // track if log files have been closed
 	signalChan               chan os.Signal // signal channel for cleanup
 	signalStop               func()         // function to stop signal handling and cleanup goroutines
@@ -222,10 +224,10 @@ type Collector struct {
 	captureCoverageError       error
 	reassemblyCoverageError    error
 	auditStages                []evidence.AuditStage
+	decoderLedger              []evidence.DecoderCapability
 	captureKind, captureSource string
 	heldBeacons                []*types.Alert // c2.beacon rows awaiting cross-detector tagging (offline only)
 	captureLinkType            layers.LinkType
-	bpfFilter                  string
 	captureComplete            bool
 	captureInputStatus         string
 	networkDetector            *networkdetect.Engine
@@ -472,7 +474,6 @@ func New(config Config) *Collector {
 		statsInterval:       5 * time.Second,
 		perfTracker:         performance.NewTracker(),
 	}
-	c.next.Store(1)
 	if config.DecoderConfig != nil {
 		c.userRecordObserver = config.DecoderConfig.RecordObserver
 	}
@@ -718,15 +719,12 @@ func (c *Collector) getSymmetricWorkerIndex(p gopacket.Packet) int {
 	}
 	hash ^= packetview.ScopeHash(p)
 
-	// A zero hash is valid; fall back only when no flow was identified.
+	// A zero hash is valid; fall back only when no flow was identified. Packets
+	// without any layer stay on their scope's worker: spreading them round robin
+	// made the records built from them depend on worker timing.
 	if !hasFlow {
-		// Use Link Layer if available
 		if ll := p.LinkLayer(); ll != nil {
 			hash = ll.LinkFlow().FastHash()
-		} else {
-			// Round robin fallback (atomic to avoid races)
-			idx := c.next.Add(1) - 1
-			return int(idx % int64(c.numWorkers))
 		}
 	}
 
@@ -769,6 +767,19 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	// Capture metadata before transferring ownership to the worker.
 	ref := p.Metadata().CaptureInfo.Timestamp
 	timeAvailable := !inputPacketInfo(p.Metadata().CaptureInfo).NoTimestamp
+	if c.snapshots.decoder != nil {
+		// The packet about to be admitted is what reveals a crossed boundary.
+		c.snapshots.available = c.flowIngressOrdinal + 1
+		if source := inputPacketInfo(p.Metadata().CaptureInfo).Source.Ordinal; source != 0 {
+			c.snapshots.available = source
+		}
+		if !ref.IsZero() {
+			c.snapshots.availablePacketNS = ref.UnixNano()
+		}
+	}
+	if c.snapshots.decoder != nil && !c.beforeSnapshotPacket(ref, timeAvailable) {
+		return false
+	}
 	if timeAvailable {
 		ref = c.advanceCaptureTime(ref)
 	}
@@ -874,6 +885,14 @@ func (c *Collector) submitPacket(p gopacket.Packet, timeout bool) bool {
 	}
 	if c.behaviorEngine != nil {
 		c.behaviorPackets++
+	}
+	if c.snapshots.decoder != nil {
+		c.snapshots.ordinal = ordinal
+		c.snapshots.lastAdmitWall = time.Now()
+		c.snapshots.idleFlushed = false
+		if n := c.config.ConnectionSnapshotPackets; n > 0 && c.admittedPackets%n == 0 {
+			c.snapshotConnections("packets", c.snapshots.watermark, ordinal)
+		}
 	}
 	if c.config != nil && c.config.ReassembleConnections && c.config.DecoderConfig.FlushEvery > 0 {
 		if c.admittedPackets%uint64(c.config.DecoderConfig.FlushEvery) == 0 {
@@ -1441,12 +1460,26 @@ func ResetHeaderPrinted() {
 	headerPrintedLock.Unlock()
 }
 
-// PrintConfiguration dumps the current collector config to stdout.
-func (c *Collector) PrintConfiguration() {
+// PrintConfiguration reserves the runtime for logging until collection or Stop.
+func (c *Collector) PrintConfiguration() (err error) {
+	c.lifecycleMu.Lock()
+	defer func() {
+		c.lifecycleMu.Unlock()
+		if err != nil && !errors.Is(err, ErrCaptureActive) && !errors.Is(err, ErrStopped) {
+			c.Stop()
+		}
+	}()
+	if c.producing || c.initialized {
+		return ErrCaptureActive
+	}
+	if err := c.acquireLocked(); err != nil {
+		return err
+	}
 	// ensure the logfile handle gets opened
-	err := c.initLogging()
-	if err != nil {
-		log.Fatal("failed to open logfile:", err)
+	if c.netcapLogFile == nil {
+		if err := c.initLogging(); err != nil {
+			return err
+		}
 	}
 
 	var target io.Writer
@@ -1458,7 +1491,7 @@ func (c *Collector) PrintConfiguration() {
 
 	cdata, err := json.MarshalIndent(c.config, " ", "  ")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	// always write the entire configuration into the logfile
 	_, _ = c.netcapLogFile.Write(cdata)
@@ -1506,6 +1539,7 @@ func (c *Collector) PrintConfiguration() {
 	})
 
 	_, _ = fmt.Fprintln(target) // add a newline
+	return nil
 }
 
 // Stop will halt packet collection and wait for all processing to finish.

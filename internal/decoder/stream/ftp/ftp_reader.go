@@ -233,6 +233,7 @@ func (f *ftpReader) writeFTPRecord(response bool, command, arg string, code int3
 	}
 	r := &types.FTP{Timestamp: f.timestamp, SrcIP: src, DstIP: dst, SrcPort: sp, DstPort: dp, IsResponse: response, Command: command, Argument: arg, ResponseCode: code, ResponseMessage: message, Filename: f.lastFilename, TransferMode: f.transferMode, DataConnectionMode: mode, DataIP: f.dataIP, DataPort: int32(f.dataPort), Username: f.username, IsControl: true, FileSize: f.fileSize, CommunityID: f.conversation.CommunityID}
 	atomic.AddInt64(&Decoder.NumRecordsWritten, 1)
+	r.Evidence = f.conversation.ProtocolEvidence()
 	if err := Decoder.Writer.Write(r); err != nil {
 		decoderutils.ErrorMap.Inc(err.Error())
 	}

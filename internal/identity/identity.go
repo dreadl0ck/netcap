@@ -288,6 +288,10 @@ func (e *Engine) Discover(scope, ip string, names []string) {
 // SeedBoundProfile covers captures with link-source observations but no ARP/DHCP.
 // A MAC carrying several IPs is a possible gateway, so it cannot transfer names.
 func (e *Engine) SeedBoundProfile(p *types.DeviceProfile) {
+	// Only hostnames are seeded, and a MAC flood has thousands of profiles without any.
+	if len(p.Hostnames) == 0 {
+		return
+	}
 	var candidate *state
 	for _, h := range e.hosts {
 		if _, ok := h.bindings[p.MacAddr]; !ok {

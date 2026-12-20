@@ -47,14 +47,18 @@ import LabelIcon from '@mui/icons-material/Label';
 import LabelOffIcon from '@mui/icons-material/LabelOff';
 import PublicIcon from '@mui/icons-material/Public';
 import ScatterPlotIcon from '@mui/icons-material/ScatterPlot';
+import DonutLarge from '@mui/icons-material/DonutLarge';
+import GridOn from '@mui/icons-material/GridOn';
 import HubIcon from '@mui/icons-material/Hub';
+import { InfoTip } from '../components/RecordDetail';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useCaptureSelection } from '../hooks/useCaptureSelection';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import { getBackendUrl, type ProtocolHierarchyResponse } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, message as i18nMessage, richText as i18nRichText, getLocale as getUILocale, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { errorText } from "../lib/i18n";
@@ -71,6 +75,8 @@ const CHART_TYPES = [
   { value: 'geo', label: 'Geo Map', icon: <PublicIcon /> },
   { value: 'scatter3d', label: '3D Scatter', icon: <ScatterPlotIcon /> },
   { value: 'hosts-graph', label: 'Hosts Graph', icon: <HubIcon /> },
+  { value: 'chord', label: 'Host Chord', icon: <DonutLarge /> },
+  { value: 'matrix', label: 'Host Matrix', icon: <GridOn /> },
 ];
 
 export default function Visualize() {
@@ -82,7 +88,7 @@ export default function Visualize() {
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
 
-  const [switchingFile, setSwitchingFile] = useState(false);
+  const { select: selectCapture } = useCaptureSelection();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<UIMessageText | null>(null);
   const [hierarchyData, setHierarchyData] = useState<ProtocolHierarchyResponse | null>(null);
@@ -141,12 +147,8 @@ export default function Visualize() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Visualize] Auto-selecting first completed file:', completed[0].path);
@@ -184,45 +186,14 @@ export default function Visualize() {
     return () => window.removeEventListener('directory-changed', handleDirectoryChange);
   }, [mutateStatus, selectedChartType]);
 
-  // Handler for FileSelectorHeader component (receives path string)
-  const handleFileSelectorChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      await mutateStatus(); // Refresh status
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Clear current visualization
-      setHierarchyData(null);
-      
-      // Refresh chart by incrementing key (forces iframe reload for echarts)
-      setChartRefreshKey(prev => prev + 1);
-      
-      // Load new data based on chart type
-      if (selectedChartType === 'sankey') {
-        await loadHierarchy();
-      }
-      // For other chart types (treemap, bar3d, graph), the iframe will reload automatically due to key change
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateStatus, selectedChartType, __uiLocale]);
-
   // Set initial file from URL parameter
   useEffect(() => {
-    if (urlFile && typeof urlFile === 'string') {
-      handleFileSelectorChange(urlFile);
-    }
-  }, [urlFile, handleFileSelectorChange]);
+    if (typeof urlFile !== 'string' || !urlFile || !status || urlFile === status.activeInputFile) return;
+    selectCapture(urlFile).catch(err => {
+      console.error('Failed to switch file:', err);
+      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
+    });
+  }, [urlFile, status, selectCapture]);
 
   const loadHierarchy = async () => {
     setLoading(true);
@@ -243,15 +214,6 @@ export default function Visualize() {
       loadHierarchy();
     }
   }, [selectedChartType]);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileSelectorChange}
-      learnHint={finalCopyMessage("ui:m_200f09f82d65a4d2e8d3")} />
-  );
 
 
   // Get layer color
@@ -283,6 +245,8 @@ export default function Visualize() {
           return `${backend}/api/visualize/geo`;
         case 'scatter3d':
           return `${backend}/api/visualize/scatter3d`;
+        case 'chord':
+        case 'matrix':
         case 'hosts-graph':
           return `${backend}/api/visualize/hosts-graph`;
         default:
@@ -296,7 +260,9 @@ export default function Visualize() {
     const params = new URLSearchParams({ showLegend: showLegend.toString() });
     
     // Add maxNodes parameter for hosts-graph
-    if (selectedChartType === 'hosts-graph') {
+    if (selectedChartType === 'matrix' || selectedChartType === 'chord') {
+      params.set('maxNodes', selectedChartType === 'matrix' ? '12' : '30');
+    } else if (selectedChartType === 'hosts-graph') {
       params.append('maxNodes', maxNodes.toString());
     }
     
@@ -321,7 +287,7 @@ export default function Visualize() {
   }, [showLegend, maxNodes, maxConnections, graphLayout]);
 
   return (
-    <Layout title={i18nText("ui:m_35fc9c3d21026f579145")} headerAction={fileSelector}>{/* Chart type selector and legend toggle - wraps on mobile */}<Box sx={{ 
+    <Layout title={i18nText("ui:m_35fc9c3d21026f579145")}>{/* Chart type selector and legend toggle - wraps on mobile */}<Box sx={{ 
           mb: selectedChartType === 'sankey' ? 3 : 1,
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
@@ -336,7 +302,7 @@ export default function Visualize() {
           '&::-webkit-scrollbar': { display: 'none' },
           msOverflowStyle: 'none',
           scrollbarWidth: 'none',
-        }}><ToggleButtonGroup data-learn={i18nText("ui:m_48d85c22225a3f0e2f76")}
+        }}><ToggleButtonGroup
             value={selectedChartType}
             exclusive
             onChange={(_e, newValue) => {
@@ -358,6 +324,7 @@ export default function Visualize() {
             }}>{CHART_TYPES.map((type) => (
               <ToggleButton key={type.value} 
                 value={type.value}
+                aria-label={i18nText(type.label)} title={i18nText(type.label)}
                 sx={{
                   px: { xs: 1, xl: 2 },
                   minWidth: { xs: 48, xl: 'auto' },
@@ -365,7 +332,7 @@ export default function Visualize() {
                   flexShrink: { xs: 0, md: 1 },
                 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, xl: 1 } }}>{type.icon}<Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>{i18nText(type.label)}</Box></Box></ToggleButton>
             ))}</ToggleButtonGroup></Box>{/* Legend Toggle and Layout Selector - Always shown on the right */}<Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>{/* Graph Layout Selector - Only for graph-based charts */}{(selectedChartType === 'graph' || selectedChartType === 'hosts-graph') && (
-            <FormControl size="small" sx={{ minWidth: 120 }}><Select data-learn={i18nText("ui:m_c0a86c0e30894663d365")}
+            <FormControl size="small" sx={{ minWidth: 120 }}><Select data-learn={i18nText("ui:m_c5713fb63e92ca3f982c")}
                 value={graphLayout}
                 onChange={(e) => setGraphLayout(e.target.value)}
                 sx={{
@@ -379,7 +346,7 @@ export default function Visualize() {
                     borderColor: 'primary.main',
                   },
                 }}><MenuItem value="force">{i18nText("ui:m_afb9936bc96460a7211f")}</MenuItem><MenuItem value="circular">{i18nText("ui:m_49c6c4c2766b9016ce06")}</MenuItem><MenuItem value="none">{i18nText("ui:m_75cf97c38d25fceb63f5")}</MenuItem></Select></FormControl>
-          )}<ToggleButtonGroup data-learn={i18nText("ui:m_20f16e71111c7679ad82")}
+          )}<ToggleButtonGroup
             value={showLegend ? 'on' : 'off'}
             exclusive
             onChange={(_e, newValue) => {
@@ -399,7 +366,7 @@ export default function Visualize() {
             </ToggleButton><ToggleButton value="off"><LabelOffIcon sx={{ mr: { xs: 0, xl: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_c428c00c734071bde940", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', xl: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton></ToggleButtonGroup>{/* Max Nodes Slider - Only for hosts-graph */}{selectedChartType === 'hosts-graph' && (
-            <Box data-learn={i18nText("ui:m_c1a8361c0b2ac3b2bae3")}
+            <Box data-learn={i18nText("ui:m_833a6f0a327e7d6d58b8")}
               sx={{ 
                 display: { xs: 'none', sm: 'flex' }, 
                 alignItems: 'center', 
@@ -415,7 +382,7 @@ export default function Visualize() {
                 valueLabelDisplay="auto"
                 sx={{ width: 150 }} /><Typography variant="body2" sx={{ minWidth: 40, textAlign: 'right' }}>{maxNodes}</Typography></Box>
           )}{/* Max Connections Slider - Only for scatter3d */}{selectedChartType === 'scatter3d' && (
-            <Box data-learn={i18nText("ui:m_65f8498dfb602a66770c")}
+            <Box data-learn={i18nText("ui:m_ee2e6330d21c4e3d1ea5")}
               sx={{ 
                 display: { xs: 'none', sm: 'flex' }, 
                 alignItems: 'center', 
@@ -431,14 +398,14 @@ export default function Visualize() {
                 valueLabelDisplay="auto"
                 sx={{ width: 150 }} /><Typography variant="body2" sx={{ minWidth: 60, textAlign: 'right' }}>{maxConnections.toLocaleString(getUILocale())}</Typography></Box>
           )}</Box></Box><Grid container spacing={3}>{/* Protocol Statistics Panel - Only show for Sankey */}{selectedChartType === 'sankey' && (
-          <Grid item xs={12} lg={4} sx={{ order: { xs: 2, lg: 1 } }}><Card data-learn={i18nText("ui:m_dfe3e34fca35b83fda7e")}
+          <Grid item xs={12} lg={4} sx={{ order: { xs: 2, lg: 1 } }}><Card data-learn={i18nText("ui:m_a383da0dd40eac7d9e0b")}
               sx={{ height: 'calc(100vh - 300px)', display: 'flex', flexDirection: 'column' }}><CardContent sx={{ flex: 1, overflow: 'auto' }}><Typography variant="h6" gutterBottom>
                   {i18nText("ui:m_3e70dae42adf19ef6e4d")}
                 </Typography>{loading && (
                   <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}><CircularProgress /></Box>
                 )}{i18nRenderText(error) && (
                   <Alert severity="error" sx={{ mb: 2 }}>{i18nRenderText(error)}</Alert>
-                )}<Alert severity="info">{i18nText("ui:m_df8fb327fdd89d81108d")}</Alert>{hierarchyData && hierarchyData.stats && (
+                )}<Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>{i18nText("ui:m_d66491a4c5453a34f601")}<InfoTip title={i18nText("ui:m_df8fb327fdd89d81108d")} /></Typography>{hierarchyData && hierarchyData.stats && (
                   <TableContainer><Table size="small"><TableHead><TableRow><TableCell>{i18nText("ui:m_2d5b0d13af7edb332cfd")}</TableCell><TableCell align="right">{i18nText("ui:m_9cc2c6f927f2cbb0421c")}</TableCell><TableCell>{i18nText("ui:m_3d205e167c6af3fe582d")}</TableCell></TableRow></TableHead><TableBody>{Object.entries(hierarchyData.stats)
                           .sort((a, b) => b[1].count - a[1].count)
                           .map(([protocol, stats]) => (
@@ -461,8 +428,9 @@ export default function Visualize() {
         )}{/* Chart Display */}<Grid item xs={12} lg={selectedChartType === 'sankey' ? 8 : 12} sx={{ order: { xs: 1, lg: 2 } }}><Paper sx={{ p: selectedChartType === 'sankey' ? 3 : 2, height: selectedChartType === 'sankey' ? 'calc(100vh - 300px)' : 'calc(100vh - 180px)', display: 'flex', flexDirection: 'column' }}><Typography variant="h6" gutterBottom sx={{ mb: selectedChartType === 'sankey' ? 2 : 1 }}>{i18nText(CHART_TYPES.find(ct => ct.value === selectedChartType)?.label) || i18nText("ui:m_46a724cb27ec45224ed4")}</Typography>{i18nRenderText(error) && (
               <Alert severity="error" sx={{ mb: 2 }}>{i18nRenderText(error)}</Alert>
             )}{/* ECharts-based visualizations (Sankey, Treemap, Bar3D, Graph, Geo, Scatter3D, Hosts Graph) */}{chartUrl && (
-              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', minHeight: 400 }}><ChartFrame key={chartRefreshKey}
+              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', minHeight: 400 }}><DataChart key={chartRefreshKey}
                     src={chartUrl}
+                    hostView={selectedChartType === 'matrix' || selectedChartType === 'chord' ? selectedChartType : undefined}
                     style={{
                       position: 'absolute',
                       top: 0,

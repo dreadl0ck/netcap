@@ -37,6 +37,12 @@ Different programs can share a fingerprint, and one program can change its finge
 
 See [protocol experiments](protocol-experiments.md) for plaintext analysis of traffic you are authorised to inspect, and the [licence notes](license.md) for the JA4+ terms.
 
+`get_analysis_config.admittedSettings.ja4plusSupported` records whether the producer supported JA4+; a missing/null value means an older snapshot did not record availability. JA4S/JA4X absence in official builds is intentional.
+
+`Connection.Ja4` retains the BSD-licensed client fingerprint. `Connection.TorEvidence` distinguishes `dpi`, a Tor-like `certificate` candidate, and `client-ja4-sni` correlation. Correlation requires observed TCP initiation, the same capture scope, client and JA4, a Tor-shaped SNI, and a corroborated profile within 30 minutes. Certificate shape and correlated profiles are supporting evidence, not proof that a session used Tor.
+
+`Connection.Ja4` and `Connection.Sni` come from the connection's first ClientHello. A hello split across TCP segments, as every hello with a post-quantum key share is, is reassembled from the sender's in-order segments up to one TLS record (16 KiB) and credited to the sender's `Host` as well. A gap, reset or close before the record completes leaves both fields empty; out-of-order segments and a hello fragmented over several TLS records are left to the `TLSClientHello` record, which reassembles the stream. With JA4+, `ClientHelloTimestamp` is the time of the hello's first segment.
+
 ## Certificate observation and assessment
 
 Every `TLSCertificate` record is assessed at capture time. When the capture has a timestamp, `AssessmentBasis` is `capture-time` and `AssessmentTime` holds that time in Unix nanoseconds. The expiry fields use this time and never today's date, so an old capture shows what was true when it was recorded.

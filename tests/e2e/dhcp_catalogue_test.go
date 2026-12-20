@@ -74,24 +74,39 @@ func TestDHCPOption55CLI(t *testing.T) {
 	if err := writer.WriteFileHeader(65535, layers.LinkTypeEthernet); err != nil {
 		t.Fatal(err)
 	}
-	eth := &layers.Ethernet{SrcMAC: net.HardwareAddr{0, 17, 34, 51, 68, 85}, DstMAC: net.HardwareAddr{255, 255, 255, 255, 255, 255}, EthernetType: layers.EthernetTypeIPv4}
-	ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 64, SrcIP: net.IPv4(192, 0, 2, 1), DstIP: net.IPv4(255, 255, 255, 255), Protocol: layers.IPProtocolUDP}
-	udp := &layers.UDP{SrcPort: 68, DstPort: 67}
-	if err := udp.SetNetworkLayerForChecksum(ip); err != nil {
-		t.Fatal(err)
+	// Only the requesting host may carry the label: not the server, the broadcast
+	// address, an unconfigured client's 0.0.0.0 or a relay agent.
+	request := func(src, dst net.IP, relay net.IP, ts int64) {
+		t.Helper()
+		eth := &layers.Ethernet{SrcMAC: net.HardwareAddr{0, 17, 34, 51, 68, 85}, DstMAC: net.HardwareAddr{255, 255, 255, 255, 255, 255}, EthernetType: layers.EthernetTypeIPv4}
+		ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 64, SrcIP: src, DstIP: dst, Protocol: layers.IPProtocolUDP}
+		udp := &layers.UDP{SrcPort: 68, DstPort: 67}
+		if err := udp.SetNetworkLayerForChecksum(ip); err != nil {
+			t.Fatal(err)
+		}
+		dhcp := &layers.DHCPv4{Operation: layers.DHCPOpRequest, HardwareType: layers.LinkTypeEthernet, HardwareLen: 6, Xid: uint32(ts), ClientHWAddr: eth.SrcMAC, RelayAgentIP: relay, Options: layers.DHCPOptions{layers.NewDHCPOption(53, []byte{1}), layers.NewDHCPOption(55, []byte{1, 3, 6})}}
+		buffer := gopacket.NewSerializeBuffer()
+		if err := gopacket.SerializeLayers(buffer, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, eth, ip, udp, dhcp); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.WritePacket(gopacket.CaptureInfo{Timestamp: time.Unix(1700000000+ts, 0), CaptureLength: len(buffer.Bytes()), Length: len(buffer.Bytes())}, buffer.Bytes()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	dhcp := &layers.DHCPv4{Operation: layers.DHCPOpRequest, HardwareType: layers.LinkTypeEthernet, HardwareLen: 6, Xid: 1, ClientHWAddr: eth.SrcMAC, Options: layers.DHCPOptions{layers.NewDHCPOption(53, []byte{1}), layers.NewDHCPOption(55, []byte{1, 3, 6})}}
-	buffer := gopacket.NewSerializeBuffer()
-	if err := gopacket.SerializeLayers(buffer, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, eth, ip, udp, dhcp); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.WritePacket(gopacket.CaptureInfo{Timestamp: time.Unix(1700000000, 0), CaptureLength: len(buffer.Bytes()), Length: len(buffer.Bytes())}, buffer.Bytes()); err != nil {
-		t.Fatal(err)
-	}
+	server, relay := net.IPv4(192, 0, 2, 250), net.IPv4(192, 0, 2, 30)
+	request(net.IPv4(192, 0, 2, 1), net.IPv4bcast, nil, 0)
+	request(net.IPv4zero, net.IPv4bcast, nil, 1)
+	request(net.IPv4(192, 0, 2, 20), server, nil, 2)
+	request(relay, server, relay, 3)
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for _, admitted := range []bool{false, true} {
+	labelled := []string{"192.0.2.1", "192.0.2.20"}
+	for _, run := range []struct {
+		admitted bool
+		budget   string
+	}{{false, "33554432"}, {true, "33554432"}, {true, "0"}, {true, "1"}} {
+		admitted := run.admitted
 		config := filepath.Join(temp, "config")
 		if err := os.MkdirAll(filepath.Join(config, "dbs"), 0700); err != nil {
 			t.Fatal(err)
@@ -99,8 +114,8 @@ func TestDHCPOption55CLI(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(config, "dbs/dhcp-fingerprints.json"), []byte(`{"1,3,6":{"device_name":"stale legacy claim"}}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		out := filepath.Join(temp, map[bool]string{false: "missing", true: "admitted"}[admitted])
-		cmd := exec.Command(binary, "capture", "-http", "", "-read", pcap, "-out", out, "-include", "Host,DHCPv4", "-dpi=false", "-geoDB=false", "-serviceDB=false", "-macDB=false", "-ja4DB=false", "-quiet")
+		out := filepath.Join(temp, map[bool]string{false: "missing", true: "admitted"}[admitted]+"-"+run.budget)
+		cmd := exec.Command(binary, "capture", "-http", "", "-read", pcap, "-out", out, "-include", "Host,DHCPv4", "-dpi=false", "-max-aggregate-state-bytes", run.budget, "-geoDB=false", "-serviceDB=false", "-macDB=false", "-ja4DB=false", "-quiet")
 		for _, value := range os.Environ() {
 			if !strings.HasPrefix(value, "NC_") {
 				cmd.Env = append(cmd.Env, value)
@@ -120,7 +135,7 @@ func TestDHCPOption55CLI(t *testing.T) {
 		if _, err := reader.ReadHeader(); err != nil {
 			t.Fatal(err)
 		}
-		found := false
+		var found []string
 		for {
 			var host types.Host
 			if err := reader.Next(&host); err == io.EOF {
@@ -131,13 +146,14 @@ func TestDHCPOption55CLI(t *testing.T) {
 			if slices.Contains(host.Devices, "stale legacy claim") {
 				t.Fatal("legacy catalogue activated")
 			}
-			if host.Addr == "192.0.2.1" {
-				found = slices.Contains(host.Devices, label)
+			if slices.Contains(host.Devices, label) {
+				found = append(found, host.Addr)
 			}
 		}
 		reader.Close()
-		if found != admitted {
-			t.Fatalf("option-55 label admitted=%v, found=%v", admitted, found)
+		slices.Sort(found)
+		if want := map[bool][]string{true: labelled}[admitted]; !slices.Equal(found, want) {
+			t.Fatalf("option-55 label admitted=%v budget=%s on %v, want %v", admitted, run.budget, found, want)
 		}
 	}
 }

@@ -124,6 +124,11 @@ var fieldsConnection = []string{
 	"Encapsulations",
 	"ReassembledDatagrams",
 	"Normalization",
+	"Ja4", "TorEvidence",
+}
+
+func init() {
+	fieldsConnection = append(fieldsConnection, MeasurementHeaders()...)
 }
 
 // CSVHeader returns the CSV header for the audit record.
@@ -133,7 +138,7 @@ func (c *Connection) CSVHeader() []string {
 
 // CSVRecord returns the CSV record for the audit record.
 func (c *Connection) CSVRecord() []string {
-	return filter([]string{
+	return filter(append([]string{
 		formatTimestamp(c.TimestampFirst),
 		c.LinkProto,
 		c.NetworkProto,
@@ -189,7 +194,12 @@ func (c *Connection) CSVRecord() []string {
 		c.encapsulationsJSON(),
 		strconv.FormatUint(c.ReassembledDatagrams, 10),
 		c.Normalization,
-	})
+		c.Ja4, c.TorEvidence,
+	}, c.measurementCSV()...))
+}
+
+func (c *Connection) measurementCSV() []string {
+	return c.MeasurementCells(func(_ string, v int64) string { return formatInt64(v) }, func(_ string, s string) string { return s })
 }
 
 func (c *Connection) encapsulationsJSON() string {
@@ -311,7 +321,7 @@ var connectionEncoder = encoder.NewValueEncoder()
 
 // Encode will encode categorical values and normalize according to configuration
 func (c *Connection) Encode() []string {
-	return filter([]string{
+	return filter(append([]string{
 		connectionEncoder.Int64(fieldTimestampFirst, c.TimestampFirst),
 		connectionEncoder.String(fieldLinkProto, c.LinkProto),
 		connectionEncoder.String(fieldNetworkProto, c.NetworkProto),
@@ -365,7 +375,13 @@ func (c *Connection) Encode() []string {
 		connectionEncoder.String("Encapsulations", c.encapsulationsJSON()),
 		connectionEncoder.Uint64("ReassembledDatagrams", c.ReassembledDatagrams),
 		connectionEncoder.String("Normalization", c.Normalization),
-	})
+		connectionEncoder.String("Ja4", c.Ja4),
+		connectionEncoder.String("TorEvidence", c.TorEvidence),
+	}, c.measurementEncoded()...))
+}
+
+func (c *Connection) measurementEncoded() []string {
+	return c.MeasurementCells(connectionEncoder.Int64, connectionEncoder.String)
 }
 
 // Analyze will invoke the configured analyzer for the audit record and return a score.

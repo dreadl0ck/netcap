@@ -60,7 +60,8 @@ import { suppliedMetadataText } from "../lib/i18n";
 
 
 
-export default function BPF() {
+/** Edit the BPF filter applied to new captures. */
+export function BpfPanel() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const { data: bpfData, error: bpfError, mutate: mutateBPF } = useSWR('bpfInfo', () => api.getBPFInfo());
@@ -101,20 +102,20 @@ export default function BPF() {
 
   if (bpfError) {
     return (
-      <Layout title={i18nText("ui:m_5a7fa520d675449adbdd")}><Alert severity="error">
+      <Alert severity="error">
           {i18nRichText("ui:m_813377d27363ea7c1174", { arg0: renderError(bpfError) })}
-        </Alert></Layout>
+        </Alert>
     );
   }
 
   if (!bpfData) {
     return (
-      <Layout title={i18nText("ui:m_5a7fa520d675449adbdd")}><Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box></Layout>
+      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_5a7fa520d675449adbdd")}><Box sx={{ minWidth: 0 }}>{i18nRenderText(bpfSuccess) && (
+    <Box sx={{ minWidth: 0 }}>{i18nRenderText(bpfSuccess) && (
         <Alert severity="success" sx={{ mb: 2 }}>{i18nRenderText(bpfSuccess)}</Alert>
       )}{bpfErrorMsg && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setBpfErrorMsg(null)}>{i18nRenderText(bpfErrorMsg)}</Alert>
@@ -122,30 +123,28 @@ export default function BPF() {
               value={bpfFilter}
               onChange={setBpfFilter}
               label={i18nText("ui:m_3057da6e637180a241fd")}
-              placeholder={i18nText("ui:m_e01302b584d0febb083b")}
+              placeholder={i18nText("ui:m_614066fc08ba5b3b2635")}
               rows={4}
               fullWidth
-              data-learn={i18nText("ui:m_e4a5dbd178398b78b7b1")} /><Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center' }}><Button data-learn={i18nText("ui:m_a42d319351727a94fa44")}
+              data-learn={i18nText("ui:m_e5c5203fdaa66d2dcf7a")} /><Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center' }}><Button
                 variant="contained"
                 startIcon={<SaveIcon />}
                 onClick={handleBPFSave}
-                disabled={bpfSaving}>{bpfSaving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_cceb1f9ea725d00261ba")}</Button><Button data-learn={i18nText("ui:m_51671e4bde916e52b6d7")}
+                disabled={bpfSaving}>{bpfSaving ? i18nText("ui:m_84d67cc7cab845a90ab6") : i18nText("ui:m_cceb1f9ea725d00261ba")}</Button><Button
                 variant="outlined"
                 onClick={() => setBpfFilter('')}
                 disabled={!bpfFilter}>
                 {i18nText("ui:m_cfdaafce54dddd3e0005")}
               </Button><Box sx={{ flex: 1 }} />
-              {i18nRichText("ui:m_7fff1662193e616079a6", { arg0: <OpenInNewIcon fontSize="small" />, tag0: (chunks: import('react').ReactNode[]) => <Link data-learn={i18nText("ui:m_d03c732c8925fb91f54b")}
+              {i18nRichText("ui:m_7fff1662193e616079a6", { arg0: <OpenInNewIcon fontSize="small" />, tag0: (chunks: import('react').ReactNode[]) => <Link
                 href={bpfData.docsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{chunks}</Link> })}
             </Box></Box></CardContent></Card><Card><CardContent><Accordion defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6" sx={{ fontWeight: 600 }}>
                 {i18nText("ui:m_8a7e596223c5ad17cad8")}
-              </Typography></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" paragraph>
-                {i18nText("ui:m_2e358ee6e0563a96f066")}
-              </Typography><List>{bpfData.examples.map((example) => (
-                  <ListItem data-learn={i18nText("ui:m_4a5cf5934e3491903009")}
+              </Typography></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{i18nText("ui:m_be32117900a7d054281e")}</Typography><List>{bpfData.examples.map((example) => (
+                  <ListItem
                     key={`${example.name}-${example.filter}`}
                     sx={{
                       border: 1,
@@ -154,7 +153,7 @@ export default function BPF() {
                       mb: 1,
                       '&:hover': {
                         bgcolor: 'action.hover',
-                        cursor: 'pointer',
+                        cursor: 'pointer'
                       },
                     }}
                     onClick={() => handleCopyExample(example.filter)}><ListItemText primary={<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{suppliedMetadataText(example, "name")}</Typography><IconButton size="small"
@@ -171,26 +170,10 @@ export default function BPF() {
                             }}><BPFExpressionHighlight expression={example.filter}
                               fontSize="0.9rem"
                               wrap={true} /></Box><Typography variant="body2" color="text.secondary">{metadataText(example, "description")}</Typography></>} /></ListItem>
-                ))}</List></AccordionDetails></Accordion></CardContent></Card><Card sx={{ mt: 3 }}><CardContent><Typography variant="h6" gutterBottom>
-            {i18nText("ui:m_eacf0211f9346f3ec5d3")}
-          </Typography><Typography variant="body2" color="text.secondary" paragraph>
-            {i18nText("ui:m_433a4f5a0d5ff619e59b")}
-          </Typography><Typography variant="body2" color="text.secondary" paragraph>
-            {i18nText("ui:m_1193e8f26b65e56b2c66")}
-          </Typography><List sx={{ pl: 2 }}><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_527ec0c583d2e0e409ff")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_ed58f57c38f01949eddc")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_9ae110a8a4e148f2bed4")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_61ef41a8cc8383247a9c")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_8b05ff27c9f506a3063f")}
-              </Typography></ListItem><ListItem sx={{ py: 0.5 }}><Typography variant="body2" color="text.secondary">
-                {i18nText("ui:m_e040ecfb7e8cee100068")}
-              </Typography></ListItem></List><Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            {i18nRichText("ui:m_3bf711488cbe36e437fd", { tag0: (chunks: import('react').ReactNode[]) => <Link href={bpfData.docsUrl} target="_blank" rel="noopener noreferrer">{chunks}</Link> })}
-          </Typography></CardContent></Card></Box></Layout>
+                ))}</List></AccordionDetails></Accordion></CardContent></Card></Box>
   );
+}
+
+export default function BPFPage() {
+  return <Layout title={i18nText("ui:m_8f3130ed6e47222d67ae")}><BpfPanel /></Layout>;
 }

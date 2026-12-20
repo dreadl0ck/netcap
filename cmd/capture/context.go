@@ -34,6 +34,7 @@ var (
 	flagGenerateElasticIndices         bool
 	flagInput                          string
 	flagMergePCAPNGSections            bool
+	flagAllowPartialInput              bool
 	flagMetricsAddr                    string
 	flagOutDir                         string
 	flagTimeout                        time.Duration
@@ -57,6 +58,7 @@ var (
 	flagIgnoreUnknown                  bool
 	flagPromiscMode                    bool
 	flagSnapLen                        int
+	flagLiveBufferMB                   int
 	flagTime                           bool
 	flagBaseLayer                      string
 	flagDecodeOptions                  string
@@ -128,6 +130,11 @@ var (
 	flagCloseInactiveTimeout           time.Duration
 	flagLiveMaintenanceInterval        time.Duration
 	flagLiveFlushInterval              time.Duration
+	flagConnectionSnapshotInterval     time.Duration
+	flagConnectionSnapshotPackets      uint64
+	flagConnectionPrefix               int
+	flagConnectionStatistics           bool
+	flagObservationProfile             string
 	flagUseRE2                         bool
 	flagStopAfterHarvesterMatch        bool
 	flagStopAfterServiceProbeMatch     bool
@@ -148,8 +155,12 @@ var (
 	flagMaxRetainedTCPBytes            int64
 	flagMaxRetainedReassemblyBytes     int64
 	flagIncrementalHTTP                bool
+	flagHTTPExchangeIDs                bool
+	flagProtocolEvidence               bool
+	flagDeviceProfileSnapshots         bool
 	flagMaxRetainedTCPStateBytes       int64
 	flagMaxAggregateStateBytes         int64
+	flagAggregateScratchDir            string
 	flagLinkProfiles                   string
 	flagCaptureTimeIdleExpiry          bool
 	flagCompressionBlockSize           int
@@ -185,6 +196,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagGenerateElasticIndices = c.Bool("gen-elastic-indices")
 	flagInput = c.String("read")
 	flagMergePCAPNGSections = c.Bool("pcapng-merge-sections")
+	flagAllowPartialInput = c.Bool("allow-partial-input")
 	flagMetricsAddr = c.String("metrics")
 	flagOutDir = c.String("out")
 	flagTimeout = c.Duration("timeout")
@@ -208,6 +220,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagIgnoreUnknown = c.Bool("ignore-unknown")
 	flagPromiscMode = c.Bool("promisc")
 	flagSnapLen = c.Int("snaplen")
+	flagLiveBufferMB = c.Int("live-buffer-mb")
 	flagTime = c.Bool("time")
 	flagBaseLayer = c.String("base")
 	flagDecodeOptions = c.String("opts")
@@ -279,6 +292,11 @@ func setFlagsFromContext(c *cli.Command) {
 	flagCloseInactiveTimeout = c.Duration("close-inactive-timeout")
 	flagLiveMaintenanceInterval = c.Duration("live-maintenance-interval")
 	flagLiveFlushInterval = c.Duration("live-flush-interval")
+	flagConnectionSnapshotInterval = c.Duration("connection-snapshot-interval")
+	flagConnectionSnapshotPackets = c.Uint64("connection-snapshot-packets")
+	flagConnectionPrefix = c.Int("connection-prefix")
+	flagConnectionStatistics = c.Bool("connection-statistics")
+	flagObservationProfile = c.String("observation-profile")
 	flagUseRE2 = c.Bool("re2")
 	flagStopAfterHarvesterMatch = c.Bool("stop-after-harvester-match")
 	flagStopAfterServiceProbeMatch = c.Bool("stop-after-service-match")
@@ -299,8 +317,17 @@ func setFlagsFromContext(c *cli.Command) {
 	flagMaxRetainedTCPBytes = c.Int64("max-retained-tcp-bytes")
 	flagMaxRetainedReassemblyBytes = c.Int64("max-retained-reassembly-bytes")
 	flagIncrementalHTTP = c.Bool("incremental-http")
+	flagHTTPExchangeIDs = c.Bool("http-exchange-ids")
+	flagProtocolEvidence = c.Bool("protocol-evidence")
+	flagDeviceProfileSnapshots = c.Bool("device-profile-snapshots")
 	flagMaxRetainedTCPStateBytes = c.Int64("max-retained-tcp-state-bytes")
 	flagMaxAggregateStateBytes = c.Int64("max-aggregate-state-bytes")
+	flagAggregateScratchDir = c.String("aggregate-scratch-dir")
+	if flagAggregateScratchDir != "" {
+		if absolute, err := filepath.Abs(flagAggregateScratchDir); err == nil {
+			flagAggregateScratchDir = absolute
+		}
+	}
 	flagLinkProfiles = c.String("link-profiles")
 	if flagLinkProfiles != "" {
 		if absolute, err := filepath.Abs(flagLinkProfiles); err == nil {

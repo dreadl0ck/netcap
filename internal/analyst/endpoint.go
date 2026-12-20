@@ -1,7 +1,6 @@
 package analyst
 
 import (
-	"fmt"
 	"net/netip"
 	"reflect"
 	"strconv"
@@ -20,7 +19,7 @@ func parseEndpoint(value string) (netip.Addr, uint16, bool, string, error) {
 	if prefix, rest, ok := strings.Cut(value, "://"); ok {
 		protocol = strings.ToUpper(prefix)
 		if protocol != "TCP" && protocol != "UDP" {
-			return netip.Addr{}, 0, false, "", fmt.Errorf("endpoint transport must be tcp or udp")
+			return netip.Addr{}, 0, false, "", Reject("endpoint transport must be tcp or udp")
 		}
 		value = rest
 	}
@@ -29,7 +28,7 @@ func parseEndpoint(value string) (netip.Addr, uint16, bool, string, error) {
 	}
 	socket, err := netip.ParseAddrPort(value)
 	if err != nil || socket.Port() == 0 {
-		return netip.Addr{}, 0, false, "", fmt.Errorf("endpoint requires an exact IP or IP:nonzero-port")
+		return netip.Addr{}, 0, false, "", Reject("endpoint requires an exact IP or IP:nonzero-port")
 	}
 	return socket.Addr().Unmap(), socket.Port(), true, protocol, nil
 }

@@ -69,13 +69,15 @@ describe('behavioral monitoring', () => {
     }}><BehaviorPage /></NetcapProvider></SWRConfig>);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Coverage and health' }));
-    expect(await screen.findByText(/Queue drops: 0/)).toHaveTextContent('Kernel drops: Unavailable');
-    expect(screen.getByText(/Observed interfaces/)).toHaveTextContent('VLAN 10');
-    expect(screen.getByText(/Endpoint delivery: 2 ACKed/)).toHaveTextContent('1 pending · 4 rejected · 3 dropped');
+    const value = async (label: string) => (await screen.findByText(label, { selector: 'dt' })).nextElementSibling;
+    expect(await value('Queue drops')).toHaveTextContent(/^0$/);
+    expect(await value('Kernel drops')).toHaveTextContent('Unavailable');
+    expect(await value('Observed interfaces/scopes')).toHaveTextContent('VLAN 10');
+    expect(await value('Endpoint delivery')).toHaveTextContent('2 ACKed · 1 pending · 4 rejected · 3 dropped');
     expect(screen.getByText(/Storage failure/)).toHaveTextContent('checkpoint failed');
     expect(screen.getByText(/Detector\/storage failure/)).toHaveTextContent('disk full');
-    expect(screen.getByText(/Retained capture/)).toBeInTheDocument();
-    expect(screen.getByText(/Unavailable is not zero/)).toBeInTheDocument();
+    expect(screen.getByText('Retained capture')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Unavailable is not zero/)).toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => String(url) === 'http://fixture/api/behavior/health?inputFile=%2Ffixture.pcap')).toBe(true);
   });
 
@@ -111,9 +113,12 @@ describe('behavioral monitoring', () => {
       api: { getStatus: async () => status, getInputFiles: async () => [] },
     }}><BehaviorPage /></NetcapProvider></SWRConfig>);
     const user = userEvent.setup();
+    // Coverage and policy sit in a collapsed Details section; the asset caveat is a tooltip.
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByText(/Flagged destination countries: US/)).toHaveTextContent('15169');
     expect(screen.getByText(/Approved administrative sources/)).toHaveTextContent('192.0.2.5');
-    expect(screen.getByText(/IP-only flow records cannot establish/)).toBeInTheDocument();
+    expect(screen.getByText('Asset history: 192.0.2.1')).toBeInTheDocument();
+    expect(screen.getByLabelText(/IP-only flow records cannot establish/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Select.*country US, ASN 15169/ }));
     await user.click(screen.getByRole('button', { name: 'Suppress selected' }));
     await user.type(screen.getByRole('textbox', { name: /Decision reason/ }), 'Reviewed regional exception');
@@ -239,7 +244,7 @@ describe('behavioral monitoring', () => {
     expect(JSON.parse(request?.[1]?.body as string).version).toBe(0);
   });
 
-  it('saves inventory labels and keeps the topology frame sandboxed', async () => {
+  it('saves inventory labels and renders the topology directly from scoped data', async () => {
     let current = snapshot();
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (String(url).includes('/topology')) return { ok: true, status: 200, json: async () => ({ nodes: [], links: [], totalNodes: 1, totalLinks: 0, truncated: false }) } as Response;
@@ -264,8 +269,7 @@ describe('behavioral monitoring', () => {
     expect(body.version).toBe(0);
     expect(body.inventory).toEqual({ id: 'device', name: 'Office gateway', role: 'router', notes: '' });
     await user.click(await screen.findByRole('tab', { name: 'Topology' }));
-    const frame = screen.getByTitle('Scoped observed network topology');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-downloads');
-    expect(frame.getAttribute('src')).toContain('format=html');
+    expect(await screen.findByRole('img', {name:'Scoped observed network topology'})).toHaveAttribute('data-chart','graph');
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });

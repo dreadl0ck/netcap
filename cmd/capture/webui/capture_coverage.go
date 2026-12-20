@@ -27,6 +27,16 @@ func partialCaptureCoverage(dir string) (string, bool) {
 	return manifest.CoverageError, true
 }
 
+// acceptPartialLiveCapture accepts exit 2 with this run's sealed partial
+// manifest. Live captures write no capture-input.json, and their output
+// directory is created for the run, so the manifest cannot be stale.
+func acceptPartialLiveCapture(err error, dir string) (string, bool) {
+	if exitcode.Code(err) != 2 {
+		return "", false
+	}
+	return partialCaptureCoverage(dir)
+}
+
 // acceptPartialCapture reports whether a failed capture is a coverage exit
 // whose output is complete for what was read: exit 2 (partial input,
 // reassembly or artifact budget) or exit 3 (some link types unsupported).

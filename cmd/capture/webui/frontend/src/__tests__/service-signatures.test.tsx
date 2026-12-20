@@ -42,7 +42,7 @@ describe('service signatures', () => {
     expect(screen.getByRole('link', { name: '4.2 Protocol Version Exchange' })).toHaveAttribute('href', rules[0].provenance[0].url);
     expect(screen.getByText(inventory.warning)).toBeInTheDocument();
     expect(await screen.findByText(/Source SHA-256: b{64}/)).toBeInTheDocument();
-    expect(screen.getByText(/imports and exports are retired/)).toBeInTheDocument();
+    expect(screen.getByText(/Read-only protocol catalogue/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /create|import|export|save|toggle/i })).not.toBeInTheDocument();
     expect(calls.getServiceSignatureStatus).toHaveBeenCalledWith('?sessionId=fixture-session');
     await userEvent.setup().clear(screen.getByRole('textbox', { name: /Search signature/ }));

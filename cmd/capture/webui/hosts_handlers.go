@@ -232,6 +232,7 @@ func readHostTraffic(ctx context.Context, outDir string) ([]HostSummary, error) 
 	}
 
 	hosts := make([]HostSummary, 0)
+	positions := make(map[string]int)
 	remaining := maxCollectionPageScanBytes
 
 	// Read all records
@@ -281,7 +282,7 @@ func readHostTraffic(ctx context.Context, outDir string) ([]HostSummary, error) 
 		// Extract top contacted ports (limited to top 5)
 		topContactedPorts := extractTopPorts(ipProfile.ContactedPorts, 5)
 
-		hosts = append(hosts, HostSummary{
+		summary := HostSummary{
 			Addr:                ipProfile.Addr,
 			NumPackets:          ipProfile.NumPackets,
 			Bytes:               ipProfile.Bytes,
@@ -302,7 +303,13 @@ func readHostTraffic(ctx context.Context, outDir string) ([]HostSummary, error) 
 			TopDstPorts:         topDstPorts,
 			TopContactedPorts:   topContactedPorts,
 			IsInternal:          isPrivateIP(ipProfile.Addr),
-		})
+		}
+		if index, ok := positions[summary.Addr]; ok {
+			hosts[index] = summary
+		} else {
+			positions[summary.Addr] = len(hosts)
+			hosts = append(hosts, summary)
+		}
 	}
 
 	// Sort by packet count descending

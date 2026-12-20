@@ -62,16 +62,24 @@ export type {
   LinkComponent,
   NavigationItem,
   FullscreenAdapter,
+  SettingsConfig,
+  SettingsTab,
+  CaptureSelectorConfig,
 } from './providers';
 
 // Hooks
 export {
   useNetcapRouter,
   useNetcapApi,
+  useActiveLiveCapture,
+  useAuditFollow,
+  useCaptureSelection,
+  isMultiSelectableCapture,
 } from './hooks';
 
 export type {
   NetcapRouter,
+  CaptureSelection,
 } from './hooks';
 
 // Components
@@ -79,18 +87,44 @@ export {
   Layout,
   NetcapLink,
   FileSelectorHeader,
+  CaptureScopeSelector,
+  CaptureSetDialog,
+  CaptureChips,
+  CaptureHeaderCell,
+  CaptureCell,
+  SingleCaptureAction,
+  SingleCaptureAlert,
+  useMultiCapture,
+  showsCaptureSelector,
+  SYSTEM_ROUTES,
   LearnModeToggle,
   LearnModeOverlay,
   ConnectionOverlay,
   CommunityIDChip,
   CommunityIDFilterBar,
   RelatedEvidence,
+  SettingsSection,
+  FeatureTogglesPanel,
+  findSettingsTab,
+  RecordDetail,
+  DetailGrid,
+  DetailSection,
+  MoreDetails,
+  InfoTip,
+  CopyButton,
+  ChipList,
 } from './components';
 
 export type {
   LayoutProps,
   FileSelectorHeaderProps,
+  CaptureScopeSelectorProps,
+  CaptureSetDialogProps,
+  CaptureChipsProps,
   ConnectionOverlayProps,
+  SettingsSectionProps,
+  DetailField,
+  RecordDetailProps,
 } from './components';
 
 // Contexts
@@ -109,12 +143,35 @@ export {
   formatBytes,
   formatTimestamp,
   formatDuration,
+  apiForCapture,
+  SingleCaptureRequiredError,
+  isSingleCaptureRequired,
+  throwIfSingleCaptureRequired,
+  getCaptureScope,
+  setCaptureScope,
+  subscribeCaptureScope,
+  captureScopeKey,
+  isMultiCaptureScope,
+  scopeCaptureURL,
+  rowCaptureId,
+  openCaptureSelector,
+  OPEN_CAPTURE_SELECTOR_EVENT,
   highlightFilterExpression,
   highlightBPFExpression,
   highlightRegexPattern,
+  LIVE_REFRESH_MS,
+  isLiveSource,
+  isSelectableCapture,
+  findCapture,
+  captureLabel,
+  formatPacketRate,
+  liveCoverageText,
+  livePartsByInput,
+  liveStopId,
 } from './lib';
 
 // Re-export all types from lib (simplified using export type *)
 export type * from './lib';
 export { appearanceTokens, appearanceCssVariables, appearanceColor, categoryAppearance } from './lib/appearance';
+export { createNetcapTheme } from './lib/theme';
 export type { AppearanceMode, AppearanceTokens } from './lib/appearance';

@@ -1,0 +1,43 @@
+{
+ "id": "triage-three-detections",
+ "name": "Triage three detections into one saved investigation",
+ "group": "expert",
+ "goal": "Triage three staged detection captures in one investigation named qa-triage: add detections/beacon.pcap, detections/scan.pcap and detections/dga.pcap, record each capture's network detection as a note, and set ledger stages: beacon note detected, scan note observed, DGA note hypothesis. Save as qa-triage.netcap, leave it, reopen it and check the notebook capture by capture.",
+ "expected": "The reopened qa-triage lists 3 captures and 3 notes, each tagged network-detection. Filtered by beacon.pcap: only 'Network detection: c2.beacon', stage detected, 192.0.2.10 to 198.51.100.20:8443. By scan.pcap: only 'Network detection: network.scan', stage observed, 192.0.2.10 to 198.51.100.10. By dga.pcap: only 'Network detection: dns.dga', stage hypothesis. A note under the wrong capture, a duplicate, or a stage lost after reopening is a failure.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-triage",
+    "qa-triage.netcap"
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-triage",
+    "qa-triage.netcap"
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-triage",
+    "qa-triage.netcap"
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

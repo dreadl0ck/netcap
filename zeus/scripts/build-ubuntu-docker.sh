@@ -94,10 +94,6 @@ cd dist-linux
 COPYFILE_DISABLE=1 tar --no-xattrs -czvf ${ARCHIVE}.tar.gz ${ARCHIVE}
 python3 ../scripts/check-release-archive.py "${ARCHIVE}.tar.gz"
 
-# add checksum - goreleaser needs to be patched for this to work
-# by default the checksums.txt file is truncated when being opened
-shasum -a 256 ${ARCHIVE}.tar.gz >> checksums.txt
-
 # remove license, readme and docs from binary folder
 rm ${ARCHIVE}/LICENSE
 rm -rf ${ARCHIVE}/legal

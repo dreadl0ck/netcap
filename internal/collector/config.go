@@ -79,10 +79,14 @@ var DefaultConfigDPI = Config{
 // for the Collector instance.
 // this structure has an optimized field order to avoid excessive padding.
 type Config struct {
+	ReleaseCaches          bool // Drop decoder caches before handing off to another job.
 	MergePCAPNGSections    bool
+	AllowPartialInput      bool // Accept a truncated or snapshot-truncated final record at EOF and keep the valid prefix.
 	NetworkDetection       bool
 	DNSResolutionContext   bool
 	NetworkDetectionConfig string
+	// FinalizeAudit runs after writers close, before output is sealed and ready.
+	FinalizeAudit func(string) (int, error) `json:"-" yaml:"-"`
 
 	// Decoder configuration
 	DecoderConfig *config.Config
@@ -98,6 +102,10 @@ type Config struct {
 
 	// Ethernet frame snaplength for live capture
 	SnapLen int
+
+	// LiveBufferBytes sets the libpcap kernel buffer for live capture on
+	// non-Linux systems; zero keeps the libpcap default.
+	LiveBufferBytes int
 
 	// Can be used to periodically free OS memory
 	FreeOSMem int
@@ -170,6 +178,15 @@ type Config struct {
 	// If zero, no periodic flushing is performed (records only flushed on shutdown).
 	// Recommended: 30s to 60s for most use cases.
 	LiveFlushInterval time.Duration
+
+	ConnectionSnapshotInterval time.Duration
+	ConnectionSnapshotPackets  uint64
+	// ConnectionScheduleIdle is the live wall-clock silence after which an interval
+	// schedule flushes the packet-time watermark. Zero selects 50ms. Negative disables it.
+	ConnectionScheduleIdle time.Duration
+	// ConnectionBarrierLatency, when set, receives each connection checkpoint barrier duration.
+	// It is a test hook and is omitted from the logged configuration.
+	ConnectionBarrierLatency func(time.Duration) `json:"-" yaml:"-"`
 	// LiveMaintenanceInterval schedules ordered stream expiry independently of output snapshots.
 	// Zero selects one second; negative disables it. Offline replay never uses wall-clock maintenance.
 	LiveMaintenanceInterval time.Duration

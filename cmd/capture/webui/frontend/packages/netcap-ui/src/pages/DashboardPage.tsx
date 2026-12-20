@@ -28,22 +28,20 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
 
 import Layout from '../components/Layout';
 import OverviewView from '../components/OverviewView';
 import CustomDashboardView from '../components/CustomDashboardView';
 import DashboardViewTabs, { OVERVIEW_VIEW_ID } from '../components/DashboardViewTabs';
-import DashboardPcapScopeSelector, { ALL_PCAPS_SCOPE } from '../components/DashboardPcapScopeSelector';
-import { useNetcapApi } from '../hooks';
+import { useCaptureSelection, useNetcapApi, useNetcapRouter } from '../hooks';
 
 import { DashboardApiError, type Dashboard } from '../lib/api';
+import { isMultiCaptureScope } from '../lib/captureSelection';
 import { translate as i18nText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 
 
 
-const SCOPE_STORAGE_KEY = 'dashboard-pcap-scope';
 const VIEW_STORAGE_KEY = 'dashboard-active-view';
 
 function describeError(err: unknown): string {
@@ -55,22 +53,22 @@ function describeError(err: unknown): string {
 export default function DashboardPage() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
+  const router = useNetcapRouter();
 
-  const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const { data: status } = useSWR('status', () => api.getStatus());
   const {
     data: dashboards,
     error: dashboardsError,
     mutate: mutateDashboards,
   } = useSWR('dashboards-list', () => api.listDashboards());
 
-  // Page-level scope (persisted across reloads).
-  const [scope, setScope] = useState<string>(() => {
-    if (typeof window === 'undefined') return ALL_PCAPS_SCOPE;
-    return window.sessionStorage.getItem(SCOPE_STORAGE_KEY) || 'current';
-  });
-  useEffect(() => {
-    window.sessionStorage.setItem(SCOPE_STORAGE_KEY, scope);
-  }, [scope]);
+  // Charts follow the title bar selection: 'current' is rewritten to the
+  // selected captures by the API client. A service landing without a session
+  // has no single capture, so it aggregates every visible one, also before the
+  // selection has stored that.
+  useCaptureSelection();
+  const sessionId = typeof router.query.sessionId === 'string' ? router.query.sessionId : undefined;
+  const scope = !isMultiCaptureScope() && status?.isServiceMode && !sessionId ? 'all' : 'current';
 
   // Active tab/view (persisted across reloads).
   const [activeView, setActiveView] = useState<string>(() => {
@@ -185,18 +183,12 @@ export default function DashboardPage() {
 
   // Build the tab list, filtering out overview placeholder.
   const userDashboards: Dashboard[] = useMemo(() => dashboards || [], [dashboards]);
+  // Overview fills the window so its map takes the remaining height; custom
+  // dashboards keep their grid's natural height.
+  const overview = activeView === OVERVIEW_VIEW_ID;
 
   return (
-    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")}><Stack spacing={2}><Box sx={{
-          display: 'flex',
-          alignItems: { xs: 'stretch', md: 'center' },
-          justifyContent: 'space-between',
-          flexDirection: { xs: 'column', md: 'row' },
-          gap: 2.5,
-          py: { xs: 1, md: 2 },
-        }}><Box><Chip label={i18nText("ui:m_36b211425443465c14c7")} color="primary" variant="outlined" size="small" sx={{ mb: 1.5, height: 24 }} /><Typography component="h2" variant="h2">{i18nText("ui:m_b2507e16ae0cc36bfb5e")}</Typography><Typography color="text.secondary" sx={{ mt: 0.75, maxWidth: 620 }}>
-              {i18nText("ui:m_2cc7656d50b861f3c12f")}
-            </Typography></Box><Box sx={{ minWidth: { md: 300 } }}><DashboardPcapScopeSelector value={scope} onChange={setScope} inputFiles={inputFiles} /></Box></Box><DashboardViewTabs dashboards={userDashboards}
+    <Layout title={i18nText("ui:m_4030128748ac546a3cc2")} fill={overview}><Stack spacing={2} sx={overview ? { flex: 1 } : undefined}><DashboardViewTabs dashboards={userDashboards}
           activeId={activeView}
           onSelect={setActiveView}
           onCreate={openCreate}
@@ -207,7 +199,7 @@ export default function DashboardPage() {
             action={<Button color="inherit" size="small" onClick={() => mutateDashboards()}>{i18nText("ui:m_3c4b66117cf7e2a0bf82")}</Button>}>{noOutDir ? i18nText("ui:m_3753827162223ed0ea2b") : i18nText("ui:m_07c32a8c753fc494832c", { arg0: describeError(dashboardsError) })}</Alert>
         )}{i18nRenderText(actionError) && (
           <Alert severity="error" onClose={() => setActionError(null)}>{i18nRenderText(actionError)}</Alert>
-        )}{activeView === OVERVIEW_VIEW_ID ? (
+        )}{overview ? (
           <OverviewView scope={scope} />
         ) : (
           <CustomDashboardView dashboardId={activeView}

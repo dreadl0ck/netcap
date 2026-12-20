@@ -378,7 +378,7 @@ export default function SyntaxHighlightedInput({
           cursor: 'text',
           transition: 'border-color 0.2s',
           '&:hover': {
-            borderColor: isFocused ? theme.palette.primary.main : theme.palette.text.primary,
+            borderColor: isFocused ? theme.palette.primary.main : theme.palette.text.primary
           },
           '&:focus': {
             borderColor: theme.palette.primary.main,

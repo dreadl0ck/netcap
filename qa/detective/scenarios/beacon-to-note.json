@@ -1,0 +1,40 @@
+{
+ "id": "beacon-to-note",
+ "name": "Turn a beacon detection into an investigation note",
+ "group": "advanced",
+ "goal": "Start a new investigation named qa-beacon, add the staged detections/beacon.pcap to it, and record the network detection NETCAP raises for that capture as an investigation note. Then confirm in the investigation notebook what the note records.",
+ "expected": "The alerts for beacon.pcap show exactly one detection: rule c2.beacon (Periodic Network Beacon, severity low, MITRE T1071) from 192.0.2.10 to 198.51.100.20 port 8443. Investigation qa-beacon then holds one note titled 'Network detection: c2.beacon', tagged network-detection, citing beacon.pcap, whose body names 198.51.100.20 and 8443. A note with another rule, on another capture, or a second copy is wrong.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-beacon"
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-beacon"
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-beacon"
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

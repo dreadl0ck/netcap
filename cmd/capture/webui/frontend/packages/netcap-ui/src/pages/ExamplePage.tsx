@@ -27,10 +27,9 @@
  * - Using useNetcapRouter() instead of useRouter()
  * - Using useNetcapApi() instead of importing api directly
  * - Using Layout component that works with any router
- * - Using FileSelectorHeader for file selection
+ * - Layout renders the title bar capture selector; useCaptureSelection() reads it
  */
 
-import { useState, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -43,11 +42,9 @@ import {
 import { useNetcapRouter } from '../hooks/useNetcapRouter';
 import { useNetcapApi } from '../hooks/useNetcapApi';
 import { Layout } from '../components/Layout';
-import { FileSelectorHeader } from '../components/FileSelectorHeader';
 import { translate as i18nText, richText as i18nRichText, useLocale as useUILocale } from "../lib/i18n";
-import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
+import { usePresentationSWR as useSWR } from "../lib/i18n";
 import { translate } from "../lib/i18n";
-import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
@@ -62,43 +59,11 @@ export function ExamplePage({ title = translate("ui:m_4c62ec2ba821269f1494") }: 
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
-  const [switchingFile, setSwitchingFile] = useState(false);
 
-  // Fetch status and input files
-  const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
-  const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
   const { data: version } = useSWR('version', () => api.getVersion());
 
-  // Handle file change
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await globalMutate('status');
-      
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, __uiLocale]);
-
-  // File selector for header
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_451bce0dfff5c0d68499")} />
-  );
-
   return (
-    <Layout title={title} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}><Paper sx={{ p: 3, mb: 3 }}><Typography variant="h6" gutterBottom>
+    <Layout title={title}><Box sx={{ minWidth: 0 }}><Paper sx={{ p: 3, mb: 3 }}><Typography variant="h6" gutterBottom>
             {i18nText("ui:m_6f5e94b0704b8b7531de")}
           </Typography><Typography variant="body1" paragraph>
             {i18nText("ui:m_0214498ae48231b64678")}

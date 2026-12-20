@@ -44,13 +44,14 @@ func Flags() (flags []string) {
 func GetFlags() []cli.Flag {
 	return append([]cli.Flag{
 		&cli.BoolFlag{Name: "pcapng-merge-sections", Usage: "treat matching section-local interfaces as continuous across concatenated PCAPNG sections", Sources: cli.EnvVars("NC_PCAPNG_MERGE_SECTIONS")},
+		&cli.BoolFlag{Name: "allow-partial-input", Usage: "accept a truncated or snapshot-truncated final capture record at EOF, keep valid audit records, and exit 0 with a warning", Sources: cli.EnvVars("NC_ALLOW_PARTIAL_INPUT")},
 		&cli.StringFlag{Name: "firewall-policy", Usage: "explicit audit-record response policy (retrospective; does not intercept completed transactions)"},
 		&cli.StringFlag{Name: "firewall-effects-config", Usage: "explicit response broker JSON; dispatch only during -iface live capture"},
 		&cli.BoolFlag{Name: "firewall-schema", Usage: "print versioned audit policy field types, sensitivity and projection bounds as JSON, then exit"},
 		&cli.BoolFlag{Name: "network-detection", Value: true, Usage: "capture-time network threat and policy detections", Sources: cli.EnvVars("NC_NETWORK_DETECTION")},
 		&cli.StringFlag{Name: "network-detection-config", Usage: "bounded JSON thresholds, approved sources and versioned indicators", Sources: cli.EnvVars("NC_NETWORK_DETECTION_CONFIG")},
 		&cli.BoolFlag{Name: "evidence-links", Value: true, Usage: "serve related evidence across protocols in the WebUI (/api/evidence/related)", Sources: cli.EnvVars("NC_EVIDENCE_LINKS")},
-		&cli.BoolFlag{Name: "dns-resolution-context", Usage: "snapshot matched UDP DNS answers onto Connection records for capture-time rules", Sources: cli.EnvVars("NC_DNS_RESOLUTION_CONTEXT")},
+		&cli.BoolFlag{Name: "dns-resolution-context", Value: true, Usage: "snapshot matched UDP DNS answers onto Connection records for capture-time rules", Sources: cli.EnvVars("NC_DNS_RESOLUTION_CONTEXT")},
 		&cli.DurationFlag{Name: "evidence-links-window", Value: time.Hour, Usage: "maximum time between a DNS answer and a connection, and the Community ID window outside connections", Sources: cli.EnvVars("NC_EVIDENCE_LINKS_WINDOW")},
 		&cli.Int64Flag{Name: "evidence-links-max-records", Value: 1_000_000, Usage: "records indexed per output directory before linking reports truncation", Sources: cli.EnvVars("NC_EVIDENCE_LINKS_MAX_RECORDS")},
 		&cli.IntFlag{Name: "evidence-links-max-links", Value: 500, Usage: "related records returned per query", Sources: cli.EnvVars("NC_EVIDENCE_LINKS_MAX_LINKS")},
@@ -199,6 +200,18 @@ func GetFlags() []cli.Flag {
 			Value:   defaults.SnapLen,
 			Usage:   "configure snaplen for live capture from interface",
 			Sources: cli.EnvVars("NC_SNAPLEN"),
+		},
+		&cli.IntFlag{
+			Name:    "live-buffer-mb",
+			Value:   32,
+			Usage:   "libpcap kernel buffer for live capture on macOS and Windows in MiB (0 = libpcap default); Linux packet sockets keep the system default",
+			Sources: cli.EnvVars("NC_LIVE_BUFFER_MB"),
+			Action: func(_ context.Context, _ *cli.Command, value int) error {
+				if value < 0 || value > 1024 {
+					return fmt.Errorf("live-buffer-mb must be between 0 and 1024")
+				}
+				return nil
+			},
 		},
 		&cli.BoolFlag{
 			Name:    "time",
@@ -657,7 +670,7 @@ func GetFlags() []cli.Flag {
 		&cli.Int64Flag{
 			Name:    "max-retained-tcp-bytes",
 			Value:   defaults.MaxRetainedTCPBytes,
-			Usage:   "maximum copied TCP reader payload across all workers (bytes, 0 = unlimited); exhaustion aborts capture",
+			Usage:   "maximum copied TCP reader payload across all workers (bytes, default 1 GiB, 0 = unlimited); an explicit value aborts capture on exhaustion unless -local-retained-payload-loss, the default degrades affected flows (exit 2) for -read/-iface and is off with -incremental-http",
 			Sources: cli.EnvVars("NC_MAX_RETAINED_TCP_BYTES"),
 			Action: func(_ context.Context, _ *cli.Command, value int64) error {
 				if value < 0 {
@@ -678,10 +691,18 @@ func GetFlags() []cli.Flag {
 				return nil
 			},
 		},
+		&cli.BoolFlag{Name: "http-exchange-ids", Usage: "attach producer-scoped exchange IDs to HTTP audits", Sources: cli.EnvVars("NC_HTTP_EXCHANGE_IDS")},
+		&cli.BoolFlag{Name: "protocol-evidence", Usage: "attach Connection ownership and replay availability to supported protocol audits in file and live captures"},
+		&cli.BoolFlag{Name: "device-profile-snapshots", Usage: "write scoped DeviceProfile snapshots at each offline Connection checkpoint"},
 		&cli.BoolFlag{Name: "incremental-http", Usage: "opt HTTP/1 with observed TCP handshake into bounded transaction-time decoding; other protocols remain completion-only", Sources: cli.EnvVars("NC_INCREMENTAL_HTTP")},
-		&cli.BoolFlag{Name: "local-reassembly-page-loss", Usage: "continue offline capture when the TCP page budget refuses an allocation; omit application decoding on affected flows and exit 2"},
-		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},
+		&cli.BoolFlag{Name: "local-reassembly-page-loss", Usage: "continue offline or live capture when the TCP page budget refuses an allocation; omit application decoding on affected flows and exit 2"},
+		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline or live capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},
 		&cli.BoolFlag{Name: "local-completion-state-loss", Usage: "continue offline capture after an application completion working-state refusal and exit 2 for partial coverage; TCP connection-pool exhaustion still fails capture"},
+		&cli.DurationFlag{Name: "connection-snapshot-interval", Usage: "flush changed connections at capture-time intervals (e.g. 2s) during file or live capture"},
+		&cli.Uint64Flag{Name: "connection-snapshot-packets", Usage: "flush changed offline connections after each N admitted packets instead of a time interval"},
+		&cli.IntFlag{Name: "connection-prefix", Usage: "record the first N packets (at most 64) of each Connection observation"},
+		&cli.BoolFlag{Name: "connection-statistics", Usage: "add bounded size, gap, burst and idle statistics to Connection records"},
+		&cli.StringFlag{Name: "observation-profile", Usage: "numerical: write only allowlisted Connection fields with run-scoped pseudonyms"},
 		&cli.BoolFlag{Name: "capture-time-idle-expiry", Usage: "expire offline TCP state at monotonic packet-time watermarks (one-second capture-time maintenance); EOF flushes remaining state", Sources: cli.EnvVars("NC_CAPTURE_TIME_IDLE_EXPIRY")},
 		&cli.Int64Flag{
 			Name: "max-retained-tcp-state-bytes", Value: defaults.MaxRetainedTCPStateBytes,
@@ -705,6 +726,11 @@ func GetFlags() []cli.Flag {
 				}
 				return nil
 			},
+		},
+		&cli.StringFlag{
+			Name:    "aggregate-scratch-dir",
+			Usage:   "directory for private aggregate SQLite scratch files (default: OS temporary directory)",
+			Sources: cli.EnvVars("NC_AGGREGATE_SCRATCH_DIR"),
 		},
 		&cli.IntFlag{
 			Name:    "compression-block-size",
@@ -792,7 +818,7 @@ func GetFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:    "rules",
-			Usage:   "path to rules file for alert generation (YAML format)",
+			Usage:   "rules file or directory (YAML), or embedded; file captures replay them after capture and need protobuf output",
 			Sources: cli.EnvVars("NC_RULES"),
 		},
 		&cli.StringFlag{

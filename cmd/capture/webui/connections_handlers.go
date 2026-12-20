@@ -118,6 +118,7 @@ type ConnectionsResponse struct {
 // - ?layer=all|transport|network to filter by layer type
 // - ?ipVersion=all|ipv4|ipv6 to filter by IP version
 // - ?communityId=... (repeatable), ?host=..., ?srcIP=..., ?dstIP=..., ?protocol=... for exact facets
+// - ?country=BR for connections with an endpoint that geolocates there
 // - ?limit=1..1000&offset=... for optional server-side pagination
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -141,6 +142,9 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !applyCountryFilter(w, r, outDir, &filter) {
+		return
+	}
 	release := admitConnectionResponse(w, r)
 	if release == nil {
 		return
@@ -160,17 +164,46 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 // Allow all four dashboard charts to render concurrently.
 var connectionResponseSlots = make(chan struct{}, 4)
 
-func admitConnectionResponse(w http.ResponseWriter, r *http.Request) func() {
-	if r.Context().Err() != nil {
-		return nil
+// connectionResponseWait is how long a request queues for a response slot
+// before it gets 429: a page loading its table and four charts, or parallel MCP
+// list_connections calls, would otherwise fail at once.
+var connectionResponseWait = 5 * time.Second
+
+var errAdmissionTimeout = errors.New("admission wait expired")
+
+// acquireSlot takes a slot, waiting at most wait. A request that ends first
+// gets its context's error and holds nothing.
+func acquireSlot(ctx context.Context, slots chan struct{}, wait time.Duration) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	release := func() { <-slots }
 	select {
-	case connectionResponseSlots <- struct{}{}:
-		return func() { <-connectionResponseSlots }
+	case slots <- struct{}{}:
+		return release, nil
 	default:
-		RespondJSON(w, http.StatusTooManyRequests, map[string]string{"error": "connection inventory responses are busy"})
-		return nil
 	}
+	if wait <= 0 {
+		return nil, errAdmissionTimeout
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case slots <- struct{}{}:
+		return release, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, errAdmissionTimeout
+	}
+}
+
+func admitConnectionResponse(w http.ResponseWriter, r *http.Request) func() {
+	release, err := acquireSlot(r.Context(), connectionResponseSlots, connectionResponseWait)
+	if errors.Is(err, errAdmissionTimeout) {
+		RespondJSON(w, http.StatusTooManyRequests, map[string]string{"error": "connection inventory responses are busy"})
+	}
+	return release
 }
 
 func serveConnectionSnapshot(w http.ResponseWriter, r *http.Request, outDir string) *connectionSnapshot {
@@ -355,6 +388,8 @@ func summarizeConnections(scan func(func(*types.Connection) error) error, backin
 
 // ConversationDataResponse contains the raw conversation data for a connection
 type ConversationDataResponse struct {
+	Directions []conversationRun `json:"directions,omitempty"`
+
 	SrcIP            string `json:"srcIP"`
 	SrcPort          string `json:"srcPort"`
 	DstIP            string `json:"dstIP"`
@@ -439,7 +474,8 @@ func (s *Server) handleConnectionConversation(w http.ResponseWriter, r *http.Req
 		response.FilePath = filePath
 		response.ConversationData = conversationData
 		response.TotalSize = totalSize
-		response.ChunkSize = len(conversationData)
+		response.ChunkSize = int(min(int64(limit), totalSize-offset))
+		response.Directions = conversationDirections(r.Context(), outDir, response)
 		response.HasMore = hasMore
 	} else {
 		response.ErrorMessage = "Conversation file not found. Make sure stream reassembly was enabled during capture."
@@ -536,7 +572,7 @@ func findConversationFilePath(outDir, srcIP, srcPort, dstIP, dstPort, protocol s
 		}
 		// Check if filename matches the connection identifier
 		// Note: CleanIdent produces dashes instead of colons
-		if strings.Contains(info.Name(), connIdent) {
+		if info.Name() == connIdent+".bin" {
 			foundPath = path
 			return filepath.SkipDir // Stop walking once found
 		}
@@ -559,7 +595,7 @@ func findConversationFilePath(outDir, srcIP, srcPort, dstIP, dstPort, protocol s
 			if info.IsDir() {
 				return nil
 			}
-			if strings.Contains(info.Name(), reverseIdent) {
+			if info.Name() == reverseIdent+".bin" {
 				foundPath = path
 				return filepath.SkipDir
 			}

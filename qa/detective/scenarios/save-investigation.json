@@ -1,0 +1,48 @@
+{
+ "id": "save-investigation",
+ "name": "Reopen a saved investigation with a note",
+ "group": "advanced",
+ "goal": "Open the staged dns-retries.pcap in a new investigation, add the note 'QA note: printer retry' to its DNS connection, save the investigation as qa-investigation.netcap, leave it and reopen the saved file.",
+ "expected": "The reopened qa-investigation lists dns-retries.pcap, and the UDP DNS connection 192.0.2.10:53000 to 192.0.2.53:53 (5 packets) carries exactly one note with the exact text 'QA note: printer retry'. A note seen only before reopening, on another connection, or duplicated, is a failure.",
+ "prerequisites": "Use the staged dns-retries.pcap and a fresh private project directory.",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "windows",
+  "linux"
+ ],
+ "runs": {
+  "darwin": {
+   "text_inputs": [
+    "QA note: printer retry",
+    "qa-investigation",
+    "qa-investigation.netcap"
+   ],
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop"
+  },
+  "linux": {
+   "text_inputs": [
+    "QA note: printer retry",
+    "qa-investigation",
+    "qa-investigation.netcap"
+   ],
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Use only staged dns-retries.pcap and the private output qa-investigation.netcap. After saving, leave the current investigation before opening the saved project. Verify the capture filename, the same connection and the exact note text in the reopened project without recreating the note. Leave live interfaces, uploads, external lookups and packet injection off."
+  },
+  "windows": {
+   "text_inputs": [
+    "QA note: printer retry",
+    "qa-investigation",
+    "qa-investigation.netcap"
+   ],
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "prerequisites": "Use only staged dns-retries.pcap and the private output qa-investigation.netcap. After saving, leave the current investigation before opening the saved project. Verify the capture filename, the same connection and the exact note text in the reopened project without recreating the note. Leave live interfaces, uploads, external lookups and packet injection off."
+  }
+ }
+}

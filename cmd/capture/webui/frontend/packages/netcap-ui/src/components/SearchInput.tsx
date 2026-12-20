@@ -101,7 +101,7 @@ export default function SearchInput({
                   color: 'text.secondary',
                   '&:hover': {
                     color: 'text.primary',
-                    backgroundColor: 'action.hover',
+                    backgroundColor: 'action.hover'
                   },
                 }}><ClearIcon fontSize="small" /></IconButton></Tooltip></InputAdornment>
         ) : undefined,

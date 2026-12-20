@@ -126,7 +126,8 @@ const getHarvesterGitHubUrl = (harvesterName: string): string => {
 };
 
 
-export default function Harvesters() {
+/** Credential harvester switches, ports, parameters and presets. */
+export function HarvestersPanel() {
   const __uiLocale = useUILocale();
   const isMobile = useIsMobile();
   const api = useNetcapApi();
@@ -301,11 +302,10 @@ export default function Harvesters() {
 
   if (!config) {
     return (
-      <Layout title={i18nText("ui:m_e2442b5dd37ddc7b11e6")}><Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}><CircularProgress /></Box></Layout>
+      <Box sx={{ display: 'flex', justifyContent: 'center', my: 4 }}><CircularProgress /></Box>
     );
   }
 
-  // Tab selector for header
   const tabSelector = (
     <Tabs value={tabValue} 
       onChange={handleTabChange}
@@ -315,12 +315,11 @@ export default function Harvesters() {
           minHeight: 40,
           py: 1,
         }
-      }}
-      data-learn={i18nText("ui:m_1856b8efc027bc074149")}><Tab label={i18nText("ui:m_06a7293de01a97a595f2")} data-learn={i18nText("ui:m_6715955d96aa02931b17")} /><Tab label={i18nText("ui:m_62cc21c9361cc5522c75")} data-learn={i18nText("ui:m_8128793b4e3436919dc5")} /></Tabs>
+      }}><Tab label={i18nText("ui:m_06a7293de01a97a595f2")} /><Tab label={i18nText("ui:m_62cc21c9361cc5522c75")} /></Tabs>
   );
 
   return (
-    <Layout title={i18nText("ui:m_e2442b5dd37ddc7b11e6")} headerAction={tabSelector}><Box sx={{ p: 3 }}>{/* Configure Tab */}{tabValue === 0 && (
+    <Box sx={{ minWidth: 0 }}><Box sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>{tabSelector}</Box>{/* Configure Tab */}{tabValue === 0 && (
           <Box><Box sx={{ mb: 3, display: 'flex', gap: 2 }}><Button variant="contained"
                 startIcon={<SaveIcon />}
                 onClick={handleSaveConfig}
@@ -328,14 +327,13 @@ export default function Harvesters() {
                 {i18nText("ui:m_b617272e2b94c43ecd5c")}
               </Button><Button variant="outlined"
                 startIcon={<RefreshIcon />}
-                onClick={() => mutateConfig()}
-                data-learn={i18nText("ui:m_785179cbe7f2be4602dc")}>
+                onClick={() => mutateConfig()}>
                 {i18nText("ui:m_968e965258fb0c0320c3")}
               </Button></Box><Grid container spacing={2}>{config.harvesters.map((harvester) => (
                 <Grid item xs={12} key={harvester.name}><Card><CardContent sx={{ 
                         cursor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'pointer' : 'default',
                         '&:hover': {
-                          bgcolor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'action.hover' : 'transparent',
+                          bgcolor: harvester.parameters && Object.keys(harvester.parameters).length > 0 ? 'action.hover' : 'transparent'
                         },
                       }}
                       onClick={() => {
@@ -347,10 +345,9 @@ export default function Harvesters() {
                                   e.stopPropagation();
                                   handleToggleHarvester(harvester.name);
                                 }}
-                                onClick={(e) => e.stopPropagation()}
-                                data-learn={i18nText("ui:m_153cd8a880e5249a8fc2")} />}
+                                onClick={(e) => e.stopPropagation()} />}
                             label={<Typography variant="h6">{harvester.name}</Typography>}
-                            onClick={(e) => e.stopPropagation()} /><Typography variant="body2" color="text.secondary">{metadataText(harvester, "description")}</Typography></Box><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><IconButton data-learn={i18nText("ui:m_2a638f54fa2f3c708730")}
+                            onClick={(e) => e.stopPropagation()} /><Typography variant="body2" color="text.secondary">{metadataText(harvester, "description")}</Typography></Box><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><IconButton
                             size="small"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -361,16 +358,15 @@ export default function Harvesters() {
                             <Chip label={expandedHarvester === harvester.name ? i18nText("ui:m_018818ff509419cdc48f") : i18nText("ui:m_98baf5dad281a649b811")}
                               size="small"
                               variant="outlined"
-                              icon={expandedHarvester === harvester.name ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                              data-learn={i18nText("ui:m_218c43b671a631ca9fdd")} />
+                              icon={expandedHarvester === harvester.name ? <ExpandLessIcon /> : <ExpandMoreIcon />} />
                           )}</Box></Box><Box sx={{ display: 'flex', gap: 2, mb: 2 }}
-                        onClick={(e) => e.stopPropagation()}><TextField label={i18nText("ui:m_b3e29ec6818ddd1de87d")}
+                        onClick={(e) => e.stopPropagation()}><TextField label={i18nText("ui:m_243c37dc66fb95257246")}
                           value={harvester.ports.join(', ')}
                           onChange={(e) => handlePortsChange(harvester.name, e.target.value)}
                           fullWidth
                           size="small"
                           disabled={!harvester.enabled}
-                          data-learn={i18nText("ui:m_b5b5807c3e3eaabcf173")} /></Box><Collapse in={expandedHarvester === harvester.name}><Box sx={{ mt: 2, p: 2, bgcolor: 'background.default', borderRadius: 1 }}
+                          helperText={i18nText("ui:m_2d8b2020bf966af58a61")} /></Box><Collapse in={expandedHarvester === harvester.name}><Box sx={{ mt: 2, p: 2, bgcolor: 'background.default', borderRadius: 1 }}
                           onClick={(e) => e.stopPropagation()}><Typography variant="subtitle2" gutterBottom>
                             {i18nText("ui:m_d9c69a067ca68ac70522")}
                           </Typography>{harvester.parameters && Object.keys(harvester.parameters).length > 0 ? (
@@ -383,45 +379,39 @@ export default function Harvesters() {
                                 size="small"
                                 sx={{ mb: 2 }}
                                 disabled={!harvester.enabled}
-                                helperText={Array.isArray(value) ? i18nText("ui:m_51a72a4c933bf8272859") : ''} />
+                                helperText={Array.isArray(value) ? i18nText("ui:m_2d8b2020bf966af58a61") : ''} />
                             ))
                           ) : (
                             <Typography variant="body2" color="text.secondary">
-                              {i18nText("ui:m_88abec48c819b7f3e5e9")}
+                              {i18nText("ui:m_13d3330ae294809eb995")}
                             </Typography>
                           )}</Box></Collapse></CardContent></Card></Grid>
               ))}</Grid></Box>
         )}{/* Presets Tab */}{tabValue === 1 && (
           <Box><Box sx={{ mb: 3, display: 'flex', gap: 2, flexWrap: 'wrap' }}><Button variant="contained"
                 startIcon={<SaveIcon />}
-                onClick={() => setSavePresetDialogOpen(true)}
-                data-learn={i18nText("ui:m_cc8fb5fd1e07e191fbc3")}>
+                onClick={() => setSavePresetDialogOpen(true)}>
                 {i18nText("ui:m_458a67b5665a3f05b4f2")}
               </Button><Button variant="outlined"
                 startIcon={<FileUploadIcon />}
-                onClick={() => setUploadDialogOpen(true)}
-                data-learn={i18nText("ui:m_62a4e468604cd2dfb1cb")}>
+                onClick={() => setUploadDialogOpen(true)}>
                 {i18nText("ui:m_38162fad63316cde8945")}
               </Button><FormControl variant="outlined" size="small" sx={{ minWidth: 200 }}><InputLabel>{i18nText("ui:m_3f437c17f859ea9e5f59")}</InputLabel><Select value={selectedPreset}
                   onChange={(e) => setSelectedPreset(e.target.value)}
-                  label={i18nText("ui:m_3f437c17f859ea9e5f59")}
-                  data-learn={i18nText("ui:m_63a185172100875b8160")}><MenuItem value="">
+                  label={i18nText("ui:m_3f437c17f859ea9e5f59")}><MenuItem value="">
                     {i18nRichText("ui:m_cd4faa72a1e95a4f6646", { tag0: (chunks: import('react').ReactNode[]) => <em>{chunks}</em> })}
                   </MenuItem>{presetsData?.presets.map((preset) => (
                     <MenuItem key={preset.name} value={preset.name}>{preset.name}</MenuItem>
                   ))}</Select></FormControl><Button variant="contained"
                 onClick={handleLoadPreset}
-                disabled={!selectedPreset}
-                data-learn={i18nText("ui:m_9ea7a3532a015efad13a")}>
+                disabled={!selectedPreset}>
                 {i18nText("ui:m_1b14081bb43e75a26c36")}
               </Button></Box><TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>{i18nRichText("ui:m_59199fd72f93edc668a9", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</TableCell><TableCell>{i18nRichText("ui:m_055b4c5cb3abb7dceac0", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</TableCell><TableCell>{i18nRichText("ui:m_1b4640b3609487eb9907", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</TableCell><TableCell>{i18nRichText("ui:m_3bbafe2c2d010ec8fed7", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</TableCell><TableCell align="right">{i18nRichText("ui:m_1df8def1c6510bcea102", { tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong> })}</TableCell></TableRow></TableHead><TableBody>{presetsData?.presets && presetsData.presets.length > 0 ? (
                     presetsData.presets.map((preset) => (
                       <TableRow key={preset.name} hover><TableCell>{preset.name}</TableCell><TableCell>{suppliedMetadataText(preset, "description")}</TableCell><TableCell>{preset.harvester_count}</TableCell><TableCell>{new Date(preset.modified_at).toLocaleDateString(getUILocale())}</TableCell><TableCell align="right"><Tooltip title={i18nText("ui:m_5f1c36a45f9be850c2ff")}><IconButton size="small"
-                              onClick={() => handleDownloadPreset(preset.name)}
-                              data-learn={i18nText("ui:m_072bdbc647eb8bca5d52")}><FileDownloadIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_c1be408539d8c22dfb4a")}><IconButton size="small"
+                              onClick={() => handleDownloadPreset(preset.name)}><FileDownloadIcon /></IconButton></Tooltip><Tooltip title={i18nText("ui:m_c1be408539d8c22dfb4a")}><IconButton size="small"
                               color="error"
-                              onClick={() => handleDeletePreset(preset.name)}
-                              data-learn={i18nText("ui:m_4905d2cc8524531d235b")}><DeleteIcon /></IconButton></Tooltip></TableCell></TableRow>
+                              onClick={() => handleDeletePreset(preset.name)}><DeleteIcon /></IconButton></Tooltip></TableCell></TableRow>
                     ))
                   ) : (
                     <TableRow><TableCell colSpan={5} align="center"><Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
@@ -448,6 +438,10 @@ export default function Harvesters() {
               {i18nText("ui:m_7f177ccee7151e5c9275")}
             </Button></DialogActions></Dialog>{/* Snackbar */}<Snackbar open={snackbar.open}
           autoHideDuration={6000}
-          onClose={() => setSnackbar({ ...snackbar, open: false })}><Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity}>{i18nRenderText(snackbar.message)}</Alert></Snackbar></Box></Layout>
+          onClose={() => setSnackbar({ ...snackbar, open: false })}><Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity}>{i18nRenderText(snackbar.message)}</Alert></Snackbar></Box>
   );
+}
+
+export default function HarvestersPage() {
+  return <Layout title={i18nText("ui:m_2f80516d3bda9272bf5b")}><HarvestersPanel /></Layout>;
 }

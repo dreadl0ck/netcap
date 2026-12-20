@@ -79,6 +79,7 @@ func (f *tlsRecordFramer) emitHello(message []byte) {
 	default:
 		return
 	}
+	types.AttachProtocolEvidence(record, c.ProtocolEvidence())
 	if err := d.Writer.Write(record); err != nil {
 		tlsLog.Error("writing TLS hello", zap.Error(err))
 	} else {

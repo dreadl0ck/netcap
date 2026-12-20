@@ -110,3 +110,48 @@ func TestHTTPHeaderCannotMatchBodyOrOverrideRuleID(t *testing.T) {
 		t.Fatal("rule ID overwritten")
 	}
 }
+
+func TestUserServiceSignaturesApplyAtDecoderStart(t *testing.T) {
+	oldRoot, oldWriter, oldEngine := resolvers.ConfigRootPath, signatureWarningWriter, signatureEngine.Load()
+	oldInventory := signatureInventory.Load()
+	resolvers.ConfigRootPath = t.TempDir()
+	t.Setenv("NC_ENRICHMENT_ROOT", t.TempDir())
+	var warnings bytes.Buffer
+	signatureWarningWriter = &warnings
+	t.Cleanup(func() {
+		resolvers.ConfigRootPath = oldRoot
+		signatureWarningWriter = oldWriter
+		signatureEngine.Store(oldEngine)
+		signatureInventory.Store(oldInventory)
+	})
+	path := filepath.Join(resolvers.ConfigRootPath, servicesignatures.UserFileName)
+	sig := servicesignatures.UserSignature{ID: "lab.redis", Protocol: "redis", Transport: "tcp", Ports: []int{6379}, Pattern: `^\+PONG`, Product: "Redis"}
+	if err := servicesignatures.SaveUser(path, []servicesignatures.UserSignature{sig}); err != nil {
+		t.Fatal(err)
+	}
+	if err := initServiceProbes(); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Service: &types.Service{Protocol: "TCP", Port: 6379}}
+	MatchServiceProbes(s, []byte("+PONG\r\n"))
+	if s.Name != "redis" || s.MatchedProbeID != "lab.redis" || s.Product != "Redis" {
+		t.Fatalf("%+v", s.Service)
+	}
+	if i := SignatureInventory(); len(i.User) != 1 || i.UserWarning != "" {
+		t.Fatalf("%+v", i)
+	}
+	if err := os.WriteFile(path, []byte("invalid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := initServiceProbes(); err != nil {
+		t.Fatal(err)
+	}
+	if i := SignatureInventory(); len(i.User) != 0 || !strings.Contains(i.UserWarning, "user service signatures not loaded") || !strings.Contains(warnings.String(), "user service signatures") {
+		t.Fatalf("%+v", i)
+	}
+	s = &service{Service: &types.Service{Protocol: "TCP", Port: 6379}}
+	MatchServiceProbes(s, []byte("+PONG\r\n"))
+	if s.MatchedProbeID != "" {
+		t.Fatal("invalid user file still matched")
+	}
+}

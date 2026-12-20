@@ -14,10 +14,10 @@ More workers do not always give more throughput. Disk, parsing, native analyzers
 | Writer buffer: 64 KiB                       | Per decoder writer; not total process memory                                                                                               |
 | Reassembly maximum buffered size: 10 MiB    | Per stream direction; zero means unlimited                                                                                                 |
 | Out-of-order page pressure thresholds: zero | Per worker/connection; unlimited unless set                                                                                                |
-| Retained TCP payload: 64 MiB                 | `-max-retained-tcp-bytes` limits resident reader payload, including backing-store materialization, across all workers; zero is unlimited. |
+| Retained TCP payload: 64 MiB                 | `-max-retained-tcp-bytes` limits resident reader payload, including backing-store materialization, across all workers; zero is unlimited; the capture default is 1 GiB, which degrades affected flows (exit 2) instead of aborting. |
 | Retained reassembly pages: 32 MiB            | `-max-retained-reassembly-bytes` limits allocated TCP page payload and metadata across all workers; zero is unlimited. |
 | TCP state: 64 MiB                           | `-max-retained-tcp-state-bytes` counts parser storage, backing-reader materialization and pool/connection credits; zero is unlimited. |
-| Encoded capture state: 32 MiB             | `-max-aggregate-state-bytes` bounds the resident Connection/Host/DeviceProfile/Service/Software/UDP/network cache and vulnerability/exploit deduplication keys, with excess state on disk; zero selects the in-memory implementation. |
+| Encoded capture state: 96 MiB             | `-max-aggregate-state-bytes` bounds the resident Connection/Host/DeviceProfile/Service/Software/UDP/network cache and vulnerability/exploit deduplication keys, with excess state on disk; zero selects the in-memory implementation. |
 | DPI automatic contexts                      | Up to 8; separate from protocol workers                                                                                                    |
 | Evidence index                              | 64 MiB of accounted storage plus record and link limits                                                                                    |
 | Optional packet retention                   | Default 32 MiB segments / 512 MiB retained                                                                                                 |
@@ -65,15 +65,15 @@ These are three separate storage limits. Together they do not add up to a 192 Mi
 
 ## Spill aggregate audit state
 
-`-max-aggregate-state-bytes` defaults to 33,554,432 bytes in the CLI. Connection,
+`-max-aggregate-state-bytes` defaults to 100,663,296 bytes (96 MiB) in the CLI. Connection,
 Host, DeviceProfile, Service and Software state use a private SQLite scratch file. Port/SNI counters,
 profile labels, contacts, service/software-flow membership and deferred-DPI samples are separate records, so an
 update does not rewrite an ever-growing aggregate.
 
 | Property | Contract |
 | --- | --- |
-| Cache | Encoded values, keys and 256 bytes per entry; at most 4,096 entries. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes |
-| Other memory | SQLite has a separate 1 MiB page cache and 16 KiB pages. Decoded output records, codec scratch and TCP reassembly are outside this limit |
+| Cache | Encoded values, keys and 256 bytes per entry. State that fits the limit never touches the file (`diskReads`/`diskWrites` stay 0); the first eviction writes the dirty state once in key order and turns the cache into a write-back layer of at most 4,096 entries over the file. `AggregateStateHealth.json` records the limit, peak, disk reads/writes, evictions and database bytes. The 96 MiB default holds the nodpi state of the MAC floods sec-macof (58 MB) and macflood_13k (56 MB) and of 30,000 connections with an unfilled gap each (ooo30k, 82 MB); with DPI, macflood_13k reaches 140 MB and ooo30k 340 MB, and both spill |
+| Other memory | SQLite's page cache target is half the configured limit (1–64 MiB, 16 KiB pages). Stores of at least 8 MiB use a lookup filter after spilling (one quarter of the limit, capped at 32 MiB). These, decoded records, codec scratch and TCP reassembly are outside the encoded-state limit. |
 | User-agent cache | `LookupUserAgent` bounds the shared HTTP/mail result cache to 1 MiB of encoded results, keys and 256 bytes per entry, with at most 4,096 entries. Eviction reparses without dropping observations; uap-go's three ARC caches are separately configured with `CacheSize: 1024` and remain outside this byte budget |
 | Scratch lifecycle | `.netcap-aggregate-*.sqlite` uses mode `0600` on POSIX and the output directory's inherited ACL on Windows; normal cleanup removes it. It is not a restart/recovery log |
 | Failure | Storage errors cancel capture, propagate as capture errors and prevent `audit-output-ready.json`; a failed write never falls back to discarding aggregate state |
@@ -83,6 +83,29 @@ update does not rewrite an ever-growing aggregate.
 for 1,500 generated UDP flows with the in-memory path and a 2 KiB cache, using
 1 and 4 workers. `TestSpilledConnectionsMatchMemoryAcrossEvictionAndTupleReuse`
 also checks repeated snapshots, reused tuples and late packets.
+
+On a 162 MB capture (329,168 packets, 17,931 observations, Connection only, with
+`-connection-prefix 30 -connection-statistics`, Apple M-series, nodpi), the
+limit trades memory for time. All three runs wrote byte-identical Connection
+records.
+
+| Limit | Wall time | Peak RSS | Evictions | Spill file |
+| --- | --- | --- | --- | --- |
+| 0 (memory) | 1.80 s | 863 MB | 0 | none |
+| 4 MiB | 5.21 s | 360 MB | 64,876 | 188 MB |
+| 96 MiB default | 9.17 s | 524 MB | 119,714 | 185 MB |
+
+The default ran slower than 4 MiB and recorded 1.8 times as many evictions.
+These are single runs, so treat the times as rough.
+
+| Offline workload | Admitted packets | Wall time | Peak RSS |
+| --- | ---: | ---: | ---: |
+| 1.80 GB MACCDC, packet-only protocol evidence, 32 MiB aggregate budget | 10,000,000 | 211 s | 374 MiB |
+| 330 MB Thursday, stream reassembly plus protocol evidence and DeviceProfile snapshots, 96 MiB aggregate budget | 782,254 | 34.4 s | 936 MiB |
+| 1.80 GB MACCDC, stream reassembly plus protocol evidence and DeviceProfile snapshots every million packets, 96 MiB aggregate budget | 10,000,000 | 551.48 s | 1,817 MiB |
+
+All three runs reported zero queue drops. The full-stream replay met the 620 s
+target on a quiet machine. A run under heavy load timed out after 1,000 s.
 
 `TestStoredHostsPreserveNativeDPI` and `TestStoredDevicesPreserveNativeDPI`
 compare native-DPI snapshots with the in-memory path. Deferred samples preserve

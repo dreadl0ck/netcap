@@ -106,7 +106,8 @@ func TestSYNScanHeapProfile(t *testing.T) {
 	if state := c.config.DecoderConfig.AggregateStore; state != nil {
 		health := state.Health()
 		t.Logf("aggregate store: %+v", health)
-		if health.PeakBytes > health.LimitBytes || count > 4096 && health.DiskWrites == 0 {
+		// State spills only once it outgrows the byte budget.
+		if health.PeakBytes > health.LimitBytes || health.Evictions > 0 && health.DiskWrites == 0 {
 			t.Fatal("aggregate state did not spill within its cache bound", health)
 		}
 	}

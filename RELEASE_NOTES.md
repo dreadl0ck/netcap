@@ -1,3 +1,172 @@
+## v0.17.2 — Linux builds with stream evidence and numerical exports
+
+Includes the v0.17.0 and v0.17.1 changes and the S2 license notice. Use [the dataset capture configuration](https://github.com/dreadl0ck/netcap/blob/v0.17.2/docs/database-updates.md#dataset-capture) for enrichment, causal checkpoints and protocol links.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.25...v0.17.2
+
+## v0.17.1 — stream evidence and numerical protocol exports
+
+`-protocol-evidence` adds Connection parents to RDP, FTP, SMTP, Kerberos, DNP3, S7Comm and BACnetIP. A TCP decoder that completes during packet admission records the triggering input ordinal. EOF and deferred records remain `capture-final`.
+
+Numerical protobuf captures can include HTTP, SSH, Modbus, TLSClientHello, TLSServerHello and SMB. See [dataset configuration](docs/database-updates.md#dataset-capture).
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.17.0...v0.17.1
+
+## v0.17.0 — connection lifecycle, timing, HTTP exchange identity and shareable numerical records
+
+| Area | Change |
+| --- | --- |
+| Large captures | Compressed TCP control state, batched spill reads and a bounded lookup filter reduce scratch I/O. A 10-million-packet full-stream replay with device snapshots finished in 551 s with zero queue drops. See [memory limits and timings](docs/workers.md). |
+| HTTP alert volume | Empty and short user agents and HTTP/1.0 usage group by client, destination, port and host for one hour. Short user agents also group by value. Offline replay retains counts and first/last times. On Neris the three rules produced 48 alerts instead of 90. |
+| Connection lifecycle | `Connection.Lifecycle` records SYN, SYN-ACK, handshake ACK, midstream starts, FIN and RST per side, sequence regressions and gaps, late packets, and what decided the client (`DirectionSource`, `DirectionChanges`). A SYN or SYN-ACK now fixes the direction: an earlier-timestamped reply no longer makes the server `SrcIP`. This changed 26 of 135,302 observations in the 4SICS 151021 capture and none in four others. |
+| Timing | `Connection.Timing` gives SYN→SYN-ACK, SYN-ACK→ACK, ClientHello→ServerHello, first payload→response and largest idle gap in every build. Each value has a state (`measured`, `pending`, `missing-peer`, `midstream`, `unobserved`, `not-tcp`, `invalid-clock`, `approximate`), so a missing value is not reported as zero. JA4L fingerprints still need the `ja4plus` tag. |
+| Duration | `Activity.ProductiveDurationNS` (`zeek-closed-v1`) excludes packets after both FINs or more than 5 s after the first RST. It matched Zeek 9.0.2 within 1 µs on 237 of 238, 208 of 211 and 70 of 93 TCP connections in three test captures; 22 of the 27 mismatches are connections Zeek splits. `Activity` also records input ordinals, first/last payload per side and `TerminationReason`. |
+| Offline snapshots | `-connection-snapshot-interval` and `-connection-snapshot-packets` write changed Connection records at capture-time or packet-count boundaries. `Connection.Checkpoint` records the input ordinal, reason and final flag. Output is the same with 1, 4 and 16 workers, in memory and spilled. |
+| Packet prefixes and statistics | `-connection-prefix N` (at most 64) adds the first N packets of each observation; `-connection-statistics` adds per-direction size and gap statistics, bursts and idle periods in fixed memory. On the 2017-09-19 exercise capture all 335 observations matched TShark. |
+| Numerical profile | `-observation-profile numerical` supports Connection, UDP DNS, NTP, UDP ENIP discovery and DeviceProfile snapshots. It keeps allowlisted fields and uses run-scoped `anon:` pseudonyms for addresses and IDs, including parent IDs. |
+| Audit stages | `audit-output-stages.json` version 2 lists every compiled decoder with `enabled`, `initialized` and `initError`. A decoder that failed to initialize, a write after its writer closed, or a count mismatch marks the stage `partial`. Each stage reports attempted, accepted, failed and dropped writes. |
+| Errors | A failed Connection write or flush now fails the capture and prevents `audit-output-ready.json`; it used to exit the process or be dropped. |
+| MCP paging | Finalized, verified Connection archives have a 128 MiB decoded scan budget. The 200,000-observation fixture can be queried at offsets 0, 150,000 and 199,500 with default, ascending, descending and storage order. |
+| Device profiles | Repeated, consistent browser Windows NT claims from a locally bound client can supply a fallback Windows release. Stronger evidence takes precedence, and the profile labels the result as a browser claim. |
+| Attribution | `net investigate related -coverage` counts per record type how many records lie in exactly one, several or no Connection observation. `-summaries` aggregates DNS, HTTP, TLS, SSH, SMB, Modbus and MQTT-SN records per owning observation and counts the rest as unattributed. |
+| Rules | PROFINET CM/RTM require an ephemeral source port, so DNS answers to ports 34963/34964 no longer raise critical alerts. New threshold rules detect SMB logon-failure brute force, RDP brute force without SYNs, short-label DNS TXT tunnelling and zero-payload UDP floods. Ubuntu and GNOME connectivity checks no longer raise Empty User Agent or DNS Large Response. `make alert-budgets` passes. |
+| HTTP exchanges | Opt-in `-http-exchange-ids` on `net capture` and `net proxy`. Capture assigns each HTTP exchange a producer-scoped `ExchangeID` and the owning `ParentObservationID`; HTTP/1 interim responses and HTTP/2 stream updates keep the ID. `CaptureSequence` orders HTTP and Connection admissions within one `RunID`. The proxy records the inbound exchange and each explicit upstream attempt, including redirects and failures, with `AttemptIndex`, `AttemptOutcome` and transport write callbacks. On the 2017-09-19 capture all 23 HTTP parents match the Connection observation that contains them, with 1 and 4 workers. Default output leaves these fields empty. |
+| Protocol evidence | `-protocol-evidence` adds producer-supplied Connection ownership and availability to supported protocol audits. Packet records and incrementally completed HTTP transactions use source input ordinals. Other stream records are marked available at capture finalization. Connection snapshots carry accepted counts and numerical metrics by record type. SSH records include directional endpoints, and NTP and UDP ENIP discovery records include Community IDs. |
+| Device snapshots | `-device-profile-snapshots` writes scoped MAC and IP endpoint profiles on the offline Connection schedule, with stable IDs, first and last times, directional packet and byte counters, and checkpoint metadata. Routed IP activity has its own profile instead of being assigned to the gateway MAC. |
+| Live follow | `X-Netcap-Follow: connection-proto-v1`, `http-proto-v1` or `http-context-v1` streams compact base64 protobuf records in batches per checkpoint instead of JSON. |
+| WebUI | netcap-ui 0.14.8 replaces stat cards with one bordered summary strip on the dashboard and data pages and drops the header caption. |
+
+The new protobuf fields are ignored by v0.16.25 readers. `CaptureSequence` covers HTTP and Connection only. `-protocol-evidence` adds a common input boundary for packet records, but does not establish a causal order among capture-final records. An exchange that reuses both the tuple and the client ISN is still reassembled only once.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.25...v0.17.0
+
+## v0.16.25 — a data dock, a compact dashboard and severity-first alerts
+
+| Area | Change |
+| --- | --- |
+| Dashboard | The overview drops the LIVE TELEMETRY chip. Security signals are single-row tiles, and the counters and system tiles are smaller, roughly halving their height. |
+| Alerts | Alert groups sort by severity, critical first, by default. |
+| netcap-ui 0.14.7 | Host applications can show the Data pages as a dock instead of the sidebar's Investigation section: once a capture is selected, the pages with results appear as icons at the bottom centre with page name and count on hover, open on Data pages and collapsed to a small indicator elsewhere. Hosts can also show the DB-IP attribution themselves instead of below every page. Behavior has its own icon instead of the Alerts bell. Without these options the WebUI layout is unchanged. |
+
+The capture engine is unchanged from v0.16.24.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.24...v0.16.25
+
+## v0.16.24 — split ClientHellos, deep ordered pages and named Windows releases
+
+| Area | Change |
+| --- | --- |
+| TLS | `Connection.Ja4` and `Sni` come from ClientHellos split across TCP segments, as every hello with a post-quantum key share is, and the sender's `Host` gains the JA4 and SNI. The first hello wins in both builds; JA4L measures from its first segment. On the 20 showcase captures 2,159 Connection JA4s equal tshark and their `TLSClientHello`, with none missing. |
+| Device profiles | `DeviceProfile.OS` names the Windows release a host states in NTLM, SMB1 server NativeOS, NetBIOS browser announcements, `Microsoft-CryptoAPI` user agents or UPnP, instead of the DHCP vendor class `MSFT 5.0`. `Legacy Windows OS Detected` fires again for Windows 2000 to 7 and Server 2003/2008: 3 hosts on the WannaCry showcase, none on The Ultimate PCAP. |
+| MCP | Deep `sort=asc`/`desc` pages of `query_audit_records` hold sort keys rather than records and read the page in a second pass; on 200,000 Connection records offsets 150,000 and 199,500 succeed. `list_connections` waits up to 5 s for a response slot instead of answering 429 at once. |
+| Performance | Aggregate state defaults to 96 MiB (was 32 MiB), which keeps sec-macof (58 MB of state) and ooo30k (82 MB) in memory in nodpi builds. Spilled state no longer scans its cache for each prefix delete: at 32 MiB macflood_13k takes 2.1 s (was 5.2 s) and ooo30k 5.8 s (was 10.6 s) on Darwin arm64. |
+| Findings | HTTP technology inventory is once per server address and product. Rules with `count_suppressed` report the matches their cooldown suppressed: the backconnect finding counts its requests, and DNS beaconing raises one alert per client and hour listing the names. A directory-traversal scan raises one threshold alert per 30 minutes. Credential alerts carry ports. Saved copies of the 50 changed v0.16.23 rules migrate. |
+| Service signatures | Operators can add their own signatures in `service-signatures-user.json`: an RE2 pattern over the first 8 KiB a server sends, optional ports and product/version templates. They are checked before the verified catalogue and recorded in the capture's signature inventory. `POST`/`DELETE /api/service-signatures/user` and `POST /api/service-signatures/test` manage them; service mode refuses writes. |
+| WebUI | Schema labels keep versioned and plural acronyms whole (ICMPv6, DHCPv4, SNIs) in all six locales. netcap-ui 0.14.6 lets a host application replace the sidebar's System section with a Settings button and tabs, and show its own version lines. |
+| Corrections | `-rules` with `-elastic` fails like `-json`. `PPP.HasPPTPHeader` is set only for PPTP's enhanced GRE. Connection records without an aggregate store, and TLSCertificate records, are written in key order. |
+
+The qualification ledger key `recheckV01624` lists the tests; `make recheck-v01624` is the gate. The larger aggregate budget raises peak RSS on ooo30k from 727 to 903 MB; DPI builds peak at 140 MB (macflood_13k) and 340 MB (ooo30k) of state and still spill. `count_suppressed` alerts appear when the replay of their record type finishes; live capture writes them at once, uncounted.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.23...v0.16.24
+
+## v0.16.23 — consistent alerts and stronger showcase findings
+
+| Area | Change |
+| --- | --- |
+| Rule replay | CLI file captures with `--rules` use the service's time-ordered post-capture evaluator. CLI/service counts match by rule, severity and kind on all 20 showcase inputs. Live capture and explicit `capture_time` packs keep inline evaluation. External index runs remove the old one-million-row ordering cap. |
+| DPI | Deferred Host/Device enrichment reads accumulated flow labels instead of advancing live DPI state with copied packets. Evicted flows use private inspection; packet-decoder teardown order is deterministic. |
+| HTTP direction | `HTTP.TCPRole` preserves observed TCP initiation independently of HTTP request direction. A high-severity backconnect finding identifies requests from the TCP responder. Reversing IPv6 flows preserves their identifiers. |
+| Loader findings | High-confidence host-profile check-ins and subsequent binary fetches surface both Hancitor showcases. Encoded-email lure detection accepts alternate PHP paths and query parameters. |
+| Alert volume | HTTP technology inventory is once per server endpoint. Cleartext exposure groups by client/server/service, with a separate many-account finding that omits credential values. Traversal and DNS-beacon findings have explicit cooldowns. Saved stock rules migrate by exact historical metadata. |
+| Tor evidence | Connection records retain BSD-licensed client JA4 and distinguish DPI, certificate and scoped client/JA4/SNI correlation evidence. Tor-associated TLS flows no longer raise SHOUTcast or unrelated port findings. |
+| Audit evidence | The sealed `Alert` stage counts the stored alerts, including network detections. Service post-capture rules republish the stage generation after appending; previously its seal went stale and stage-bound reads failed. |
+| Corrections | `MSFT 5.0` DHCP vendor class alone no longer implies legacy Windows. HTTPS hygiene and secure-WebSocket rules require observed TLS decryption; rule alerts retain endpoint ports. |
+| Capabilities | Analysis settings record JA4+ build availability. Official artifacts still exclude JA4S/JA4X and other separately licensed JA4+ variants; the MCP description now states that boundary. |
+
+For CLI file replay, alerts appear at file completion and require protobuf output; replay failure prevents the ready marker. Local replay scratch is limited to 16 GiB. The replay is a sequential pass after capture: with the stock rules, wall time rose 13% on `download-fast.pcapng` and 21% on the neris capture, while CPU time stayed within 7%. Certificate shape and client-profile correlation remain supporting evidence, not proof of Tor use.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.22...v0.16.23
+
+## v0.16.22 — stable records, sender-only fingerprints and faster aggregate state
+
+| Area | Change |
+| --- | --- |
+| Hosts | Credit TLS ClientHello/ServerHello JA4, JA4S and SNI, DHCP fingerprints and JA4X certificates only to the host that sent them, never to the receiver, broadcast address or relay. |
+| Determinism | Software, Vulnerability and Connection records no longer depend on worker timing: the strongest detector describes a Software record with its earliest timestamp, and CVE/exploit lookups run once at flush. Two runs of a capture now produce identical output. |
+| Performance | Aggregate state stays in memory until it exceeds `--max-aggregate-state-bytes` (32 MiB); captures that fit no longer write to or read from the SQLite scratch file. Spilling teardown over many hosts is no longer quadratic. |
+| Findings | Ignore TCP keep-alive probes for bytes the peer already acknowledged, removing `tcp.overlap-conflict` false positives. Throttle repeated Directory Traversal alerts per client. |
+| Capture input | Decode Frame Relay (and Juniper Frame Relay), Linux ATM CLIP, OpenBSD ENC, GFP, EPON, AX.25 KISS and EBHSCR link types; captures on them complete instead of exiting 3. Unknown Cisco HDLC protocols are payload rather than unsupported. |
+| MCP | `query_audit_records` returns records in time order with an explicit `sort`. `get_session_info` and `wait_for_session` report whether DPI was requested, available and enabled. |
+| WebUI | The service-mode version badge no longer links to the commit. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.21...v0.16.22
+
+## v0.16.21 — correct JA4 fingerprints and quieter findings
+
+| Area | Change |
+| --- | --- |
+| TLS | Use the ClientHello version and JA4 ALPN rules consistently in TCP, QUIC and host records. The 20 showcase captures match tshark on all 2,129 comparable fingerprints. |
+| Findings | Require flow direction for ambiguous port rules, suppress Tor-related port duplicates, and keep repeated scanner and SMTP findings together. Recognize Hancitor-style form check-ins and encoded document links. |
+| Inventory | Keep one inventory row per observed server and service. Attribute passive banner CVE matches to the observed host and preserve MAC endpoints for link-only flows. |
+| MCP | Enable DPI by default in builds that support it. Report partial session coverage and timeline omissions in the affected responses. |
+| Decoders | Name the remaining known SMB1 command codes and report the earliest capture framing error. |
+| Release | Generate a fresh checksum manifest from the final assets and verify published digests. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.20...v0.16.21
+
+## v0.16.20 — runtime notice verification and Go 1.27.5 builds
+
+| Area | Change |
+| --- | --- |
+| Release | Package the verified musl copyright text from the repository without depending on its upstream web server. |
+| Toolchain | Linux release builders and native builds use Go 1.27.5. |
+| Release | Verify copied Linux library provenance against pinned SDK images. |
+| WebUI | HTTP request details show source and destination ports. |
+
+The v0.16.18 and v0.16.19 tags were not published; this release supersedes them.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.17...v0.16.20
+
+## v0.16.19 — Go 1.27.5 builds and analyst fixes
+
+| Area | Change |
+| --- | --- |
+| Toolchain | Built with Go 1.27.5 on every platform, including the Linux release builder images. |
+| Windows | Artifact previews and downloads accept paths joined with backslashes. |
+| Analyst | A refused evidence request shows its reason instead of a generic failure. |
+| WebUI | Keyboard focus stays on evidence controls on the Connections, Domains, Files and Records pages. |
+| Release | Linux DPI libraries are verified against the digest-pinned SDK images they are copied from. |
+| netcap-pro helper | The capture helper is found in an extracted `.deb` and through symlinked executables. |
+
+`v0.16.18` was tagged but never published; this release replaces it.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.17...v0.16.19
+
+## v0.16.17 — tabbed connection details and steadier navigation
+
+| Area | Change |
+| --- | --- |
+| Connections | Expanded connections show Overview, Traffic, Applications, Hosts and Evidence tabs. Actions stay visible above the tabs, and Traffic Statistics spans the full width. |
+| Services | The endpoint card uses the full width when no identity details sit beside it; long binary banners no longer widen it. |
+| Navigation | The Data menu stays open while moving between Data pages, including Behavior and pages added by host applications. |
+| Charts | Charts no longer flash white while loading: frames stay hidden over the page background until ready, and chart documents paint the theme background first. |
+| netcap-ui 0.14.3 | Devices gains a row-actions slot, matching Connections, Hosts and Services. |
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.16...v0.16.17
+
+## v0.16.16 — restore the WebUI dashboard and capture views
+
+| Area | Change |
+| --- | --- |
+| Traffic overview | **All PCAPs** again shows aggregate totals and charts on first visit. Direct capture links retain their selection. |
+| Data pages | Hosts, Devices, Connections, HTTP, Services and other inventories load records for the selected capture. Visitor isolation is preserved. |
+| Capture review | Audit Records keeps one capture selector. Alerts and Files drop the page-level diagnostics; detailed evidence remains available. |
+| MCP alert groups | A change to an alert outside the capped preview now invalidates the group pagination token. |
+
+Release preflight now requires `make try-webui`, which tests the browser against an embedded service build with two local captures. User-visible WebUI changes require explicit maintainer approval.
+
+Full changes: https://github.com/dreadl0ck/netcap/compare/v0.16.15...v0.16.16
+
 ## v0.16.15 — clearer findings and isolated showcase sessions
 
 | Area | Change |

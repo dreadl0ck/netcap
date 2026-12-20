@@ -65,8 +65,8 @@ Tool responses are capped at 256 KiB. When a response is cut off, page through t
 | Snapshot-safe traffic rankings | `query_flows`; exact `startNs` / `endNs` strings, cumulative snapshot reconciliation, source hash required on subsequent pages |
 | Exported flow observations | `query_flow_exports`; explicit exporter, format, domain and time scope; sampling is not silently scaled |
 | Direct UDP flow collection | `flow_receiver`: start → status → stop → query → delete; owned loopback listener, duration 1–300 s and post-datagram byte guard, native collection health and source hashes |
-| Timeline | `get_timeline_meta` → `query_timeline_events` / `get_timeline_buckets`; preserve generation and pagination cursors. `truncated` means records are not indexed (event cap or `skippedRecords` over 16 MiB); `metadataTruncated` means host, Community ID and search filters undercount `eventsMissingMetadata` events, and filtered responses then list `limitations` |
-| Busy backends | Admission refusals end in `; retry_after_ms=N` (HTTP 429/503 carry `Retry-After`); back off and retry. 413 and 507 are not retryable |
+| Timeline | `get_timeline_meta` → `query_timeline_events` / `get_timeline_buckets`; preserve generation and pagination cursors. `truncated` means some records were not indexed. Event and bucket responses list affected tracks under `limitations`, even without filters. Filtered responses also report gaps in endpoint or Community ID metadata |
+| Busy backends | Admission refusals end in `; retry_after_ms=N` (HTTP 429/503 carry `Retry-After`); back off and retry. 413 and 507 are not retryable. Connection inventory requests (`list_connections`) queue up to 5 s for one of 4 response slots before 429 |
 | Related and exact evidence | `get_related_evidence` for qualified links; existing analyst binding/catalogue/occurrence tools for content-bound resolution |
 | Host identity and context | `list_hosts` preserves the backend identity report; `get_behavior`, `get_asset_context`, `get_behavior_topology` expose learned context |
 | Detection coverage | `get_network_detection`, `get_behavior_health`, `list_alerts`; missing reports are errors, not no-match results |
@@ -88,7 +88,7 @@ Tool responses are capped at 256 KiB. When a response is cut off, page through t
 | Signed sensor bundles | `get_operator_bindings` → `sensor_bundle` seal/export/import/list/prune; fixed startup-enrolled identity/key/namespace/retention, native `SensorImportScope` verification |
 | Durable alert delivery | `alert_delivery` enqueue → status → deliver/retry by stable `delivery_id`; fixed startup endpoint/token/outbox binding and native durable idempotency receipts |
 
-`ingest_pcap` rejects formerly ineffective per-upload `dpi`, `bpf`, `include_decoders` and `exclude_decoders` arguments before uploading. Configure before admission; DPI is available through `--dpi` or `set_analysis_settings` when the build supports it.
+`ingest_pcap` rejects per-upload `dpi`, `bpf`, `include_decoders` and `exclude_decoders` arguments. Standalone `net mcp` defaults to DPI on when supported. Use `--dpi=false` to opt out and `get_analysis_config` to confirm the setting used by a run.
 
 ### Bounded capture settings
 
@@ -98,7 +98,7 @@ Tool responses are capped at 256 KiB. When a response is cut off, page through t
 net mcp --pcap /captures/office.pcap --retain-packets \
   --packet-segment-mb 32 --packet-retention-mb 512 \
   --max-retained-tcp-mb 64 --max-retained-reassembly-mb 256 \
-  --max-retained-tcp-state-mb 64 --max-aggregate-state-mb 32 \
+  --max-retained-tcp-state-mb 64 --max-aggregate-state-mb 96 \
   --incremental-http --capture-time-idle-expiry \
   --flow-exports --dns-resolution-context --behavior
 ```
@@ -109,7 +109,7 @@ net mcp --pcap /captures/office.pcap --retain-packets \
 | Copied TCP reader payload across workers | 64 MiB, range 1–1024 MiB; exhaustion aborts capture |
 | Aggregate TCP reassembly pages | 256 MiB, range 1–4096 MiB; excludes parser state and RSS |
 | TCP parser state | 64 MiB, range 1–1024 MiB |
-| Aggregate connection/flow state | 32 MiB, range 1–1024 MiB; excess state spills to scratch storage |
+| Aggregate connection/flow state | 96 MiB, range 1–1024 MiB; excess state spills to scratch storage |
 | Incremental HTTP / capture-time expiry | Disabled unless explicitly enabled; incremental HTTP/1 requires an observed handshake |
 | Behavioral monitoring | `--behavior` and the shared `--behavior-*` capture flags; baseline decisions remain explicit `change_behavior` calls |
 | Industrial protocol context | `--modbus-rtu-endpoints` destination allowlist; `--dnp3-point-map` CSV path |

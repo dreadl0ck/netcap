@@ -22,7 +22,7 @@ func TestPartialAuditQueryPreservesQualificationAndBoundContinuation(t *testing.
 			t.Errorf("partial selector not forwarded: %s", r.URL)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: record\ndata: {\"SrcIP\":\"192.0.2.2\"}\n\nevent: complete\ndata: {\"total\":2,\"scanned\":2,\"count\":1,\"coverage\":\"partial\",\"coverageReason\":\"input gap\",\"stage\":\"aggregate\",\"runId\":\"run-A\",\"stageGeneration\":\""+generation+"\",\"queryGeneration\":\"query-A\",\"partialAdmission\":true}\n\n")
+		io.WriteString(w, "event: record\ndata: {\"SrcIP\":\"192.0.2.2\"}\n\nevent: complete\ndata: {\"total\":2,\"scanned\":2,\"count\":1,\"coverage\":\"partial\",\"coverageReason\":\"input gap\",\"stage\":\"aggregate\",\"runId\":\"run-A\",\"stageGeneration\":\""+generation+"\",\"queryGeneration\":\"query-A\",\"partialAdmission\":true,\"order\":\"asc\"}\n\n")
 	}))
 	defer ts.Close()
 	s, err := New(Options{BaseURL: ts.URL})
@@ -57,7 +57,7 @@ func TestPartialAuditQueryPreservesQualificationAndBoundContinuation(t *testing.
 func TestPartialAuditQueryRejectsUnqualifiedBackendSuccess(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"scanned\":0,\"count\":0}\n\n")
+		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"scanned\":0,\"count\":0,\"order\":\"asc\"}\n\n")
 	}))
 	defer ts.Close()
 	s, err := New(Options{BaseURL: ts.URL})

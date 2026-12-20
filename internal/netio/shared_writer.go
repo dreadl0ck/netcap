@@ -61,6 +61,31 @@ type sharedWriter struct {
 	closed       atomic.Bool
 	key          string // registry key (file path)
 	localRecords int64  // records written by this instance (atomic)
+	attempted    atomic.Int64
+	failed       atomic.Int64
+	dropped      atomic.Int64 // Writes after close; silently discarded before accounting existed.
+}
+
+// WriteAccounting counts one writer reference's record writes.
+type WriteAccounting struct {
+	Attempted int64 `json:"attempted,string"`
+	Accepted  int64 `json:"accepted,string"`
+	Failed    int64 `json:"failed,string"`
+	Dropped   int64 `json:"dropped,string"`
+}
+
+func (sw *sharedWriter) WriteAccounting() (WriteAccounting, bool) {
+	return WriteAccounting{Attempted: sw.attempted.Load(), Accepted: atomic.LoadInt64(&sw.localRecords), Failed: sw.failed.Load(), Dropped: sw.dropped.Load()}, true
+}
+
+// WriterAccounting reports write counts when w or a wrapper tracks them.
+func WriterAccounting(w AuditRecordWriter) (WriteAccounting, bool) {
+	if reporter, ok := w.(interface {
+		WriteAccounting() (WriteAccounting, bool)
+	}); ok {
+		return reporter.WriteAccounting()
+	}
+	return WriteAccounting{}, false
 }
 
 // getOrCreateWriter returns a shared writer for the given key.
@@ -110,7 +135,9 @@ func (sw *sharedWriter) Error() error {
 
 // Write writes a record through the shared writer.
 func (sw *sharedWriter) Write(msg proto.Message) error {
+	sw.attempted.Add(1)
 	if sw.closed.Load() {
+		sw.dropped.Add(1)
 		return nil
 	}
 	globalWriterRegistry.mu.Lock()
@@ -121,12 +148,15 @@ func (sw *sharedWriter) Write(msg proto.Message) error {
 	globalWriterRegistry.mu.Unlock()
 
 	if entry == nil {
+		sw.dropped.Add(1)
 		return nil // Writer already closed
 	}
 
 	err := entry.writer.Write(msg)
 	if err == nil {
 		atomic.AddInt64(&sw.localRecords, 1)
+	} else {
+		sw.failed.Add(1)
 	}
 	return err
 }

@@ -1,0 +1,63 @@
+# Tracked hosts: one IP per line in iocs/netcap-tracked.txt (NC_IOC_DIR
+# overrides the folder). Matches nothing until the list exists. Each pair
+# alerts at most once per five minutes of capture time.
+rules:
+  - name: Tracked host activity (IPv4)
+    description: IPv4 traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: IPv4
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
+
+  - name: Tracked host activity (IPv6)
+    description: IPv6 traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: IPv6
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
+
+  - name: Tracked host activity (TCP)
+    description: TCP traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: TCP
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
+
+  - name: Tracked host activity (UDP)
+    description: UDP traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: UDP
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
+
+  - name: Tracked host activity (DNS)
+    description: DNS traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: DNS
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300
+
+  - name: Tracked host activity (Connection)
+    description: Connection traffic to or from a host listed in iocs/netcap-tracked.txt
+    type: Connection
+    expression: 'InList(SrcIP, "netcap-tracked.txt") || InList(DstIP, "netcap-tracked.txt")'
+    severity: info
+    tags: ["tracked-host"]
+    enabled: true
+    dedupe_by: [SrcIP, DstIP]
+    dedupe_window: 300

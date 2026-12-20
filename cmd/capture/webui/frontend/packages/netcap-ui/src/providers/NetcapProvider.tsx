@@ -86,6 +86,25 @@ export interface FullscreenAdapter {
   subscribe?(onChange: (fullscreen: boolean) => void): () => void;
 }
 
+/** One Settings tab. `match` lists further routes that select it, such as legacy page paths. */
+export interface SettingsTab {
+  path: string;
+  label: string;
+  match?: string[];
+}
+
+/**
+ * Replaces the sidebar's System section with a footer Settings button and a
+ * tab bar on each listed route. On those routes the app bar shows `label` and
+ * the tab names the section. Labels are message sources or keys.
+ */
+export interface SettingsConfig {
+  label: string;
+  tabs: SettingsTab[];
+  /** Tab that presents the host's legal links and full GeoIP attribution. */
+  licensePath?: string;
+}
+
 /**
  * Main configuration for NetcapProvider
  */
@@ -118,6 +137,37 @@ export interface NetcapConfig {
   fullscreen?: FullscreenAdapter;
   /** Native JSON save dialog; browser hosts use an ordinary download. */
   saveJSON?: (filename: string, data: unknown) => Promise<void>;
+  settings?: SettingsConfig;
+  /** Replaces the drawer footer's version text; receives the engine version. */
+  footerVersion?: (coreVersion: string) => ReactNode;
+  /**
+   * 'dock' removes the sidebar's Data section. Once a capture is selected, the
+   * Data pages with results show as icons at the bottom: open on Data pages,
+   * a small indicator elsewhere. Full-height pages keep the CSS variable
+   * --netcap-dock-inset free and re-measure on the 'netcap:dock-inset' event.
+   */
+  dataNavigation?: 'sidebar' | 'dock';
+  /**
+   * 'host' drops the DB-IP attribution below every page; the host shows
+   * GeoIPAttribution itself. DB-IP requires the per-page link only for web
+   * applications.
+   */
+  geoIPAttribution?: 'pages' | 'host';
+  /** Built-in routes dropped from the sidebar, the Data dock and the Data menu, e.g. '/investigation-evidence'. */
+  hiddenRoutes?: string[];
+  /**
+   * Where Layout shows the title bar capture selector. Default: every route
+   * except System and Settings pages. `false` hides it everywhere.
+   */
+  captureSelector?: false | CaptureSelectorConfig;
+}
+
+/** Route prefixes match the route itself and everything below it. */
+export interface CaptureSelectorConfig {
+  /** 'all' routes, or only these route prefixes. Default: every non-System route. */
+  routes?: 'all' | string[];
+  /** Route prefixes that never show it; wins over `routes`. */
+  hiddenOn?: string[];
 }
 
 /**

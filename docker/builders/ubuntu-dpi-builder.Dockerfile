@@ -40,10 +40,10 @@ RUN apt-get clean && \
 # Install Go, verified against the go.dev release checksum. Unlike the Alpine
 # builders this cannot track patch releases automatically, because the checksum
 # pins one archive: bump the version, checksum and the check below together.
-RUN wget https://go.dev/dl/go1.27.1.linux-amd64.tar.gz && \
-    echo '63d339f0da5ab53635a56f2490a7984dfe12dfcff22ad749f63edaf590168445  go1.27.1.linux-amd64.tar.gz' | sha256sum -c - && \
-    busybox tar -C /usr/local -xzf go1.27.1.linux-amd64.tar.gz && \
-    rm go1.27.1.linux-amd64.tar.gz
+RUN wget https://go.dev/dl/go1.27.5.linux-amd64.tar.gz && \
+    echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go1.27.5.linux-amd64.tar.gz' | sha256sum -c - && \
+    busybox tar -C /usr/local -xzf go1.27.5.linux-amd64.tar.gz && \
+    rm go1.27.5.linux-amd64.tar.gz
 
 # Set Go environment
 ENV PATH="/usr/local/go/bin:${PATH}"
@@ -168,7 +168,7 @@ COPY legal /usr/share/licenses/netcap/
 WORKDIR /workspace
 
 # Verify Go installation
-RUN go version && test "$(go env GOVERSION)" = go1.27.1
+RUN go version && test "$(go env GOVERSION)" = go1.27.5
 
 # Verify libraries are installed
 RUN ldconfig -p | grep -E '(ndpi|trace|proto)'

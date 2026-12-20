@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DashboardChartTile from './DashboardChartTile';
@@ -33,6 +34,18 @@ describe('DashboardChartTile', () => {
     render(<DashboardChartTile chart={chart('a', 0, 0)} editing available onEmptyChange={onEmptyChange} />);
     await waitFor(() => expect(onEmptyChange).toHaveBeenCalledWith('a', true));
     expect(screen.queryByText('Failed to render chart')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chart-empty')).toHaveTextContent('No data available');
+  });
+
+  it('holds the tile with a loading placeholder until data arrives', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    render(<DashboardChartTile chart={chart('a', 0, 0)} editing={false} available />);
+    expect(await screen.findByRole('status', { name: 'Loading…' })).toBeInTheDocument();
+  });
+
+  it('keeps an unavailable record type in place with the empty state', () => {
+    render(<DashboardChartTile chart={chart('a', 0, 0)} editing={false} available={false} />);
+    expect(screen.getByTestId('chart-empty')).toHaveTextContent('No data available');
   });
 
   it('keeps real failures visible', async () => {

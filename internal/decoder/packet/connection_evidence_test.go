@@ -33,6 +33,9 @@ func TestConnectionRepeatedReverseSnapshots(t *testing.T) {
 	for range 3 {
 		connectionDecoder.FlushState(d)
 	}
+	if len(w.records) != 1 {
+		t.Fatalf("unchanged connection rewritten: %d snapshots", len(w.records))
+	}
 	for i, record := range w.records {
 		if record.SrcIP != ip.SrcIP.String() || record.BytesClientToServer != int64(reverse.Metadata().Length) ||
 			record.BytesServerToClient != int64(first.Metadata().Length) || record.MeanWindowSize != 200 {
@@ -66,6 +69,8 @@ func TestConnectionWideCountersAndSnapshotIdentity(t *testing.T) {
 	w := &connectionTestWriter{}
 	d := &Decoder{Writer: w}
 	connectionDecoder.FlushState(d)
+	connectionDecoder.FlushState(d)
+	handlePacket(p)
 	connectionDecoder.FlushState(d)
 	first, last := w.records[0], w.records[1]
 	if first.TotalSize64 != int64(math.MaxInt32-1)+2*int64(p.Metadata().Length) || first.NumPackets64 != int64(math.MaxInt32)+1 ||

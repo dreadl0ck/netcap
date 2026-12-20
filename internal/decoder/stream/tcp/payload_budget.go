@@ -155,10 +155,10 @@ func ConfigureLocalRetainedPayloadBudget(limit int64) error {
 }
 
 // PayloadRetentionError preserves an abort cause until capture finalization resets the factory.
-func PayloadRetentionError() error {
-	StreamFactory.Lock()
-	budget := StreamFactory.payloadBudget
-	StreamFactory.Unlock()
+func (f *connectionFactory) PayloadRetentionError() error {
+	f.Lock()
+	budget := f.payloadBudget
+	f.Unlock()
 	if budget != nil {
 		if failure := budget.failure.Load(); failure != nil {
 			return fmt.Errorf("%w: limit=%d retained=%d requested=%d bytes", ErrRetainedPayloadLimit, budget.limit, failure.used, failure.requested)
@@ -167,10 +167,10 @@ func PayloadRetentionError() error {
 	return nil
 }
 
-func payloadRetentionSnapshot() *PayloadRetentionHealth {
-	StreamFactory.Lock()
-	budget := StreamFactory.payloadBudget
-	StreamFactory.Unlock()
+func (f *connectionFactory) payloadRetentionSnapshot() *PayloadRetentionHealth {
+	f.Lock()
+	budget := f.payloadBudget
+	f.Unlock()
 	if budget == nil {
 		return nil
 	}

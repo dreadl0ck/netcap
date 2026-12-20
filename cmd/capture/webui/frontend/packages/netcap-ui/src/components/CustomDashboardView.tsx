@@ -114,16 +114,6 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
   const [editingChart, setEditingChart] = useState<DashboardChart | null>(null);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
   const [gridRef, gridWidth] = useWidth();
-  const [emptyCharts, setEmptyCharts] = useState<Set<string>>(new Set());
-  const handleEmptyChange = useCallback((chartId: string, empty: boolean) => {
-    setEmptyCharts((prev) => {
-      if (prev.has(chartId) === empty) return prev;
-      const next = new Set(prev);
-      if (empty) next.add(chartId); else next.delete(chartId);
-      return next;
-    });
-  }, []);
-  useEffect(() => { setEmptyCharts(new Set()); }, [scope, dashboardId]);
 
   useEffect(() => {
     if (loaded) {
@@ -235,12 +225,13 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
     );
   }
 
-  const visibleCharts = editing ? dashboard.charts : dashboard.charts.filter((c) => !emptyCharts.has(c.id));
-  const layouts = layoutsFor(visibleCharts, dashboard.gridCols || 12, !editing);
-  const allEmpty = !editing && dashboard.charts.length > 0 && visibleCharts.length === 0;
+  // Every chart keeps its saved place; an empty chart shows a placeholder
+  // rather than disappearing, so tiles never move while data arrives.
+  const visibleCharts = dashboard.charts;
+  const layouts = layoutsFor(visibleCharts, dashboard.gridCols || 12);
 
   return (
-    <Stack spacing={2}><Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>{dashboard.builtin && <Chip label={i18nText("ui:m_222856f4a1d3d163962b")} size="small" color="secondary" />}<Box sx={{ flex: 1 }} />{editing ? (
+    <Stack spacing={1}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{editing && dashboard.builtin && <Chip label={i18nText("ui:m_222856f4a1d3d163962b")} size="small" variant="outlined" />}<Box sx={{ flex: 1 }} />{editing ? (
           <><Button startIcon={<AddIcon />} onClick={openAddChart} variant="outlined">{i18nText("ui:m_9194f7c4d9b324362224")}</Button><Button startIcon={<SaveIcon />}
               onClick={handleSave}
               variant="contained"
@@ -248,19 +239,17 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
                   {i18nText("ui:m_0184294accd8324999a3")}
                 </Button></span></Tooltip></>
         ) : (
-          <Button startIcon={<EditIcon />} onClick={() => setEditing(true)} variant="outlined">{i18nText("ui:m_5ecc9e41cd95e17be85f")}</Button>
+          <Button size="small" startIcon={<EditIcon />} onClick={() => setEditing(true)}>{i18nText("ui:m_5ecc9e41cd95e17be85f")}</Button>
         )}</Box>{i18nRenderText(actionError) && (
         <Alert severity="error" onClose={() => setActionError(null)}>{i18nRenderText(actionError)}</Alert>
       )}{dashboard.charts.length === 0 ? (
         <Alert severity="info">
           {i18nRichText("ui:m_ea6e08062ad503943c79", { arg0: editing ? i18nText("ui:m_dc06c30fa326e402500a") : i18nText("ui:m_361fb95fd5e1a437c3cb") })}
         </Alert>
-      ) : allEmpty ? (
-        <Alert severity="info">{i18nText("ui:m_f90e7cf78f6ea0e0a43a")}</Alert>
       ) : (
         <Box ref={gridRef} sx={{
           minWidth: 0,
-          '& .react-grid-placeholder': { background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', opacity: 0.2, borderRadius: 2 },
+          '& .react-grid-placeholder': { background: '#3b82f6', opacity: 0.2, borderRadius: '10px' },
           '& .react-resizable-handle::after': { borderColor: 'primary.main' },
         }}>{gridWidth > 0 && <Responsive className="layout"
             width={gridWidth}
@@ -269,6 +258,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
             cols={{ lg: dashboard.gridCols || 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
             rowHeight={dashboard.rowHeight || 80}
             margin={[12, 12]}
+            containerPadding={[0, 0]}
             isDraggable={editing && breakpoint === 'lg'}
             isResizable={editing && breakpoint === 'lg'}
             draggableHandle=".dashboard-tile-header"
@@ -280,8 +270,7 @@ export default function CustomDashboardView({ dashboardId, scope, onForkComplete
                   scope={scope}
                   available={availableTypes.length === 0 ? true : availableTypes.includes(c.auditType)}
                   onEdit={openEditChart}
-                  onDelete={handleDeleteChart}
-                  onEmptyChange={handleEmptyChange} /></div>
+                  onDelete={handleDeleteChart} /></div>
             ))}</Responsive>}</Box>
       )}<ChartConfigDialog open={dialogOpen}
         initial={editingChart || undefined}

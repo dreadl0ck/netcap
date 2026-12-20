@@ -21,6 +21,7 @@ package packet
 
 import (
 	"container/heap"
+	"hash/fnv"
 	"log"
 	"net"
 	"slices"
@@ -36,6 +37,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/aggregate"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/types"
 )
@@ -116,6 +118,9 @@ type deviceProfile struct {
 	contactSet    map[string]struct{}
 	contactSample map[string]struct{}
 	contactHeap   contactKeys
+
+	// flushedHash fingerprints the record written by the last live flush.
+	flushedHash uint64
 }
 
 // atomicDeviceProfileMap contains all connections and provides synchronized access.
@@ -164,6 +169,31 @@ func (a *atomicDeviceProfileMap) FindByIP(ip string) *deviceProfile {
 		}
 	}
 	return match
+}
+
+// ApplyOSRelease names the Windows release observed for the device when its OS
+// is missing or only a hint such as the DHCP vendor class "MSFT 5.0".
+func (dp *deviceProfile) ApplyOSRelease(label string) {
+	if dp.storage != nil {
+		DeviceProfiles.operations.RLock()
+		defer DeviceProfiles.operations.RUnlock()
+		if conf != nil && conf.AggregateStore == dp.storage && dp.storageGeneration == DeviceProfiles.generation {
+			_ = dp.storage.Do(func(tx *aggregate.Tx) error {
+				p, found, err := loadDeviceBase(tx, dp.MacAddr)
+				if err != nil || !found || !osrelease.WeakHint(p.OS) {
+					return err
+				}
+				p.OS = label
+				return putDeviceFields(tx, p.DeviceProfile)
+			})
+		}
+		return
+	}
+	dp.Lock()
+	defer dp.Unlock()
+	if osrelease.WeakHint(dp.OS) {
+		dp.OS = label
+	}
 }
 
 // EnrichFromDiscovery merges discovery data into the device profile.
@@ -651,12 +681,7 @@ var deviceProfileDecoder = newAccumulatingPacketDecoder(
 		DeviceProfiles.operations.RLock()
 		defer DeviceProfiles.operations.RUnlock()
 		if conf != nil && conf.AggregateStore != nil {
-			var count int64
-			_ = walkStoredDevices(true, false, func(p *types.DeviceProfile, apps map[string]struct{}) error {
-				d.writeDeviceProfile(p, apps)
-				count++
-				return nil
-			})
+			count, _ := flushChangedStoredDevices(d)
 			return count
 		}
 		var numFlushed int64
@@ -684,8 +709,12 @@ var deviceProfileDecoder = newAccumulatingPacketDecoder(
 			if item.contactHeap != nil {
 				item.Contacts = append(item.Contacts[:0], item.contactHeap...)
 			}
-			d.writeDeviceProfile(item.DeviceProfile, item.applications)
-			numFlushed++
+			prepareDeviceProfile(item.DeviceProfile, item.applications)
+			if hash, ok := deviceProfileHash(item.DeviceProfile); !ok || hash != item.flushedHash {
+				d.writeDeviceProfile(item.DeviceProfile, item.applications)
+				item.flushedHash = hash
+				numFlushed++
+			}
 			item.Unlock()
 		}
 
@@ -701,17 +730,19 @@ func processDeferredDPI(p *deviceProfile) {
 
 	// Process each stream's buffered packets
 	for _, streamBuf := range p.streamBuffers {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range streamBuf.packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol := range dpiResults {
 				p.applications[protocol] = struct{}{}
 			}
 		}
+		replay.Close()
 	}
 
 	// Clear stream buffers after processing to free memory
@@ -727,23 +758,52 @@ func processDeferredDPIWithoutClear(p *deviceProfile) {
 
 	// Process each stream's buffered packets
 	for _, streamBuf := range p.streamBuffers {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range streamBuf.packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol := range dpiResults {
 				p.applications[protocol] = struct{}{}
 			}
 		}
+		replay.Close()
 	}
 	// Note: We do NOT clear stream buffers here to allow continued tracking
 }
 
 // writeDeviceProfile writes the profile.
+// deviceProfileHash fingerprints a prepared profile. The record has no maps,
+// so its encoding is deterministic; zero is reserved for "never flushed".
+func deviceProfileHash(dp *types.DeviceProfile) (uint64, bool) {
+	wire, err := proto.Marshal(dp)
+	if err != nil {
+		return 0, false
+	}
+	h := fnv.New64a()
+	_, _ = h.Write(wire)
+	return h.Sum64() | 1, true
+}
+
 func (d *Decoder) writeDeviceProfile(dp *types.DeviceProfile, apps map[string]struct{}) {
+	prepareDeviceProfile(dp, apps)
+	if conf.ExportMetrics {
+		dp.Inc()
+	}
+
+	atomic.AddInt64(&d.NumRecordsWritten, 1)
+
+	err := d.Writer.Write(dp)
+	if err != nil {
+		log.Fatal("failed to write proto: ", err)
+	}
+}
+
+// prepareDeviceProfile orders a profile's lists and fills Applications as written.
+func prepareDeviceProfile(dp *types.DeviceProfile, apps map[string]struct{}) {
 	sort.Strings(dp.DeviceIPs)
 	sort.Strings(dp.AdvertisedServices)
 	sort.Strings(dp.Contacts)
@@ -759,16 +819,5 @@ func (d *Decoder) writeDeviceProfile(dp *types.DeviceProfile, apps map[string]st
 			dp.Applications = append(dp.Applications, app)
 		}
 		sort.Strings(dp.Applications)
-	}
-
-	if conf.ExportMetrics {
-		dp.Inc()
-	}
-
-	atomic.AddInt64(&d.NumRecordsWritten, 1)
-
-	err := d.Writer.Write(dp)
-	if err != nil {
-		log.Fatal("failed to write proto: ", err)
 	}
 }

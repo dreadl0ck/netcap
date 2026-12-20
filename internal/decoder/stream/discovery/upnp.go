@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 )
 
 // UPnP device types we're interested in
@@ -60,8 +62,10 @@ func upnpExtract(data []byte, ident string, ts time.Time) *DiscoveryResult {
 		return nil
 	}
 
+	release, _ := osrelease.UPnPServer(os)
 	return &DiscoveryResult{
 		DeviceTypes: deviceTypes,
 		OS:          os,
+		Release:     release,
 	}
 }

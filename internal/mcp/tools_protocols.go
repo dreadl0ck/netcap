@@ -27,9 +27,9 @@ func (s *Server) registerProtocolTools() error {
 			"All TLS certificates observed in the session (issuer, subject, sans, validity).",
 			"/api/certificates", []queryArg{qLimit(500), qOffset(), qSearch()}),
 
-		// Fingerprints (JA4/JA4S/JA4SSH)
+		// Fingerprints available in the producer's build.
 		simpleSessionTool(s, "list_fingerprints",
-			"Cryptographic fingerprints (JA4/JA4S/JA4SSH) observed in the session.",
+			"Observed DHCP and TLS fingerprints (JA3, JA3S, JA4). JA4S/JA4SSH and other JA4+ types require an opt-in licensed build; official builds exclude them. get_analysis_config.admittedSettings.ja4plusSupported records availability when known.",
 			"/api/fingerprints", []queryArg{qLimit(500), qOffset(), qSearch()}),
 
 		// Secrets / credentials

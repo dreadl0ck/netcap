@@ -81,7 +81,8 @@ func TestSpilledConnectionsMatchMemoryAcrossEvictionAndTupleReuse(t *testing.T) 
 					t.Fatalf("spilled record %d differs\ngot: %s\nwant: %s", i, got[i], want[i])
 				}
 			}
-			if h := store.Health(); h.PeakBytes > limit || h.DiskWrites == 0 {
+			// 1 MiB holds the fixture, so that store never touches its file.
+			if h := store.Health(); h.PeakBytes > limit || (limit < 1<<20) != (h.DiskWrites > 0) || limit >= 1<<20 && h.DiskReads > 0 {
 				t.Fatal(h)
 			}
 			ResetConnections()

@@ -22,6 +22,7 @@ package packet
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,8 +47,10 @@ import (
 var conf *config.Config
 
 // SetConfig can be used to set a configuration for the package.
-func SetConfig(cfg *config.Config) {
+func SetConfig(cfg *config.Config) *config.Config {
+	previous := conf
 	conf = cfg
+	return previous
 }
 
 var (
@@ -67,7 +70,15 @@ type (
 	Decoder struct {
 
 		// used to keep track of the number of generated audit records
-		NumRecordsWritten int64
+		NumRecordsWritten  int64
+		flushFailure       atomic.Pointer[error]
+		Checkpoint         *types.ConnectionCheckpoint
+		AvailablePacketNS  int64 // Capture time of Checkpoint.AvailableInputPacketOrdinal.
+		ReadProtocolCounts func(string, bool) (*types.ConnectionProtocolCounts, error)
+		// Last scheduled row written by this decoder, used to keep snapshot clocks monotonic.
+		lastEmittedSnapshotAt int64
+		lastEmittedAvailable  uint64
+		deviceSnapshots       *deviceSnapshotState
 
 		// Name of the decoder
 		Name string
@@ -155,21 +166,27 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(c.IncludeDecoders) == "" {
+		// ENIP discovery is explicitly selected; CIP remains the default producer.
+		active = slices.DeleteFunc(active, func(d DecoderAPI) bool { return d == enipDatagramDecoder })
+	}
 
 	var (
 		wg sync.WaitGroup
-		mu sync.Mutex
 	)
 
 	// initialize decoders
-	for _, d := range active {
-
-		// reset decoder stat in case it is reinitialized at runtime.
-		d.(*Decoder).NumRecordsWritten = 0
+	decoders = make([]DecoderAPI, len(active))
+	for i, definition := range active {
+		spec := definition.(*Decoder)
+		d := &Decoder{
+			Name: spec.Name, Type: spec.Type, Description: spec.Description, Icon: spec.Icon,
+			Handler: spec.Handler, PostInit: spec.PostInit, DeInit: spec.DeInit, FlushState: spec.FlushState,
+		}
 
 		wg.Add(1)
 
-		go func(dec DecoderAPI) {
+		go func(i int, dec DecoderAPI) {
 			// Use shared writer to handle potential file sharing across decoders
 			w := netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
 				UnixSocket: c.UnixSocket,
@@ -210,6 +227,7 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 			errInit := dec.PostInitFunc()
 			if errInit != nil {
 				if c.IgnoreDecoderInitErrors {
+					c.InitFailures.Record(dec.GetName(), errInit)
 					fmt.Println("error while initializing", dec.GetName(), "packet decoder:", ansi.Red, errInit, ansi.Reset)
 				} else {
 					log.Fatal(errors.Wrap(errInit, "postinit failed"))
@@ -222,13 +240,10 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 				log.Fatal(errors.Wrap(errInit, "failed to write header for audit record "+dec.GetName()))
 			}
 
-			// append to packet decoders slice
-			mu.Lock()
-			decoders = append(decoders, dec)
-			mu.Unlock()
+			decoders[i] = dec
 
 			wg.Done()
-		}(d)
+		}(i, d)
 	}
 
 	wg.Wait()
@@ -250,11 +265,24 @@ func (pd *Decoder) PostInitFunc() error {
 
 // DeInitFunc is called prior to teardown.
 func (pd *Decoder) DeInitFunc() error {
+	if pd.deviceSnapshots != nil {
+		if err := pd.FlushError(); err != nil {
+			return err
+		}
+		_, err := pd.writeDeviceSnapshots(true)
+		return err
+	}
+	if err := pd.FlushError(); err != nil && pd.Type == types.Type_NC_Connection {
+		return err
+	}
 	if pd.DeInit == nil {
-		return nil
+		return pd.FlushError()
 	}
 
-	return pd.DeInit(pd)
+	if err := pd.DeInit(pd); err != nil {
+		return err
+	}
+	return pd.FlushError()
 }
 
 // GetName returns the name of the decoder.
@@ -289,18 +317,30 @@ func (pd *Decoder) GetDescription() string {
 // this calls the handler function of the decoder
 // and writes the serialized protobuf into the data pipe.
 func (pd *Decoder) Decode(p gopacket.Packet, ctx *types.PacketContext) error {
+	if pd.deviceSnapshots != nil {
+		err := pd.deviceSnapshots.observe(p)
+		pd.recordFlushError(err)
+		return err
+	}
 	// call the Handler function of the decoder
 	record := pd.Handler(p)
 	if record != nil {
 
 		// apply packet context (community ID, IPs, ports) if available
 		if ctx != nil {
+			types.AttachProtocolEvidence(record, ctx.Evidence)
 			if auditRecord, ok := record.(types.AuditRecord); ok {
 				auditRecord.SetPacketContext(ctx)
 			}
 		}
 
-		// increase counter
+		recordForCounts := record
+		if conf.ObservationProfile == ProfileNumerical {
+			record = numericalPacketRecord(record, conf.PseudonymKey)
+			if record == nil {
+				return fmt.Errorf("numerical profile does not support %s", pd.Type)
+			}
+		}
 		atomic.AddInt64(&pd.NumRecordsWritten, 1)
 
 		var err error
@@ -313,6 +353,9 @@ func (pd *Decoder) Decode(p gopacket.Packet, ctx *types.PacketContext) error {
 		}
 		if err != nil {
 			return err
+		}
+		if conf.ProtocolRecordAccepted != nil {
+			conf.ProtocolRecordAccepted(recordForCounts)
 		}
 
 		// export metrics if configured
@@ -370,22 +413,37 @@ func (pd *Decoder) NumRecords() int64 {
 // to periodically make data visible while continuing to track state.
 // Returns the number of records flushed.
 func (pd *Decoder) FlushCurrentState() int64 {
-	if pd.FlushState == nil {
-		// Not an accumulating decoder - just flush the writer buffer
-		if pd.Writer != nil {
-			_ = pd.Writer.Flush()
-		}
+	if pd.FlushError() != nil {
 		return 0
 	}
-
-	numFlushed := pd.FlushState(pd)
-
-	// Flush the writer buffer to make records visible on disk
-	if pd.Writer != nil {
-		_ = pd.Writer.Flush()
+	var numFlushed int64
+	if pd.deviceSnapshots != nil {
+		var err error
+		if pd.Checkpoint != nil {
+			numFlushed, err = pd.writeDeviceSnapshots(false)
+			pd.recordFlushError(err)
+		}
+	} else if pd.FlushState != nil {
+		numFlushed = pd.FlushState(pd)
+	}
+	if pd.Writer != nil && pd.FlushError() == nil {
+		pd.recordFlushError(pd.Writer.Flush())
 	}
 
 	return numFlushed
+}
+
+func (pd *Decoder) recordFlushError(err error) {
+	if err != nil {
+		pd.flushFailure.CompareAndSwap(nil, &err)
+	}
+}
+
+func (pd *Decoder) FlushError() error {
+	if first := pd.flushFailure.Load(); first != nil {
+		return *first
+	}
+	return nil
 }
 
 // writeDeviceProfile writes the profile.

@@ -132,8 +132,10 @@ func decodeCHDLC(data []byte, p gopacket.PacketBuilder) error {
 	case layers.EthernetTypeIPv6:
 		return decodeIPPayload(layer.Payload, p, 6)
 	}
+	// SLARP, OSI, DEC and other types without a decoder: the HDLC header
+	// itself was valid, so the payload is opaque rather than the link.
 	if layer.Protocol.LayerType() == gopacket.LayerTypeZero {
-		return unsupportedLink("unsupported Cisco HDLC protocol 0x%04x", uint16(layer.Protocol))
+		return p.NextDecoder(gopacket.LayerTypePayload)
 	}
 	return p.NextDecoder(layer.Protocol)
 }

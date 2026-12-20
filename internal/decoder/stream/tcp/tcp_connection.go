@@ -72,6 +72,12 @@ func NumSavedTCPConns() int64 {
 // and manage the stream lifecycle
 // this structure has an optimized field order to avoid excessive padding.
 type tcpConnection struct {
+	incrementalConversation *core.ConversationInfo
+	parentID                string
+	parentLost              bool
+	incrementalBoundary     uint64
+	completionOrdinal       uint64
+
 	incremental            core.IncrementalDecoder
 	incrementalDeclined    bool
 	incrementalProbeIndex  int
@@ -308,6 +314,23 @@ func (t *tcpConnection) updateStats(sg reassembly.ScatterGather, skip int, lengt
 }
 
 func (t *tcpConnection) feedData(dir reassembly.TCPFlowDirection, data []byte, ac reassembly.AssemblerContext) {
+	if decoderconfig.Instance != nil && (decoderconfig.Instance.HTTPExchangeIDs || decoderconfig.Instance.ProtocolEvidence) && len(data) > 0 && !t.parentLost {
+		var parent, scope string
+		if c, ok := ac.(interface{ ObservationParent() (string, string) }); ok {
+			parent, scope = c.ObservationParent()
+		}
+		if parent == "" || scope != t.networkScope || (t.parentID != "" && t.parentID != parent) {
+			t.parentLost, t.parentID = true, ""
+			if t.incrementalConversation != nil {
+				t.incrementalConversation.ParentObservationID = ""
+			}
+			if observer, ok := t.incremental.(interface{ ClearObservationParent() }); ok {
+				observer.ClearObservationParent()
+			}
+		} else {
+			t.parentID = parent
+		}
+	}
 	t.ensureReaders()
 	observation := ""
 	if c, ok := ac.(interface{ TCPObservation() string }); ok {
@@ -424,6 +447,14 @@ func (t *tcpConnection) ValidateNewSYN(tcp *layers.TCP) bool {
 // ReassembledSG is called zero or more times and delivers the data for a stream
 // The ScatterGather buffer is reused after each Reassembled call
 // so it's important to copy anything you need out of it (or use KeepFrom()).
+func (t *tcpConnection) ReassembledAtIngress(sg reassembly.ScatterGather, ac, ingress reassembly.AssemblerContext) {
+	if c, ok := ingress.(*context); ok && c.inputOrdinal != 0 {
+		t.incrementalBoundary = c.inputOrdinal
+		defer func() { t.incrementalBoundary = 0 }()
+	}
+	t.ReassembledSG(sg, ac)
+}
+
 func (t *tcpConnection) ReassembledSG(sg reassembly.ScatterGather, ac reassembly.AssemblerContext) {
 	length, saved := sg.Lengths()
 	dir, startTime, end, skip := sg.Info()
@@ -523,6 +554,8 @@ func (t *tcpConnection) flipRoles() {
 		}
 	}
 }
+
+func (t *tcpConnection) SetCompletionOrdinal(n uint64) { t.completionOrdinal = n }
 
 // ReassemblyComplete is called when assembly decides there is
 // no more data for this stream, either because a FIN or RST packet
@@ -685,22 +718,28 @@ func (t *tcpConnection) decode() {
 	sPort := utils.DecodePort(t.client.Transport().Dst().Raw())
 
 	conv := &core.ConversationInfo{
-		Source:               core.MergedSource{Client: clientSource, Server: serverSource},
-		StateBudget:          workingBudget,
-		Ident:                t.ident,
-		NetworkScope:         t.networkScope,
-		FirstClientPacket:    t.client.FirstPacket(),
-		FirstServerPacket:    t.server.FirstPacket(),
-		ClientIP:             cIP,
-		ServerIP:             sIP,
-		ClientPort:           cPort,
-		ServerPort:           sPort,
-		CommunityID:          streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)),
-		TCPHandshakeComplete: t.initStage == 3,
-		TCPRoleSource:        t.roleSource,
-		ClientMAC:            clientMAC, ServerMAC: serverMAC,
+		Source:                core.MergedSource{Client: clientSource, Server: serverSource},
+		StateBudget:           workingBudget,
+		Ident:                 t.ident,
+		NetworkScope:          t.networkScope,
+		ParentObservationID:   t.parentID,
+		DatasetEvidence:       decoderconfig.Instance.ProtocolEvidence,
+		EvidencePacketOrdinal: t.completionOrdinal,
+		FirstClientPacket:     t.client.FirstPacket(),
+		FirstServerPacket:     t.server.FirstPacket(),
+		ClientIP:              cIP,
+		ServerIP:              sIP,
+		ClientPort:            cPort,
+		ServerPort:            sPort,
+		CommunityID:           streamutils.CalcCommunityIDTCP(cIP, sIP, uint16(cPort), uint16(sPort)),
+		TCPHandshakeComplete:  t.initStage == 3,
+		TCPRoleSource:         t.roleSource,
+		ClientMAC:             clientMAC, ServerMAC: serverMAC,
 	}
 	conv.ClientSource, _ = clientSource.(core.RangedFragmentSource)
+	if t.roleSource == "syn" || t.roleSource == "syn-ack" {
+		conv.TCPInitiatorIP, conv.TCPInitiatorPort = cIP, cPort
+	}
 	conv.ServerSource, _ = serverSource.(core.RangedFragmentSource)
 	loaded := false
 	var mergeCredit int64
@@ -864,6 +903,10 @@ func (t *tcpConnection) decode() {
 // ReassemblePacket takes care of submitting a TCP / UDP packet to the reassembly.
 // The caller owns the assembler and serializes assembly and maintenance.
 func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
+	ReassembleObservedPacket(packet, assembler, "")
+}
+
+func ReassembleObservedPacket(packet gopacket.Packet, assembler *reassembly.Assembler, parentID string) {
 	if decoderconfig.Instance.Checksum {
 		if ip, ok := packet.NetworkLayer().(*layers.IPv4); ok && !validIPv4Checksum(ip.Contents) {
 			streamutils.Stats.Lock()
@@ -895,7 +938,7 @@ func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
 		// handle UDP stream reconstruction
 		udpLayer := packet.Layer(layers.LayerTypeUDP)
 		if udpLayer != nil {
-			udp.Streams.HandleUDP(packet, udpLayer)
+			udp.Streams.HandleObservedUDP(packet, udpLayer, parentID)
 			return
 		}
 
@@ -927,7 +970,14 @@ func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
 	streamutils.Stats.Totalsz += int64(len(tcp.Payload))
 	streamutils.Stats.Unlock()
 
-	ac := &context{CaptureInfo: packet.Metadata().CaptureInfo, scope: packetview.Scope(packet)}
+	ac := &context{CaptureInfo: packet.Metadata().CaptureInfo, scope: packetview.Scope(packet), parentID: parentID}
+	if decoderconfig.Instance.ProtocolEvidence {
+		if evidence := packetview.FromCapture(ac.CaptureInfo); evidence != nil {
+			for _, ref := range evidence.Packets {
+				ac.inputOrdinal = max(ac.inputOrdinal, ref.GetOrdinal())
+			}
+		}
+	}
 	if ll := packet.LinkLayer(); ll != nil {
 		ac.link = ll.LinkFlow()
 	}
@@ -937,6 +987,10 @@ func ReassemblePacket(packet gopacket.Packet, assembler *reassembly.Assembler) {
 // CleanupReassembly finalizes all pools after packet workers have joined.
 // The wait argument is retained for callers; even forced shutdown must drain data.
 func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
+	StreamFactory.CleanupReassembly(assemblers)
+}
+
+func (factory *connectionFactory) CleanupReassembly(assemblers []*reassembly.Assembler) {
 	decoderconfig.LockInstance()
 	if decoderconfig.Instance.Debug {
 		for i, a := range assemblers {
@@ -944,13 +998,13 @@ func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
 		}
 	}
 	decoderconfig.UnlockInstance()
-	numTotal := len(StreamFactory.readerSnapshot())
+	numTotal := len(factory.readerSnapshot())
 	if !decoderconfig.Instance.Quiet && numTotal > 1 {
 		fmt.Println("\nprocessing last TCP streams")
 	}
 
 	// Flush every private pool while reader channels can still receive data.
-	closed := reassembly.FlushIndependent(assemblers)
+	closed := reassembly.DrainIndependent(assemblers)
 	for i := range assemblers {
 		reassemblyLog.Info("flushing tcp assembler",
 			zap.Int("current", i+1),
@@ -960,15 +1014,15 @@ func CleanupReassembly(_ bool, assemblers []*reassembly.Assembler) {
 		reassemblyLog.Info("assembler flush", zap.Int("closed", closed[i]))
 	}
 
-	CloseStreamReaderChannelsAndWait()
+	factory.drainReaders(true)
 	startFlush := time.Now()
 	reassemblyLog.Info("flushTCPStreams", zap.Int("numTotal", numTotal))
-	flushTCPStreams(numTotal)
+	factory.flushTCPStreams(numTotal)
 	reassemblyLog.Info("flushTCPStreams DONE", zap.String("delta", time.Since(startFlush).String()))
 
 	udp.FlushUDPStreams()
 	network.FlushNetworkStreams()
-	if err := WriteReassemblyHealth(); err != nil {
+	if err := factory.writeReassemblyHealth(); err != nil {
 		reassemblyLog.Error("reassembly health write failed", zap.Error(err))
 	}
 

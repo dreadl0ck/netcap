@@ -143,6 +143,7 @@ func (m *modbusReader) Decode() {
 		if decoderconfig.Instance.ExportMetrics {
 			msg.Inc()
 		}
+		msg.Evidence = m.conversation.ProtocolEvidence()
 		if err := Decoder.Writer.Write(msg); err != nil {
 			modbusLog.Error("failed to write Modbus record", zap.Error(err))
 		} else {

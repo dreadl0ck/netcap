@@ -56,8 +56,11 @@ import {
   Search as SearchIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
 import { formatBytes, formatTimestamp, getBackendUrl } from '../lib/api';
@@ -66,7 +69,7 @@ import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -78,6 +81,8 @@ import { rawCode } from "../lib/i18n";
 
 
 export interface ServiceSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   timestamp: number;
   ip: string;
   port: number;
@@ -116,11 +121,11 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<ServiceSortField>('bytes');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -137,13 +142,14 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(10000, LIVE_DATA_REFRESH_MS);
 
   // Fetch services data
   const { data: servicesData, error, mutate } = useSWR<ServicesResponse>(
     'services',
-    () => fetch(`${getBackendUrl()}/api/services`).then(res => res.json()),
+    () => api.getCaptureInventory<ServicesResponse>('services'),
     {
-      refreshInterval: 10000,
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 
@@ -246,44 +252,9 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Refresh charts
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_b08a862a28d919ad97f4")} />
-  );
 
   // Calculate summary statistics
   const totalBytes = services.reduce((sum, s) => sum + s.bytesServer + s.bytesClient, 0);
@@ -293,12 +264,12 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_c38f6f95f9a323ed3103")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_1bf29380ede5f9fd05a2", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_c38f6f95f9a323ed3103")}><Alert severity="error">{i18nRichText("ui:m_1bf29380ede5f9fd05a2", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_c38f6f95f9a323ed3103")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_c38f6f95f9a323ed3103")}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -325,7 +296,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
             value={uniquePorts}
             learnHint={translate("ui:m_bac57770ff8e4bd6ca8c")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_3735ab4f1185c2a535cd")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_3735ab4f1185c2a535cd")}
                   key={`top-by-traffic-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-by-traffic`}
                   style={{
@@ -333,7 +304,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_6bdba37659546954a71c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_6381a397981209972827")}
+                  title={i18nText("ui:m_6bdba37659546954a71c")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_6381a397981209972827")}
                   key={`protocols-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/protocols?showLegend=false`}
                   style={{
@@ -341,7 +312,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_ba728ca0216ffadf06ea")}
+                  title={i18nText("ui:m_482e3d02454bb91d5c35")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_ba728ca0216ffadf06ea")}
                   key={`top-ports-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-ports`}
                   style={{
@@ -349,7 +320,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_e5c5edb6faf48033bc37")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_10867755879c49cf523b")}
+                  title={i18nText("ui:m_e5c5edb6faf48033bc37")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_10867755879c49cf523b")}
                   key={`top-products-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/services/top-products`}
                   style={{
@@ -443,7 +414,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                         {i18nText("ui:m_dc58fb07f5e14e63a67b")}
                       </TableSortLabel></TableCell><TableCell data-learn={i18nText("ui:m_adcaa1f6c131ea15270b")}>
                       {i18nText("ui:m_402c5274713115bcbd2e")}
-                    </TableCell></TableRow></TableHead><TableBody>{paginatedServices.map((svc, idx) => {
+                    </TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedServices.map((svc, idx) => {
                     const rowKey = `${svc.ip}-${svc.port}-${idx}`;
                     const totalBytes = svc.bytesServer + svc.bytesClient;
                     return (
@@ -485,7 +456,7 @@ export default function ServicesPage({ rowActions }: ServicesPageProps = {}) {
                             ) : (
                               <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>-
                               </Typography>
-                            )}</TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_7ee016863b7edf7b17f6")}><Grid container spacing={2}><Grid item xs={12}><ServiceOverview service={svc} /></Grid>{/* Applications */}{(svc.applications || []).length > 0 && (
+                            )}</TableCell><CaptureCell captures={svc.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={8 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_7ee016863b7edf7b17f6")}><Grid container spacing={2}><Grid item xs={12}><ServiceOverview service={svc} /></Grid>{/* Applications */}{(svc.applications || []).length > 0 && (
                                     <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
                                         {i18nRichText("ui:m_12327e198adaa6d81100", { arg0: (svc.applications || []).length })}
                                       </Typography><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{(svc.applications || []).map((app) => (

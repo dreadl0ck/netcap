@@ -190,6 +190,8 @@ func loadDeviceFields(tx *aggregate.Tx, p *types.DeviceProfile) (map[string]stru
 }
 
 func processStoredDeviceDPI(tx *aggregate.Tx, prefix string, clear bool) error {
+	var replay dpi.Replay
+	defer replay.Close()
 	if err := tx.EachStable(prefix+"dpi/packets/", func(_ string, wire []byte) error {
 		packet, err := unmarshalBufferedPacket(wire)
 		if err != nil {
@@ -198,7 +200,7 @@ func processStoredDeviceDPI(tx *aggregate.Tx, prefix string, clear bool) error {
 		if len(packet.data) == 0 {
 			return nil
 		}
-		for name := range dpi.GetProtocols(packet.packet()) {
+		for name := range replay.Protocols(packet.packet()) {
 			if err = tx.Put(prefix+"applications/"+storageKey(name), []byte(name)); err != nil {
 				return err
 			}
@@ -322,4 +324,36 @@ func WalkDeviceProfiles(visit func(*types.DeviceProfile) error) error {
 		}
 	}
 	return nil
+}
+
+// flushChangedStoredDevices writes stored profiles whose record changed since
+// the previous live flush; fingerprints live under device/flushed/.
+func flushChangedStoredDevices(d *Decoder) (int64, error) {
+	var count int64
+	err := walkStoredDevices(true, false, func(p *types.DeviceProfile, apps map[string]struct{}) error {
+		prepareDeviceProfile(p, apps)
+		hash, ok := deviceProfileHash(p)
+		key := "device/flushed/" + storageKey(p.MacAddr)
+		if ok {
+			var previous uint64
+			var found bool
+			if err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
+				var err error
+				previous, found, err = storedCounter(tx, key)
+				return err
+			}); err != nil {
+				return err
+			}
+			if found && previous == hash {
+				return nil
+			}
+		}
+		d.writeDeviceProfile(p, apps)
+		count++
+		if !ok {
+			return nil
+		}
+		return conf.AggregateStore.Do(func(tx *aggregate.Tx) error { return putCounter(tx, key, hash) })
+	})
+	return count, err
 }

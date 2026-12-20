@@ -54,6 +54,7 @@ type Result struct {
 type Engine struct {
 	catalogue    Catalogue
 	sourceSHA256 string
+	user         []userRule
 }
 
 //go:embed builtin.json
@@ -217,11 +218,23 @@ func (e *Engine) Catalogue() Catalogue {
 // Identify expects a contiguous prefix starting at the server's first byte.
 // Call again with the accumulated prefix after segmentation; never concatenate gaps.
 func (e *Engine) Identify(data []byte, transport, direction string) (Result, bool) {
+	return e.IdentifyPort(data, transport, direction, 0)
+}
+
+// IdentifyPort also applies user signatures limited to the server port.
+func (e *Engine) IdentifyPort(data []byte, transport, direction string, port int) (Result, bool) {
 	if e == nil || len(data) == 0 {
 		return Result{}, false
 	}
 	if len(data) > MaxBannerBytes {
 		data = data[:MaxBannerBytes]
+	}
+	if direction == "server-to-client" {
+		for _, rule := range e.user {
+			if r, ok := rule.identify(data, transport, port); ok {
+				return r, true
+			}
+		}
 	}
 	end := bytes.Index(data, []byte("\r\n"))
 	if end < 0 {

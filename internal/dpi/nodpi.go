@@ -40,6 +40,11 @@ func InitWithConfig(modules string, config RuntimeConfig) {}
 
 func Destroy() {}
 
+type Replay struct{}
+
+func (*Replay) Protocols(gopacket.Packet) map[string]struct{} { return nil }
+func (*Replay) Close()                                        {}
+
 // Reset is a stub that does nothing when DPI is disabled
 func Reset(modules string) {}
 

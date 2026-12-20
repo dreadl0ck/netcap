@@ -44,6 +44,11 @@ var Decoder = &decoder.StreamDecoder{
 	Name:        "SMB",
 	Description: "Server Message Block protocol - Windows file sharing",
 	PostInit: func(sd *decoder.StreamDecoder) error {
+		if decoderconfig.Instance.StreamProjection != nil {
+			smbLog = zap.NewNop()
+			startSMBCleanup()
+			return nil
+		}
 		var err error
 		smbLog, _, err = logging.InitZapLogger(
 			decoderconfig.Instance.Out,

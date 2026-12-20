@@ -11,6 +11,8 @@ import (
 )
 
 type coldTCPState struct {
+	ParentID                                             string
+	ParentLost                                           bool
 	Version                                              int
 	Network, Transport                                   reassembly.FlowState
 	Validation                                           reassembly.TCPValidationState
@@ -103,6 +105,7 @@ func (t *tcpConnection) SaveColdState() ([]byte, error) {
 	return json.Marshal(coldTCPState{Version: 1, Network: reassembly.SaveFlow(t.net), Transport: reassembly.SaveFlow(t.transport),
 		Validation: reassembly.SaveTCPValidation(t.tcpstate, t.optchecker), FirstPacket: reassembly.SaveTime(t.firstPacket),
 		Ident: t.ident, NetworkScope: t.networkScope, RoleSource: t.roleSource, ClientISN: t.clientISN, ServerISN: t.serverISN,
+		ParentID: t.parentID, ParentLost: t.parentLost,
 		InitStage: t.initStage, ClientDirection: t.clientDirection, FSMError: t.fsmerr, ResetObserved: t.resetObserved,
 		PayloadAdmission: t.payloadAdmission, WasMerged: t.wasMerged, Completion: t.completion,
 		Readers: [2]*coldReaderState{saveReader(t.client), saveReader(t.server)}, RetainedBytes: t.retainedPayloadBytes, PostCloseBytes: t.postCloseBytes, ResourcesReleased: t.resourcesReleased})
@@ -185,6 +188,7 @@ func (f *connectionFactory) RestoreColdState(wire []byte, reserve bool) (reassem
 	}
 	t := &tcpConnection{factory: f, net: network, transport: transport, tcpstate: fsm, optchecker: options,
 		firstPacket: first, ident: state.Ident, networkScope: state.NetworkScope, roleSource: state.RoleSource,
+		parentID: state.ParentID, parentLost: state.ParentLost,
 		clientISN: state.ClientISN, serverISN: state.ServerISN, initStage: state.InitStage, clientDirection: state.ClientDirection,
 		fsmerr: state.FSMError, resetObserved: state.ResetObserved, payloadAdmission: state.PayloadAdmission,
 		wasMerged: state.WasMerged, completion: state.Completion, stateBudget: budget, stateCredit: credit, payloadBudget: payloadBudget}

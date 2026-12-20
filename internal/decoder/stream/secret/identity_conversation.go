@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	decoderconfig "github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/types"
 	"net"
@@ -92,9 +93,6 @@ func harvestNTLMIdentity(c *core.ConversationInfo, emit func(*types.Secret)) {
 }
 
 func HarvestHTTPNTLMIdentity(header, src, dst string, srcPort, dstPort int32, at int64, community string) {
-	if Decoder.Writer == nil || !useHarvesters {
-		return
-	}
 	parts := strings.Fields(header)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "NTLM") && !strings.EqualFold(parts[0], "Negotiate") {
 		return
@@ -107,7 +105,11 @@ func HarvestHTTPNTLMIdentity(header, src, dst string, srcPort, dstPort int32, at
 }
 
 // Call only for credentials carried in an explicitly parsed authentication field.
+// The token's NTLM Version describes its sender, whether or not harvesting runs.
 func HarvestNTLMIdentityToken(data []byte, src, dst string, srcPort, dstPort int32, at int64, community string) {
+	if release, ok := osrelease.NTLMVersion(data); ok {
+		osrelease.Report(src, release)
+	}
 	if Decoder.Writer == nil || !useHarvesters {
 		return
 	}

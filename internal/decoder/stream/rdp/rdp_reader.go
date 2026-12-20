@@ -113,6 +113,7 @@ func (r *rdpReader) Decode() {
 			msg.SrcPort = int32(r.conversation.ClientPort)
 			msg.DstPort = int32(r.conversation.ServerPort)
 			msg.CommunityID = r.conversation.CommunityID
+			msg.Evidence = r.conversation.ProtocolEvidence()
 
 			err := Decoder.Writer.Write(msg)
 			if err != nil {

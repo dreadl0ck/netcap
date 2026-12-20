@@ -89,6 +89,8 @@ func GetCommand() *cli.Command {
 			&cli.DurationFlag{Name: "window", Value: time.Hour, Usage: "DNS answer to connection window, and Community ID window outside connections"},
 			&cli.Int64Flag{Name: "max-records", Value: 1_000_000, Usage: "records indexed before results report truncation"},
 			&cli.IntFlag{Name: "max-links", Value: 500, Usage: "related records returned"},
+			&cli.BoolFlag{Name: "summaries", Usage: "instead of one target, aggregate DNS, HTTP, TLS and SSH records per owning Connection observation"},
+			&cli.BoolFlag{Name: "coverage", Usage: "instead of one target, count per type the records inside exactly one, several or no Connection observation"},
 		}, Action: runRelated},
 		{Name: "packet-evidence", Usage: "export PCAPNG and provenance manifest in a ZIP archive", Flags: []cli.Flag{
 			&cli.StringFlag{Name: "read", Required: true, Usage: "original PCAP or PCAPNG"},
@@ -125,6 +127,18 @@ func runRelated(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	encoder := json.NewEncoder(cmd.Root().Writer)
+	encoder.SetIndent("", "  ")
+	if cmd.Bool("coverage") {
+		return encoder.Encode(index.Coverage())
+	}
+	if cmd.Bool("summaries") {
+		report, err := index.Summaries(cmd.String("read"))
+		if err != nil {
+			return err
+		}
+		return encoder.Encode(report)
+	}
 	typ, ordinal, err := index.Resolve(selector)
 	if err != nil {
 		return err
@@ -133,8 +147,6 @@ func runRelated(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	encoder := json.NewEncoder(cmd.Root().Writer)
-	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
 }
 

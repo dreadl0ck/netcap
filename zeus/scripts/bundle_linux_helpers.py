@@ -1,4 +1,3 @@
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -37,6 +36,4 @@ def package(image, supplier, version, commit, mode, suffix):
     subprocess.run(['tar', '--no-xattrs', '-czf', archive, '-C', base, name], check=True,
                    env=dict(os.environ, COPYFILE_DISABLE='1'))
     run(sys.executable, 'scripts/check-release-archive.py', str(archive))
-    with archive.open('rb') as payload, (base / 'checksums.txt').open('a') as checksums:
-        checksums.write(f"{hashlib.file_digest(payload, 'sha256').hexdigest()}  {archive.name}\n")
     shutil.rmtree(dest)

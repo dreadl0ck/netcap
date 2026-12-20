@@ -13,6 +13,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/internal/aggregate"
 	"github.com/dreadl0ck/netcap/internal/packetmeta"
+	"github.com/klauspost/compress/s2"
 )
 
 // ColdStream keeps validation and backed payload state recoverable without live readers.
@@ -171,6 +172,16 @@ func snapshotCold(c *connection) (coldConnection, error) {
 
 func decodeCold(wire []byte) (coldConnection, error) {
 	var s coldConnection
+	if len(wire) > 0 && wire[0] == 0 {
+		n, err := s2.DecodedLen(wire[1:])
+		if err != nil || n > 16<<20 {
+			return s, fmt.Errorf("invalid compressed TCP control length")
+		}
+		wire, err = s2.Decode(nil, wire[1:])
+		if err != nil {
+			return s, err
+		}
+	}
 	if len(wire) > 16<<20 {
 		return s, fmt.Errorf("stored TCP control record exceeds limit")
 	}
@@ -251,6 +262,14 @@ func (s *coldStorage) put(tx *aggregate.Tx, id string, c coldConnection, idle bo
 	if err != nil {
 		return err
 	}
+	// Avoid overflow pages for the nested JSON and base64 control snapshot.
+	if len(wire) >= 1024 && len(wire) <= 16<<20 {
+		buf := make([]byte, 1+s2.MaxEncodedLen(len(wire)))
+		encoded := s2.Encode(buf[1:], wire)
+		if len(encoded)+1 < len(wire) {
+			wire = buf[:len(encoded)+1]
+		}
+	}
 	index, err := s.index(id, c, idle)
 	if err != nil {
 		return err
@@ -291,7 +310,7 @@ func (s *coldStorage) erase(tx *aggregate.Tx, id string, c coldConnection, idle 
 	return tx.DeleteKey(s.row(id))
 }
 
-func (a *Assembler) closeOrderedWithCold(conns []connectionRef, progress func()) int {
+func (a *Assembler) closeOrderedWithCold(conns []connectionRef, progress func(), terminal bool) int {
 	p := a.connPool
 	if p.cold == nil {
 		closed := 0
@@ -311,22 +330,29 @@ func (a *Assembler) closeOrderedWithCold(conns []connectionRef, progress func())
 	expected := p.cold.count.Load()
 	var visited int64
 	var hotOrder string
+	var pending []aggregate.Row
 	for {
 		var orderKey, id string
 		var snap coldConnection
 		var found bool
 		err := p.cold.state.Do(func(tx *aggregate.Tx) error {
-			key, value, exists, err := tx.Next(p.cold.prefix+"order/", last)
-			if err != nil {
-				return err
+			// The order index is frozen while createMu is held. Do not fetch
+			// or rewrite one key at a time during the terminal drain.
+			if len(pending) == 0 {
+				var err error
+				pending, err = tx.NextBatch(p.cold.prefix+"order/", last)
+				if err != nil {
+					return err
+				}
 			}
-			if !exists {
+			if len(pending) == 0 {
 				if visited != expected {
 					return fmt.Errorf("TCP cold order index ended after %d entries, want %d", visited, expected)
 				}
 				return nil
 			}
-			orderKey, id, found = key, string(value), true
+			orderKey, id, found = pending[0].Key, string(pending[0].Value), true
+			pending = pending[1:]
 			wire, exists, err := tx.Get(p.cold.row(id))
 			if err != nil {
 				return err
@@ -374,7 +400,7 @@ func (a *Assembler) closeOrderedWithCold(conns []connectionRef, progress func())
 				index++
 				hotOrder = ""
 			}
-			if err := p.finishCold(id, snap, "no bytes saved", false); err != nil {
+			if err := p.completeCold(id, snap, "no bytes saved", false, terminal); err != nil {
 				_ = p.cold.state.Do(func(*aggregate.Tx) error { return err })
 				return closed
 			}
@@ -541,6 +567,16 @@ func (p *StreamPool) restoreCold(k *key) (connectionRef, bool, bool, error) {
 
 // Retire or close one serialized control stream without materializing a pool slot.
 func (p *StreamPool) finishCold(id string, snap coldConnection, reason string, retire bool) error {
+	return p.completeCold(id, snap, reason, retire, false)
+}
+
+func (p *StreamPool) completeCold(id string, snap coldConnection, reason string, retire, terminal bool) error {
+	if !terminal && !retire && snap.Halves[0].Closed && snap.Halves[1].Closed {
+		return nil
+	}
+	// All callers hold createMu and have already validated the row. Preserve
+	// the old index keys across completion without a second fetch and decode.
+	previous := snap
 	stream, err := p.cold.factory.RestoreColdState(snap.Stream, false)
 	if err != nil {
 		return err
@@ -573,6 +609,11 @@ func (p *StreamPool) finishCold(id string, snap coldConnection, reason string, r
 		}
 		ac := assemblerSimpleContext(ci)
 		retire = stream.ReassemblyComplete(&ac, flow, reason)
+		if terminal {
+			stream.(ColdStream).ColdRetired()
+			p.cold.count.Add(-1)
+			return nil
+		}
 		snap.Halves[0].Closed, snap.Halves[1].Closed = true, true
 		snap.Context, err = packetmeta.Marshal(ci)
 		if err != nil {
@@ -584,19 +625,13 @@ func (p *StreamPool) finishCold(id string, snap coldConnection, reason string, r
 			return err
 		}
 	}
+	if terminal {
+		stream.(ColdStream).ColdRetired()
+		p.cold.count.Add(-1)
+		return nil
+	}
 	err = p.cold.state.Do(func(tx *aggregate.Tx) error {
-		wire, found, err := tx.Get(p.cold.row(id))
-		if err != nil {
-			return err
-		}
-		if !found {
-			return fmt.Errorf("TCP cold state disappeared during completion")
-		}
-		previous, err := decodeCold(wire)
-		if err != nil {
-			return err
-		}
-		if err = p.cold.erase(tx, id, previous, p.trackIdle); err != nil {
+		if err := p.cold.erase(tx, id, previous, p.trackIdle); err != nil {
 			return err
 		}
 		if !retire {
@@ -612,7 +647,7 @@ func (p *StreamPool) finishCold(id string, snap coldConnection, reason string, r
 }
 
 func (p *StreamPool) flushColdAll(retire bool) (count int) {
-	if p.cold == nil {
+	if p.cold == nil || p.cold.count.Load() == 0 {
 		return 0
 	}
 	p.createMu.Lock()

@@ -90,47 +90,30 @@ func CreateFlowIdent(srcIP, srcPort, dstIP, dstPort string) string {
 // ReverseFlowIdent reverses the flow identifier.
 // e.g: 192.168.1.47:53032->165.227.109.154:80
 // will return: 165.227.109.154:80->192.168.1.47:53032
-// TODO: benchmark and improve performance
-// TODO: IPv6
 func ReverseFlowIdent(i string) string {
 	arr := strings.Split(i, "->")
 	if len(arr) != 2 {
 		return ""
 	}
 
-	src := strings.Split(arr[0], ":")
-	if len(src) != 2 {
+	if strings.LastIndexByte(arr[0], ':') < 0 || strings.LastIndexByte(arr[1], ':') < 0 {
 		return ""
 	}
-
-	dst := strings.Split(arr[1], ":")
-	if len(dst) != 2 {
-		return ""
-	}
-
-	return CreateFlowIdent(dst[0], dst[1], src[0], src[1])
+	return arr[1] + "->" + arr[0]
 }
 
 // ParseFlowIdent parses the flow identifier.
 // e.g: 192.168.1.47:53032->165.227.109.154:80
 // will return: 192.168.1.47, 53032, 165.227.109.154, 80
-// TODO: benchmark and improve performance
-// TODO: IPv6
 func ParseFlowIdent(i string) (srcIP, srcPort, dstIP, dstPort string) {
 	arr := strings.Split(i, "->")
 	if len(arr) != 2 {
 		return
 	}
 
-	src := strings.Split(arr[0], ":")
-	if len(src) != 2 {
+	a, b := strings.LastIndexByte(arr[0], ':'), strings.LastIndexByte(arr[1], ':')
+	if a < 0 || b < 0 {
 		return
 	}
-
-	dst := strings.Split(arr[1], ":")
-	if len(dst) != 2 {
-		return
-	}
-
-	return src[0], src[1], dst[0], dst[1]
+	return strings.Trim(arr[0][:a], "[]"), arr[0][a+1:], strings.Trim(arr[1][:b], "[]"), arr[1][b+1:]
 }

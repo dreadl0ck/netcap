@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 
 	"github.com/gopacket/gopacket"
@@ -45,6 +46,9 @@ type CaptureInputReport struct {
 	// closed every writer; a run that crashed during cleanup lacks it.
 	Finalized bool                `json:"finalized,omitempty"`
 	Issues    []CaptureInputIssue `json:"issues,omitempty"`
+	// toleratedTrailingSnapshotEOF is set when --allow-partial-input accepts a
+	// single snapshot-truncated final packet at EOF after a complete prefix.
+	toleratedTrailingSnapshotEOF bool
 }
 
 type CaptureInputIssue struct {
@@ -86,10 +90,13 @@ func (e *CaptureInputError) Error() string {
 	if len(e.Report.Issues) > 0 {
 		// Name an issue that set the status; decode errors never do.
 		issue := e.Report.Issues[0]
+		found := false
 		for _, candidate := range e.Report.Issues {
-			if candidate.Kind != "decode" && candidate.Kind != "timestamp-unavailable" {
-				issue = candidate
-				break
+			if candidate.Kind == "decode" || candidate.Kind == "timestamp-unavailable" {
+				continue
+			}
+			if !found || candidate.Offset < issue.Offset {
+				issue, found = candidate, true
 			}
 		}
 		message += fmt.Sprintf("; %s at offset %d: %s", issue.Kind, issue.Offset, issue.Reason)
@@ -125,7 +132,7 @@ func (r *CaptureInputReport) result() error {
 	if !r.ReachedEOF {
 		r.Status = "stopped"
 	}
-	if r.SnapshotTruncated > 0 {
+	if r.SnapshotTruncated > 0 && !r.toleratedTrailingSnapshotEOF {
 		r.Status = "partial"
 	}
 	if r.Unsupported > 0 {
@@ -167,7 +174,35 @@ func openCaptureInput(path string, ng bool, mergeSections ...bool) (captureReade
 // Both passes use this loop. Only a fully consumed, length-delimited bad record
 // is skipped. A short header/payload, oversize PCAP record or conflicting block
 // trailer stops at the valid prefix, without searching bytes for another header.
-func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInputReport, visit func([]byte, gopacket.CaptureInfo) bool) {
+func truncatedTrailingEOF(err error) bool {
+	var readErr *captureReadError
+	if !errors.As(err, &readErr) || readErr.Recoverable {
+		return false
+	}
+	return strings.Contains(readErr.Reason, "EOF")
+}
+
+// tolerateTrailingSnapshotEOF accepts a single snapshot-truncated final packet
+// at EOF after at least one complete packet. Mid-capture truncation, multiple
+// truncated packets, a one-packet capture, read errors and link errors stay strict.
+func tolerateTrailingSnapshotEOF(report *CaptureInputReport, allowPartialInput, lastSnapshotTruncated bool, offset int64, ordinal uint64) {
+	if !allowPartialInput || !report.ReachedEOF || report.ReadErrors > 0 || report.LinkErrors > 0 {
+		return
+	}
+	if report.SnapshotTruncated != 1 || !lastSnapshotTruncated || report.ProcessedPackets < 2 {
+		return
+	}
+	report.toleratedTrailingSnapshotEOF = true
+	report.issue(offset, "truncated-eof", "final packet at EOF is snapshot-truncated (incl_len < orig_len)", true, ordinal)
+}
+
+func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInputReport, allowPartialInput bool, visit func([]byte, gopacket.CaptureInfo) bool) {
+	lastSnapshotTruncated := false
+	lastOffset := int64(0)
+	lastOrdinal := uint64(0)
+	defer func() {
+		tolerateTrailingSnapshotEOF(report, allowPartialInput, lastSnapshotTruncated, lastOffset, lastOrdinal)
+	}()
 	for ctx.Err() == nil {
 		var data []byte
 		var ci gopacket.CaptureInfo
@@ -189,11 +224,18 @@ func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInput
 				offset, recoverable = readErr.Offset, readErr.Recoverable
 				report.SourcePacketRecords = max(report.SourcePacketRecords, readErr.Ordinal)
 			}
-			report.ReadErrors++
 			ordinal := uint64(0)
 			if readErr != nil {
 				ordinal = readErr.Ordinal
 			}
+			if allowPartialInput && report.ProcessedPackets > 0 && truncatedTrailingEOF(err) {
+				// The file ended inside the last record. Keep the valid prefix
+				// and treat the trailing fragment as a warning, not unread input.
+				report.issue(offset, "truncated-eof", err.Error(), true, ordinal)
+				report.ReachedEOF = true
+				return
+			}
+			report.ReadErrors++
 			report.issue(offset, "read", err.Error(), recoverable, ordinal)
 			if !recoverable {
 				return
@@ -213,9 +255,16 @@ func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInput
 		if info.SnaplenOverride {
 			report.SnaplenOverrides++
 		}
+		// Snapshot truncation is a capture-header fact (incl_len < orig_len).
+		// A decoder that calls SetTruncated on a short application payload of a
+		// complete frame is a protocol qualification, not unread input.
 		if ci.CaptureLength < ci.Length {
 			report.SnapshotTruncated++
+			lastSnapshotTruncated = true
+		} else {
+			lastSnapshotTruncated = false
 		}
+		lastOffset, lastOrdinal = info.Offset, info.Source.Ordinal
 		if info.OrigLenRaised {
 			if report.OrigLenRaised == 0 {
 				report.issue(info.Offset, "origlen-raised", "record caplen exceeds origlen; origlen raised to caplen as Wireshark does", true, info.Source.Ordinal)
@@ -230,10 +279,10 @@ func walkCaptureInput(ctx context.Context, r captureReader, report *CaptureInput
 }
 
 func countCaptureInput(ctx context.Context, path string, ng bool, keys ...*tlsdecrypt.Secrets) (int64, error) {
-	return countCaptureInputWithSections(ctx, path, ng, false, keys...)
+	return countCaptureInputWithSections(ctx, path, ng, false, false, keys...)
 }
 
-func countCaptureInputWithSections(ctx context.Context, path string, ng, merge bool, keys ...*tlsdecrypt.Secrets) (int64, error) {
+func countCaptureInputWithSections(ctx context.Context, path string, ng, merge, allowPartialInput bool, keys ...*tlsdecrypt.Secrets) (int64, error) {
 	r, f, err := openCaptureInput(path, ng, merge)
 	if err != nil {
 		return 0, err
@@ -243,17 +292,17 @@ func countCaptureInputWithSections(ctx context.Context, path string, ng, merge b
 		reader.keyLog = keys[0].Add
 	}
 	report := CaptureInputReport{}
-	walkCaptureInput(ctx, r, &report, nil)
+	walkCaptureInput(ctx, r, &report, allowPartialInput, nil)
 	return report.ProcessedPackets, errors.Join(report.result(), ctx.Err())
 }
 
-func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) {
-	c.captureKind, c.captureSource = "file", path
+func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resultErr error) {
 	defer c.recoverFromPanic()
 	ctx, finish, err := c.beginCapture()
 	if err != nil {
 		return err
 	}
+	c.captureKind, c.captureSource = "file", path
 	var written *CaptureInputReport
 	defer func() {
 		if c.captureCoverageError == nil {
@@ -276,7 +325,8 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	}
 	c.inputSize = stat.Size()
 	c.config.DecoderConfig.TLSSecrets = tlsdecrypt.NewSecrets()
-	count, countErr := countCaptureInputWithSections(ctx, path, ng, c.config.MergePCAPNGSections, c.config.DecoderConfig.TLSSecrets)
+	allowPartialInput := c.config != nil && c.config.AllowPartialInput
+	count, countErr := countCaptureInputWithSections(ctx, path, ng, c.config.MergePCAPNGSections, allowPartialInput, c.config.DecoderConfig.TLSSecrets)
 	atomic.StoreInt64(&c.numPackets, count)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -289,8 +339,8 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	defer interruptCapture(ctx, ctx, func() { _ = f.Close() })()
 	c.captureLinkType = r.LinkType()
 	var filter *captureBPF
-	if c.bpfFilter != "" {
-		if filter, err = newCaptureBPF(c.bpfFilter, r.LinkType()); err != nil {
+	if bpf != "" {
+		if filter, err = newCaptureBPF(bpf, r.LinkType()); err != nil {
 			return err
 		}
 	}
@@ -299,7 +349,7 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 		c.config.BaseLayer = gopacket.LayerTypePayload // Per-packet dispatch reports unsupported links.
 	}
 	packet.SetBaseLayerType(c.config.BaseLayer)
-	if err := c.Init(); err != nil {
+	if err := c.initialize(true); err != nil {
 		return err
 	}
 	if reader, ok := r.(*scopedNgReader); ok {
@@ -309,13 +359,13 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	if countErr != nil {
 		c.printlnStdOut("counting found incomplete input; processing readable records:", countErr)
 	}
-	report := CaptureInputReport{Format: "pcap", CountedPackets: count, BPFFilter: c.bpfFilter}
+	report := CaptureInputReport{Format: "pcap", CountedPackets: count, BPFFilter: bpf}
 	if ng {
 		report.Format = "pcapng"
 	}
 	stopProgress := c.printProgressInterval()
 	defer close(stopProgress)
-	walkCaptureInput(ctx, r, &report, func(data []byte, ci gopacket.CaptureInfo) bool {
+	walkCaptureInput(ctx, r, &report, allowPartialInput, func(data []byte, ci gopacket.CaptureInfo) bool {
 		c.captureLinkType = ci.AncillaryData[0].(layers.LinkType)
 		if filter != nil {
 			match, err := filter.matches(c.captureLinkType, ci, data)
@@ -358,6 +408,14 @@ func (c *Collector) collectCaptureInput(path string, ng bool) (resultErr error) 
 	if report.ReachedEOF && report.ProcessedPackets != count {
 		report.ReadErrors++
 		report.issue(0, "read", "packet count changed between count and processing passes", false)
+	}
+	if allowPartialInput {
+		for _, issue := range report.Issues {
+			if issue.Kind == "truncated-eof" {
+				c.printlnStdOut("warning: truncated final capture record ignored at offset", issue.Offset, issue.Reason)
+				break
+			}
+		}
 	}
 	inputErr := report.result()
 	if inputErr != nil && report.ProcessedPackets > 0 && (report.Status == "partial" || report.Status == "unsupported") {

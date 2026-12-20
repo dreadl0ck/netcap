@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -40,8 +41,17 @@ func initServiceProbes() error {
 	if e == nil {
 		e = servicesignatures.Builtin()
 	}
+	user, userErr := servicesignatures.LoadUser(filepath.Join(resolvers.ConfigRootPath, servicesignatures.UserFileName))
+	if userErr == nil {
+		e, userErr = e.WithUser(user)
+	}
 	signatureEngine.Store(e)
 	inventory := e.Inventory("capture", err)
+	if userErr != nil {
+		inventory.UserWarning = "user service signatures not loaded: " + userErr.Error()
+		serviceLog.Warn("user service signatures not loaded", zap.Error(userErr))
+		fmt.Fprintln(signatureWarningWriter, inventory.UserWarning)
+	}
 	signatureInventory.Store(&inventory)
 	if err != nil {
 		serviceLog.Warn("service signature coverage degraded", zap.Error(err))
@@ -68,7 +78,7 @@ func SignatureInventory() servicesignatures.Inventory {
 // emitted once at flush from the preferred banner (emitSignatureSoftware), so
 // the order in which flows are observed cannot change the Software records.
 func MatchServiceProbes(serv *service, banner []byte) {
-	r, ok := signatureEngine.Load().Identify(banner, strings.ToLower(serv.Protocol), "server-to-client")
+	r, ok := signatureEngine.Load().IdentifyPort(banner, strings.ToLower(serv.Protocol), "server-to-client", int(serv.Port))
 	if !ok {
 		return
 	}

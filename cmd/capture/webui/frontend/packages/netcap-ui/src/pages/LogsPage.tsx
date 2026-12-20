@@ -43,7 +43,7 @@ import {
 } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
 import { formatBytes, formatTimestamp } from '../lib/api';
 import { useNetcapApi, useIsMobile } from '../hooks';
 
@@ -76,7 +76,6 @@ export default function Logs() {
   const [selectedLog, setSelectedLog] = useState<string | null>(null);
   const [logContent, setLogContent] = useState<MessageText>('');
   const [loading, setLoading] = useState(false);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [switchingSession, setSwitchingSession] = useState(false);
   const [autoSelectAttempted, setAutoSelectAttempted] = useState(false);
 
@@ -92,12 +91,8 @@ export default function Logs() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Logs] Auto-selecting first completed file:', completed[0].path);
@@ -161,53 +156,20 @@ export default function Logs() {
     }
   };
 
-  // Memoize event handler to prevent recreation on every render
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      // Refresh local data
-      await mutateStatus();
-      await mutate();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_03a2ad41452d2a456747"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_47c4590aa3dfac73dab5")} />
-  );
-
   if (!files && !error) {
     return (
-      <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")} headerAction={fileSelector}><Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh"><CircularProgress /></Box></Layout>
+      <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")}><Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh"><CircularProgress /></Box></Layout>
     );
   }
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")} headerAction={fileSelector}><Box><Typography color="error">{i18nText("ui:m_ab97cd3630b239f50389")}</Typography></Box></Layout>
+      <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")}><Box><Typography color="error">{i18nText("ui:m_ab97cd3630b239f50389")}</Typography></Box></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* Session Selector for Try Service */}{status?.isTryService && sessions && sessions.length > 1 && (
+    <Layout title={i18nText("ui:m_7ac9f812f77b5c758026")}><Box sx={{ minWidth: 0 }}>{/* Session Selector for Try Service */}{status?.isTryService && sessions && sessions.length > 1 && (
           <Box mb={3}><FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 300 } }}><Select data-learn={i18nText("ui:m_e44dda9d15025011ffec")}
                 value={status?.sessionId || ''}
                 onChange={handleSessionChange}

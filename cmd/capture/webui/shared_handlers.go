@@ -294,6 +294,10 @@ func HandleAuditRecords(outputDir string) http.HandlerFunc {
 		}
 
 		filePath := auditFilePath(outputDir, auditType)
+		if action == "follow" {
+			HandleAuditFollow(w, r, filePath, auditType)
+			return
+		}
 		if _, err := os.Stat(filePath); os.IsNotExist(err) {
 			filePath = strings.TrimSuffix(filePath, ".gz")
 		}
@@ -331,54 +335,39 @@ func HandleLogFiles(outputDir string) http.HandlerFunc {
 			return
 		}
 
-		// Look for all .log files in output directory
-		var logs []FileInfo
-
-		entries, err := os.ReadDir(outputDir)
+		logs, err := listLogFiles(outputDir)
 		if err != nil {
 			RespondJSON(w, http.StatusInternalServerError, map[string]string{"error": "Cannot read analysis log directory"})
 			return
 		}
-
-		for _, entry := range entries {
-			// Skip directories
-			if entry.IsDir() {
-				continue
-			}
-
-			name := entry.Name()
-
-			// Only include .log files
-			if !strings.HasSuffix(name, ".log") {
-				continue
-			}
-
-			info, err := entry.Info()
-			if err != nil {
-				continue
-			}
-
-			// Skip empty log files (size 0)
-			if info.Size() == 0 {
-				continue
-			}
-
-			logs = append(logs, FileInfo{
-				Name:         name,
-				Path:         filepath.Join(outputDir, name),
-				Size:         info.Size(),
-				ModifiedTime: info.ModTime().Unix(),
-				IsCompleted:  true,
-			})
-		}
-
-		// Sort logs by name for consistent ordering
-		sort.Slice(logs, func(i, j int) bool {
-			return logs[i].Name < logs[j].Name
-		})
-
 		RespondJSON(w, http.StatusOK, logs)
 	}
+}
+
+func listLogFiles(outputDir string) ([]FileInfo, error) {
+	entries, err := os.ReadDir(outputDir)
+	if err != nil {
+		return nil, err
+	}
+	logs := []FileInfo{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".log") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.Size() == 0 {
+			continue
+		}
+		logs = append(logs, FileInfo{
+			Name:         name,
+			Path:         filepath.Join(outputDir, name),
+			Size:         info.Size(),
+			ModifiedTime: info.ModTime().Unix(),
+			IsCompleted:  true,
+		})
+	}
+	return logs, nil
 }
 
 // HandleLogContent returns the content of a log file
@@ -604,9 +593,10 @@ func HandleAuditMeta(w http.ResponseWriter, r *http.Request, filePath, auditType
 var auditStreamSlots = make(chan struct{}, 4)
 
 const (
-	maxFullAuditFrameBytes = 16 << 20
-	maxFullAuditScanBytes  = 64 << 20
-	fullAuditStreamTimeout = 30 * time.Second
+	maxFullAuditFrameBytes       = 16 << 20
+	maxFullAuditScanBytes        = 64 << 20
+	maxSealedConnectionScanBytes = 128 << 20
+	fullAuditStreamTimeout       = 30 * time.Second
 )
 
 func writeAuditRecordEvent(w io.Writer, data []byte) error {
@@ -709,6 +699,14 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			return
 		}
 	}
+	order, orderErr := parseAuditSort(query.Get("sort"))
+	if orderErr == nil && order != auditOrderStorage && !fullRecords {
+		orderErr = errors.New("sort requires full=true")
+	}
+	if orderErr != nil {
+		sendError(orderErr.Error())
+		return
+	}
 
 	// Create audit record reader
 	if sealed := partialAuditContext(r); sealed != nil && sealed.Stage.Records == 0 {
@@ -723,14 +721,27 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 				return
 			}
 		}
-		auditCompletion(w, r, 0, 0, 0, offset, time.Since(startTime).Milliseconds(), countOnly)
+		auditCompletion(w, r, 0, 0, 0, offset, time.Since(startTime).Milliseconds(), countOnly, order)
 		flusher.Flush()
 		return
 	}
 	var auditReader *AuditRecordReader
 	var err error
-	if sealed := partialAuditContext(r); sealed != nil {
-		auditReader, err = sealed.openReader(r.Context())
+	verified := partialAuditContext(r)
+	scanBudget := maxFullAuditScanBytes
+	if verified == nil && fullRecords && strings.TrimPrefix(auditType, "NC_") == "Connection" {
+		verified, err = prepareFinalizedConnectionScan(r.Context(), filePath)
+		if err != nil {
+			sendError(err.Error())
+			return
+		}
+		if verified != nil {
+			defer verified.close()
+			scanBudget = maxSealedConnectionScanBytes
+		}
+	}
+	if verified != nil {
+		auditReader, err = verified.openReader(r.Context())
 	} else {
 		var f *os.File
 		f, _, err = artifactio.Open(filepath.Dir(filePath), filepath.Base(filePath))
@@ -787,7 +798,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	var candidates *roaring.Bitmap
 	var indexedTotal int64
 	// The path-based index is not bound to the verified descriptor.
-	if len(communityIDs) > 0 && partialAuditContext(r) == nil {
+	if len(communityIDs) > 0 && verified == nil && (auditReader.commit == nil || auditReader.commit.Closed) {
 		if opened, statErr := auditReader.file.Stat(); statErr == nil {
 			candidates, indexedTotal, err = communitySelectedBitmap(r.Context(), filePath, opened, communityIDs)
 			if err != nil {
@@ -818,8 +829,69 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 	matchedCount := 0
 	pageBytes := 0
 	pageFull := false
-	remainingScanBytes := maxFullAuditScanBytes
+	remainingScanBytes := scanBudget
 	response := http.NewResponseController(w)
+	var window *auditWindow
+	if order != auditOrderStorage && !countOnly {
+		window = newAuditWindow(offset+limit, order)
+	}
+
+	// emit writes one matching record and reports whether the response is over.
+	emit := func(record proto.Message) (done bool) {
+		// Convert record to JSON
+		jsonData, err := json.Marshal(record)
+		if err != nil {
+			log.Printf("[WebUI] JSON marshal error: %v", err)
+			return false
+		}
+
+		// Truncate large records to prevent UI issues with very large record types (e.g., DeviceProfile)
+		const maxRecordSize = 2000
+		if fullRecords {
+			jsonData, err = applyRecordProjection(jsonData, projection)
+			if err != nil {
+				sendError(err.Error())
+				return true
+			}
+			if len(jsonData) > 16<<20 {
+				sendError("record exceeds 16 MiB; select smaller fields with fields")
+				return true
+			}
+			if count > 0 && pageBytes+len(jsonData) > 80<<10 {
+				pageFull = true
+				return false
+			}
+			pageBytes += len(jsonData)
+		} else if len(jsonData) > maxRecordSize {
+			// Create a truncated response with valid JSON structure
+			truncatedData := map[string]any{
+				"_truncated":     true,
+				"_originalSize":  len(jsonData),
+				"_truncatedData": string(jsonData[:maxRecordSize]) + "...",
+			}
+			jsonData, _ = json.Marshal(truncatedData)
+		}
+
+		if err := writeAuditRecordEvent(w, jsonData); err != nil {
+			return true
+		}
+		if err := response.Flush(); err != nil {
+			return true
+		}
+
+		count++
+
+		// Send progress update every 100 records returned
+		if count%100 == 0 {
+			if _, err := fmt.Fprintf(w, "event: progress\ndata: {\"count\": %d, \"scanned\": %d}\n\n", count, totalScanned); err != nil {
+				return true
+			}
+			if err := response.Flush(); err != nil {
+				return true
+			}
+		}
+		return false
+	}
 
 	for {
 		if r.Context().Err() != nil {
@@ -832,7 +904,7 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			raw, err = auditReader.delimitedReader.NextWithLimit(uint64(max(1, limit)))
 			charge := max(1, len(raw))
 			if (err == nil && charge > remainingScanBytes) || (limit < maxFullAuditFrameBytes && errors.Is(err, delimited.ErrRecordLimit)) {
-				sendError("decoded audit scan exceeds 64 MiB")
+				sendError(fmt.Sprintf("decoded audit scan exceeds %d MiB", scanBudget>>20))
 				return
 			}
 			if err == nil {
@@ -887,64 +959,26 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			matchedCount++
 		}
 
-		if countOnly || matchedCount <= offset {
+		if countOnly {
+			continue
+		}
+		if window != nil {
+			// The order is only known once the scan ends, so offset applies to the window.
+			if err := window.offerRecord(record, totalScanned); err != nil {
+				sendError(err.Error())
+				return
+			}
+			continue
+		}
+		if matchedCount <= offset {
 			continue
 		}
 
 		// Only send records if we haven't reached the limit yet
 		// But continue scanning to get accurate totalScanned count
 		if count < limit && !pageFull {
-			// Convert record to JSON
-			jsonData, err := json.Marshal(record)
-			if err != nil {
-				log.Printf("[WebUI] JSON marshal error: %v", err)
-				continue
-			}
-
-			// Truncate large records to prevent UI issues with very large record types (e.g., DeviceProfile)
-			const maxRecordSize = 2000
-			if fullRecords {
-				jsonData, err = applyRecordProjection(jsonData, projection)
-				if err != nil {
-					sendError(err.Error())
-					return
-				}
-				if len(jsonData) > 16<<20 {
-					sendError("record exceeds 16 MiB; select smaller fields with fields")
-					return
-				}
-				if count > 0 && pageBytes+len(jsonData) > 80<<10 {
-					pageFull = true
-					continue
-				}
-				pageBytes += len(jsonData)
-			} else if len(jsonData) > maxRecordSize {
-				// Create a truncated response with valid JSON structure
-				truncatedData := map[string]any{
-					"_truncated":     true,
-					"_originalSize":  len(jsonData),
-					"_truncatedData": string(jsonData[:maxRecordSize]) + "...",
-				}
-				jsonData, _ = json.Marshal(truncatedData)
-			}
-
-			if err := writeAuditRecordEvent(w, jsonData); err != nil {
+			if emit(record) {
 				return
-			}
-			if err := response.Flush(); err != nil {
-				return
-			}
-
-			count++
-
-			// Send progress update every 100 records returned
-			if count%100 == 0 {
-				if _, err := fmt.Fprintf(w, "event: progress\ndata: {\"count\": %d, \"scanned\": %d}\n\n", count, totalScanned); err != nil {
-					return
-				}
-				if err := response.Flush(); err != nil {
-					return
-				}
 			}
 		}
 
@@ -952,10 +986,8 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 		// to get accurate totalScanned count
 	}
 
-	executionTime := time.Since(startTime)
-
 	// Send completion event with execution time
-	if sealed := partialAuditContext(r); sealed != nil {
+	if sealed := verified; sealed != nil {
 		if int64(totalScanned) != sealed.Stage.Records {
 			sendError("Sealed audit record count changed")
 			return
@@ -968,10 +1000,31 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			return
 		}
 	}
+	if window != nil {
+		ordered := window.sorted()
+		page := ordered[min(offset, len(ordered)):]
+		records, err := auditPageRecords(r.Context(), auditReader, page[:min(limit, len(page))], func(input io.Reader) io.Reader {
+			return auditContextReader{ctx: r.Context(), input: input}
+		})
+		if err != nil {
+			if r.Context().Err() == nil {
+				sendError(err.Error())
+			}
+			return
+		}
+		for _, record := range records {
+			if count >= limit || pageFull || r.Context().Err() != nil {
+				break
+			}
+			if emit(record) {
+				return
+			}
+		}
+	}
 	if r.Context().Err() != nil {
 		return
 	}
-	auditCompletion(w, r, matchedCount, totalScanned, count, offset, executionTime.Milliseconds(), countOnly)
+	auditCompletion(w, r, matchedCount, totalScanned, count, offset, time.Since(startTime).Milliseconds(), countOnly, order)
 	flusher.Flush()
 }
 

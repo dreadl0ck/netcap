@@ -43,9 +43,12 @@ var DefaultAbstractDecoders = []core.DecoderAPI{
 	rtp.EventDecoder,
 	file.Decoder,
 	service.Decoder,
-	exploit.Decoder,
 	mail.Decoder,
+	// Software looks up CVEs and exploits when it flushes, so its DeInit must
+	// run before exploit's closes the exploit index. Service and Mail write
+	// Software in their own DeInit.
 	software.Decoder,
+	exploit.Decoder,
 	vulnerability.Decoder,
 	secret.Decoder,
 	alert.Decoder,
@@ -153,19 +156,19 @@ func InitAbstractDecoders(c *config.Config) (decoders []core.DecoderAPI, err err
 			d.SetWriter(w)
 
 			// call postinit func if set
-			err = d.PostInitFunc()
-			if err != nil {
+			errInit := d.PostInitFunc()
+			if errInit != nil {
 				if c.IgnoreDecoderInitErrors {
-					fmt.Println("error while initializing", d.GetName(), "abstract decoder:", ansi.Red, err, ansi.Reset)
+					c.InitFailures.Record(d.GetName(), errInit)
+					fmt.Println("error while initializing", d.GetName(), "abstract decoder:", ansi.Red, errInit, ansi.Reset)
 				} else {
-					log.Fatal(errors.Wrap(err, "postinit failed"))
+					log.Fatal(errors.Wrap(errInit, "postinit failed"))
 				}
 			}
 
 			// write header
-			err = w.WriteHeader(d.GetType())
-			if err != nil {
-				log.Fatal(errors.Wrap(err, "failed to write header for audit record "+d.GetName()))
+			if errInit = w.WriteHeader(d.GetType()); errInit != nil {
+				log.Fatal(errors.Wrap(errInit, "failed to write header for audit record "+d.GetName()))
 			}
 
 			// append to packet decoders slice

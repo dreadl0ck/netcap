@@ -7,7 +7,6 @@ import type { KEVStatus } from '../components/VulnerabilityKEV';
 
 const view = vi.hoisted(() => ({ mobile: false }));
 vi.mock('../components/Layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock('../components/FileSelectorHeader', () => ({ default: () => null }));
 vi.mock('../components/ResponsiveDataView', () => ({ default: ({ data, renderCard, desktopTable }: { data: unknown[]; renderCard: (row: unknown) => React.ReactNode; desktopTable: React.ReactNode }) => view.mobile ? <>{data.map(renderCard)}</> : desktopTable }));
 vi.mock('../contexts/CommunityIDFilterContext', () => ({ useCommunityIDFilter: () => ({ selectedCommunityIDs: new Set(), isFilterActive: false }) }));
 vi.mock('../hooks', async importOriginal => ({ ...await importOriginal<typeof import('../hooks')>(), useViewMode: () => ['table', vi.fn()], useTableKeyboardNavigation: () => ({}) }));
@@ -39,11 +38,12 @@ it('shows attributed references in desktop details and retires payload loading w
   expect(within(row).getByRole('cell', { name: '3' })).toBeVisible();
   fireEvent.click(row);
   expect(await screen.findByRole('link', { name: reference.url })).toHaveAttribute('href', reference.url);
-  expect(screen.getByText('Severity & Scoring')).toBeVisible();
-  expect(screen.getByText('Impact')).toBeVisible();
+  expect(screen.getByText('CVSS v2 Score')).toBeVisible();
+  expect(screen.getByText('7.5')).toBeVisible();
+  expect(screen.getByText('Access Vector')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: /Exploits/ }));
   fireEvent.click(await screen.findByRole('row', { name: /EDB-fixture/ }));
-  expect(await screen.findByText(/Exploit payload delivery is retired/)).toBeVisible();
+  expect(await screen.findByLabelText(/Exploit payload delivery is retired/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Load Code' })).not.toBeInTheDocument();
   expect(fetcher.mock.calls.every(([url]) => new URL(String(url)).pathname === '/api/vulnerabilities')).toBe(true);
 });

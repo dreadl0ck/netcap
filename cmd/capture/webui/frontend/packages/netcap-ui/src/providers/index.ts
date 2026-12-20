@@ -35,5 +35,8 @@ export type {
   LinkComponent,
   NavigationItem,
   FullscreenAdapter,
+  SettingsConfig,
+  SettingsTab,
+  CaptureSelectorConfig,
 } from './NetcapProvider';
 

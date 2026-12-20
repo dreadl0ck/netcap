@@ -243,7 +243,7 @@ func (f *fakeNetcapWebui) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "event: record\ndata: %s\n\n", string(rec))
 			matched++
 		}
-		fmt.Fprintf(w, "event: complete\ndata: {\"total\":%d,\"scanned\":%d,\"executionTimeMs\":1}\n\n",
+		fmt.Fprintf(w, "event: complete\ndata: {\"total\":%d,\"scanned\":%d,\"executionTimeMs\":1,\"order\":\"asc\"}\n\n",
 			matched, len(f.records))
 	case r.URL.Path == "/api/chart/data":
 		fmt.Fprint(w, `{"type":"Connection","field":"TotalSize","interval":"1s","data":[{"timestamp":1700000000,"value":200}],"count":1,"minValue":200,"maxValue":200,"avgValue":200}`)

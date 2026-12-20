@@ -32,284 +32,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
-	echartstypes "github.com/go-echarts/go-echarts/v2/types"
-
 	"github.com/dreadl0ck/netcap/types"
 )
 
-// injectFullHeightCSS intercepts the chart HTML and injects CSS to make it fill 100% height
-func injectFullHeightCSS(renderFunc func(w io.Writer) error) ([]byte, error) {
-	return injectFullHeightCSSWithPresentation(renderFunc, chartPresentation{})
-}
-
-func injectFullHeightCSSForRequest(renderFunc func(io.Writer) error, r *http.Request) ([]byte, error) {
-	return injectFullHeightCSSWithPresentation(renderFunc, chartPresentationFromRequest(r))
-}
-
-func injectFullHeightCSSWithPresentation(renderFunc func(io.Writer) error, presentation chartPresentation) ([]byte, error) {
-	rendered, err := renderChartSafe(renderFunc)
-	if err != nil {
-		return nil, err
-	}
-
-	html := string(rendered)
-
-	// Inject CSS right after <head> tag to make html, body, and chart container 100% height
-	// Target all possible containers including the .item div and echarts canvas
-	cssInjection := `<head>
-<style>
-html, body {
-	height: 100% !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	overflow: hidden !important;
-	width: 100% !important;
-	background: #050508 !important;
-}
-#main, .item, .container, div[_echarts_instance_] {
-	height: 100% !important;
-	width: 100% !important;
-	min-height: 100% !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	background: #050508 !important;
-}
-body > div {
-	height: 100% !important;
-	width: 100% !important;
-	margin: 0 !important;
-	background: #050508 !important;
-}
-canvas {
-	display: block !important;
-}
-</style>
-<script>
-// Keep the chart sized to its frame and adapt dense layouts to the width.
-function netcapAdapt(chart, w, h) {
-	var o = chart.getOption() || {};
-	var series = o.series || [];
-	var narrow = w < 640;
-	var hasLegend = (o.legend || []).some(function(l) { return l.show !== false; });
-	var patch = { title: [{ textStyle: { fontSize: narrow ? 13 : 16 } }] };
-	if (series.some(function(s) { return s.type === 'pie'; })) {
-		patch.legend = [{
-			type: 'scroll', orient: narrow ? 'horizontal' : 'vertical',
-			left: narrow ? 'center' : 'auto', right: narrow ? 'auto' : 12,
-			top: narrow ? 'auto' : 44, bottom: narrow ? 6 : 16,
-			textStyle: { width: narrow ? 110 : Math.max(120, Math.floor(w * 0.32)), overflow: 'truncate' }
-		}];
-		patch.series = series.map(function(s) {
-			if (s.type !== 'pie') return {};
-			return {
-				center: hasLegend && !narrow ? ['32%', '56%'] : ['50%', narrow && hasLegend ? '46%' : '56%'],
-				radius: ['34%', narrow ? '54%' : '66%'],
-				avoidLabelOverlap: true,
-				label: { show: !hasLegend && w > 520, formatter: '{b}: {d}%', width: 120, overflow: 'truncate' },
-				labelLine: { show: !hasLegend && w > 520 }
-			};
-		});
-	} else if (series.some(function(s) { return s.type === 'wordCloud'; })) {
-		patch.legend = [{ show: false }];
-	} else if ((o.dataZoom || []).length) {
-		// Time series: keep labels horizontal so they clear the zoom slider.
-		patch.xAxis = (o.xAxis || []).map(function() { return { axisLabel: { hideOverlap: true, rotate: 0 } }; });
-	} else if ((o.xAxis || []).some(function(x) { return x.type === 'category'; })) {
-		patch.grid = [{ left: narrow ? 56 : 72, right: 24, top: 56, bottom: 16, containLabel: true }];
-		patch.xAxis = (o.xAxis || []).map(function() {
-			return { axisLabel: { hideOverlap: true, rotate: narrow ? 40 : 25, width: narrow ? 72 : 100, overflow: 'truncate' } };
-		});
-	}
-	chart.setOption(patch);
-}
-function netcapResize() {
-	var w = window.innerWidth, h = window.innerHeight;
-	document.querySelectorAll('[_echarts_instance_]').forEach(function(el) {
-		el.style.height = h + 'px';
-		el.style.width = w + 'px';
-		var chart = window.echarts && echarts.getInstanceByDom(el);
-		if (chart) {
-			netcapAdapt(chart, w, h);
-			chart.resize({ width: w, height: h });
-		}
-	});
-}
-window.addEventListener('load', function() { setTimeout(netcapResize, 50); });
-window.addEventListener('resize', netcapResize);
-</script>`
-
-	html = strings.Replace(html, "<head>", cssInjection, 1)
-
-	// Must be last: the injection above adds a <script> that needs the nonce.
-	return finalizeChartHTML(presentChartHTML([]byte(html), presentation)), nil
-}
-
-// inject3DChartControls intercepts the chart HTML and injects CSS, rotation toggle button for 3D charts
-func inject3DChartControls(renderFunc func(w io.Writer) error) ([]byte, error) {
-	return inject3DChartControlsWithPresentation(renderFunc, chartPresentation{})
-}
-
-func inject3DChartControlsForRequest(renderFunc func(io.Writer) error, r *http.Request) ([]byte, error) {
-	return inject3DChartControlsWithPresentation(renderFunc, chartPresentationFromRequest(r))
-}
-
-func inject3DChartControlsWithPresentation(renderFunc func(io.Writer) error, presentation chartPresentation) ([]byte, error) {
-	rendered, err := renderChartSafe(renderFunc)
-	if err != nil {
-		return nil, err
-	}
-
-	html := string(rendered)
-
-	// Inject CSS and rotation toggle button
-	cssInjection := `<head>
-<style>
-html, body {
-	height: 100% !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	overflow: hidden !important;
-	width: 100% !important;
-	background: #050508 !important;
-}
-#main, .item, .container, div[_echarts_instance_] {
-	height: 100% !important;
-	width: 100% !important;
-	min-height: 100% !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	background: #050508 !important;
-}
-body > div {
-	height: 100% !important;
-	width: 100% !important;
-	margin: 0 !important;
-	background: #050508 !important;
-}
-canvas {
-	display: block !important;
-}
-#rotationToggle {
-	position: fixed;
-	top: 10px;
-	right: 10px;
-	z-index: 1000;
-	padding: 10px 20px;
-	background: #3b82f6;
-	color: white;
-	border: none;
-	border-radius: 5px;
-	cursor: pointer;
-	font-size: 14px;
-	font-weight: bold;
-	box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-	transition: background 0.3s, transform 0.1s;
-}
-#rotationToggle:hover {
-	background: #2563eb;
-	transform: scale(1.05);
-}
-#rotationToggle:active {
-	transform: scale(0.95);
-}
-#rotationToggle.paused {
-	background: #8b5cf6;
-}
-#rotationToggle.paused:hover {
-	background: #7c3aed;
-}
-</style>
-<script>
-var rotationEnabled = true;
-
-// Force resize chart to fill viewport after load.
-window.addEventListener('load', function() {
-	var charts = document.querySelectorAll('[_echarts_instance_]');
-	charts.forEach(function(el) {
-		if (el && el.style) {
-			el.style.height = window.innerHeight + 'px';
-			el.style.width = window.innerWidth + 'px';
-		}
-		// Trigger echarts resize
-		if (window.echarts) {
-			var chart = echarts.getInstanceByDom(el);
-			if (chart) {
-				setTimeout(function() {
-					chart.resize({
-						width: window.innerWidth,
-						height: window.innerHeight
-					});
-				}, 100);
-			}
-		}
-	});
-
-	// Add rotation toggle button
-	var button = document.createElement('button');
-	button.id = 'rotationToggle';
-	button.textContent = window.netcapChartText('⏸ Pause Rotation');
-	button.onclick = toggleRotation;
-	document.body.appendChild(button);
-});
-
-// Resize on window resize
-window.addEventListener('resize', function() {
-	var charts = document.querySelectorAll('[_echarts_instance_]');
-	charts.forEach(function(el) {
-		if (el && el.style) {
-			el.style.height = window.innerHeight + 'px';
-			el.style.width = window.innerWidth + 'px';
-		}
-		if (window.echarts) {
-			var chart = echarts.getInstanceByDom(el);
-			if (chart) {
-				chart.resize({
-					width: window.innerWidth,
-					height: window.innerHeight
-				});
-			}
-		}
-	});
-});
-
-// Toggle rotation function
-function toggleRotation() {
-	rotationEnabled = !rotationEnabled;
-	var button = document.getElementById('rotationToggle');
-	
-	if (window.echarts) {
-		var charts = document.querySelectorAll('[_echarts_instance_]');
-		charts.forEach(function(el) {
-			var chart = echarts.getInstanceByDom(el);
-			if (chart) {
-				var option = chart.getOption();
-				if (option.grid3D && option.grid3D[0] && option.grid3D[0].viewControl) {
-					option.grid3D[0].viewControl.autoRotate = rotationEnabled;
-					chart.setOption(option);
-					
-					if (rotationEnabled) {
-						button.textContent = window.netcapChartText('⏸ Pause Rotation');
-						button.classList.remove('paused');
-					} else {
-						button.textContent = window.netcapChartText('▶ Resume Rotation');
-						button.classList.add('paused');
-					}
-				}
-			}
-		});
-	}
-}
-</script>`
-
-	html = strings.Replace(html, "<head>", cssInjection, 1)
-
-	// Must be last: the injection above adds a <script> that needs the nonce.
-	return finalizeChartHTML(presentChartHTML([]byte(html), presentation)), nil
-}
-
-// handleVisualizeTreemap returns HTML for treemap chart of audit record types
+// handleVisualizeTreemap returns display data for treemap chart of audit record types
 func (s *Server) handleVisualizeTreemap(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -328,21 +54,12 @@ func (s *Server) handleVisualizeTreemap(w http.ResponseWriter, r *http.Request) 
 	showLegend := showLegendStr == "true"
 
 	chart := generateTreemapChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeTreemap is an exported handler factory for service mode
 func HandleVisualizeTreemap(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -358,18 +75,11 @@ func HandleVisualizeTreemap(outDir string) http.HandlerFunc {
 		showLegend := showLegendStr == "true"
 
 		chart := generateTreemapChart(outDir, showLegend)
-		html, err := injectFullHeightCSSForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
-// handleVisualizeBar3D returns HTML for 3D bar chart of audit record types
+// handleVisualizeBar3D returns display data for 3D bar chart of audit record types
 func (s *Server) handleVisualizeBar3D(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -388,21 +98,12 @@ func (s *Server) handleVisualizeBar3D(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr == "true"
 
 	chart := generateBar3DChart(outDir, showLegend)
-	html, err := inject3DChartControlsForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeBar3D is an exported handler factory for service mode
 func HandleVisualizeBar3D(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -418,18 +119,11 @@ func HandleVisualizeBar3D(outDir string) http.HandlerFunc {
 		showLegend := showLegendStr == "true"
 
 		chart := generateBar3DChart(outDir, showLegend)
-		html, err := inject3DChartControlsForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
-// handleVisualizeGraph returns HTML for graph chart of audit record types
+// handleVisualizeGraph returns display data for graph chart of audit record types
 func (s *Server) handleVisualizeGraph(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -451,21 +145,12 @@ func (s *Server) handleVisualizeGraph(w http.ResponseWriter, r *http.Request) {
 	layout := sanitizeGraphLayout(r.URL.Query().Get("layout"))
 
 	chart := generateGraphChart(outDir, showLegend, layout)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeGraph is an exported handler factory for service mode
 func HandleVisualizeGraph(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -484,18 +169,11 @@ func HandleVisualizeGraph(outDir string) http.HandlerFunc {
 		layout := sanitizeGraphLayout(r.URL.Query().Get("layout"))
 
 		chart := generateGraphChart(outDir, showLegend, layout)
-		html, err := injectFullHeightCSSForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
-// handleVisualizeGeo returns HTML for geo chart showing IP geolocation distribution
+// handleVisualizeGeo returns display data for geo chart showing IP geolocation distribution
 func (s *Server) handleVisualizeGeo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -514,21 +192,12 @@ func (s *Server) handleVisualizeGeo(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr == "true"
 
 	chart := generateGeoChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeGeo is an exported handler factory for service mode
 func HandleVisualizeGeo(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -544,18 +213,11 @@ func HandleVisualizeGeo(outDir string) http.HandlerFunc {
 		showLegend := showLegendStr == "true"
 
 		chart := generateGeoChart(outDir, showLegend)
-		html, err := injectFullHeightCSSForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
-// handleVisualizeScatter3D returns HTML for 3D scatter chart showing connection patterns
+// handleVisualizeScatter3D returns display data for 3D scatter chart showing connection patterns
 func (s *Server) handleVisualizeScatter3D(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -582,21 +244,12 @@ func (s *Server) handleVisualizeScatter3D(w http.ResponseWriter, r *http.Request
 	}
 
 	chart := generateScatter3DChart(outDir, showLegend, maxConnections)
-	html, err := inject3DChartControlsForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeScatter3D is an exported handler factory for service mode
 func HandleVisualizeScatter3D(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -620,18 +273,11 @@ func HandleVisualizeScatter3D(outDir string) http.HandlerFunc {
 		}
 
 		chart := generateScatter3DChart(outDir, showLegend, maxConnections)
-		html, err := inject3DChartControlsForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
-// handleVisualizeHostsGraph returns HTML for network graph showing IP communication patterns
+// handleVisualizeHostsGraph returns display data for network graph showing IP communication patterns
 func (s *Server) handleVisualizeHostsGraph(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -662,21 +308,12 @@ func (s *Server) handleVisualizeHostsGraph(w http.ResponseWriter, r *http.Reques
 	layout := sanitizeGraphLayout(r.URL.Query().Get("layout"))
 
 	chart := generateHostsGraph(outDir, showLegend, maxNodes, layout)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeHostsGraph is an exported handler factory for service mode
 func HandleVisualizeHostsGraph(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -704,30 +341,23 @@ func HandleVisualizeHostsGraph(outDir string) http.HandlerFunc {
 		layout := sanitizeGraphLayout(r.URL.Query().Get("layout"))
 
 		chart := generateHostsGraph(outDir, showLegend, maxNodes, layout)
-		html, err := injectFullHeightCSSForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
 // generateTreemapChart creates a treemap chart showing audit record types by count
-func generateTreemapChart(outDir string, showLegend bool) *charts.TreeMap {
+func generateTreemapChart(outDir string, showLegend bool) *displayChart {
 	stats := getAuditRecordStats(outDir)
 
 	// Build treemap data organized by layer
 	layerMap := getLayerMap()
-	layerNodes := make(map[string]*opts.TreeMapNode)
+	layerNodes := make(map[string]*displayPoint)
 
 	// Initialize layer nodes
 	for _, layer := range []string{"Link Layer", "Network Layer", "Transport Layer", "Application Layer", "Abstract Decoders"} {
-		layerNodes[layer] = &opts.TreeMapNode{
+		layerNodes[layer] = &displayPoint{
 			Name:     layer,
-			Children: []opts.TreeMapNode{},
+			Children: []*displayPoint{},
 		}
 	}
 
@@ -739,7 +369,7 @@ func generateTreemapChart(outDir string, showLegend bool) *charts.TreeMap {
 		}
 
 		if node, ok := layerNodes[layer]; ok {
-			node.Children = append(node.Children, opts.TreeMapNode{
+			node.Children = append(node.Children, &displayPoint{
 				Name:  protocol,
 				Value: int(pstats.Count),
 			})
@@ -747,95 +377,23 @@ func generateTreemapChart(outDir string, showLegend bool) *charts.TreeMap {
 	}
 
 	// Build final tree structure
-	treeData := []opts.TreeMapNode{}
+	treeData := []displayPoint{}
 	for _, layer := range []string{"Link Layer", "Network Layer", "Transport Layer", "Application Layer", "Abstract Decoders"} {
 		if node, ok := layerNodes[layer]; ok && len(node.Children) > 0 {
 			treeData = append(treeData, *node)
 		}
 	}
 
-	graph := charts.NewTreeMap()
-	graph.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Audit Record Types Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:      opts.Bool(true),
-			Trigger:   "item",
-			Formatter: "{b}: {c} records",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-		}),
-	)
-
-	graph.AddSeries("Audit Records", treeData).
-		SetSeriesOptions(
-			charts.WithTreeMapOpts(opts.TreeMapChart{
-				Animation:  opts.Bool(true),
-				Roam:       opts.Bool(true),
-				UpperLabel: &opts.UpperLabel{Show: opts.Bool(true), Formatter: string(opts.FuncOpts("window.netcapLayerLabel"))},
-				Levels: &[]opts.TreeMapLevel{
-					{
-						ItemStyle: &opts.ItemStyle{
-							BorderColor: "#777",
-							BorderWidth: 1,
-							GapWidth:    1,
-						},
-						UpperLabel: &opts.UpperLabel{Show: opts.Bool(true)},
-					},
-					{
-						ItemStyle: &opts.ItemStyle{
-							BorderColor: "#666",
-							BorderWidth: 2,
-							GapWidth:    1,
-						},
-					},
-					{
-						ColorSaturation: []float32{0.35, 0.5},
-						ItemStyle: &opts.ItemStyle{
-							GapWidth:              1,
-							BorderWidth:           0,
-							BorderColorSaturation: 0.6,
-						},
-					},
-				},
-			}),
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: opts.FuncOpts("window.netcapLayerLabel"),
-				Position:  "inside",
-				Color:     "#ffffff",
-				FontSize:  12,
-			}),
-		)
-
-	return graph
+	return &displayChart{Kind: "treemap", Title: "Audit Record Types Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Audit Records", Data: treeData}}}
 }
 
 // generateBar3DChart creates a 3D bar chart showing audit record types by count
-func generateBar3DChart(outDir string, showLegend bool) *charts.Bar3D {
+func generateBar3DChart(outDir string, showLegend bool) *displayChart {
 	stats := getAuditRecordStats(outDir)
 	layerMap := getLayerMap()
 
 	// Define layer order and colors
 	layers := []string{"Link Layer", "Network Layer", "Transport Layer", "Application Layer", "Abstract Decoders"}
-	layerColors := map[string]string{
-		"Link Layer":        netcapChartColors[0],
-		"Network Layer":     netcapChartColors[1],
-		"Transport Layer":   netcapChartColors[2],
-		"Application Layer": netcapChartColors[3],
-		"Abstract Decoders": netcapChartColors[4],
-	}
 
 	// Organize protocols by layer and sort them
 	layerProtocols := make(map[string][]string)
@@ -863,7 +421,7 @@ func generateBar3DChart(outDir string, showLegend bool) *charts.Bar3D {
 	}
 
 	// Build 3D data with proper indices
-	data := make([]opts.Chart3DData, 0)
+	data := make([]displayPoint, 0)
 	protocolIdx := 0
 
 	for _, layer := range layers {
@@ -879,93 +437,30 @@ func generateBar3DChart(outDir string, showLegend bool) *charts.Bar3D {
 					}
 				}
 
-				data = append(data, opts.Chart3DData{
+				data = append(data, displayPoint{
 					Name: protocol,
 					Value: []any{
 						protocolIdx,  // X: Protocol index
 						layerIdx,     // Y: Layer
 						pstats.Count, // Z: Count
 					},
-					ItemStyle: &opts.ItemStyle{
-						Color: layerColors[layer],
-					},
+					Category: layerIdx,
 				})
 				protocolIdx++
 			}
 		}
 	}
 
-	bar3d := charts.NewBar3D()
-	bar3d.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Audit Record Types by Layer (3D)",
-			Subtitle: "",
-			Left:     "center",
-			Top:      "5px",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:      opts.Bool(showLegend),
-			Data:      layers,
-			Formatter: opts.FuncOpts("window.netcapLegendLabel"),
-			Right:     "10",
-			Top:       "10",
-			Orient:    "vertical",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithGrid3DOpts(opts.Grid3D{
-			BoxWidth:  200,
-			BoxDepth:  80,
-			BoxHeight: 100,
-			ViewControl: &opts.ViewControl{
-				AutoRotate:      opts.Bool(true),
-				AutoRotateSpeed: 5,
-			},
-		}),
-		charts.WithXAxis3DOpts(opts.XAxis3D{
-			Name: "Audit Record Type",
-			Type: "category",
-			Data: allProtocols,
-		}),
-		charts.WithYAxis3DOpts(opts.YAxis3D{
-			Name: "Layer",
-			Type: "category",
-			Data: layers,
-		}),
-		charts.WithZAxis3DOpts(opts.ZAxis3D{
-			Name: "Record Count",
-			Type: "value",
-		}),
-	)
-
-	bar3d.AddSeries("Audit Records", data,
-		charts.WithBar3DChartOpts(opts.Bar3DChart{
-			Shading: "realistic",
-		}),
-	)
-
-	return bar3d
+	return &displayChart{Kind: "bar3d", Title: "Audit Record Types by Layer (3D)", ShowLegend: showLegend, XName: "Audit Record Type", YName: "Layer", ZName: "Record Count", Categories: allProtocols, Groups: layers, Series: []displaySeries{{Name: "Audit Records", Data: data}}}
 }
 
 // generateGraphChart creates a graph chart showing audit record types as nodes
-func generateGraphChart(outDir string, showLegend bool, layout string) *charts.Graph {
+func generateGraphChart(outDir string, showLegend bool, layout string) *displayChart {
 	stats := getAuditRecordStats(outDir)
 	layerMap := getLayerMap()
 
 	// Create nodes for each audit record type
-	nodes := make([]opts.GraphNode, 0)
+	nodes := make([]displayPoint, 0)
 	categories := []string{"Link Layer", "Network Layer", "Transport Layer", "Application Layer", "Other"}
 
 	for protocol, pstats := range stats {
@@ -992,7 +487,7 @@ func generateGraphChart(outDir string, showLegend bool, layout string) *charts.G
 			}
 		}
 
-		nodes = append(nodes, opts.GraphNode{
+		nodes = append(nodes, displayPoint{
 			Name:       protocol,
 			Value:      float32(pstats.Count),
 			SymbolSize: size,
@@ -1001,7 +496,7 @@ func generateGraphChart(outDir string, showLegend bool, layout string) *charts.G
 	}
 
 	// Create links based on protocol hierarchy
-	links := make([]opts.GraphLink, 0)
+	links := make([]displayLink, 0)
 	// Link protocols in adjacent layers
 	linkLayerProtos := []string{}
 	networkLayerProtos := []string{}
@@ -1025,7 +520,7 @@ func generateGraphChart(outDir string, showLegend bool, layout string) *charts.G
 	// Link Link Layer -> Network Layer
 	for _, link := range linkLayerProtos {
 		for _, network := range networkLayerProtos {
-			links = append(links, opts.GraphLink{
+			links = append(links, displayLink{
 				Source: link,
 				Target: network,
 			})
@@ -1035,7 +530,7 @@ func generateGraphChart(outDir string, showLegend bool, layout string) *charts.G
 	// Link Network Layer -> Transport Layer
 	for _, network := range networkLayerProtos {
 		for _, transport := range transportLayerProtos {
-			links = append(links, opts.GraphLink{
+			links = append(links, displayLink{
 				Source: network,
 				Target: transport,
 			})
@@ -1045,78 +540,14 @@ func generateGraphChart(outDir string, showLegend bool, layout string) *charts.G
 	// Link Transport Layer -> Application Layer
 	for _, transport := range transportLayerProtos {
 		for _, app := range appLayerProtos {
-			links = append(links, opts.GraphLink{
+			links = append(links, displayLink{
 				Source: transport,
 				Target: app,
 			})
 		}
 	}
 
-	graph := charts.NewGraph()
-	graph.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title: "Protocol Relationship Graph",
-			Left:  "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:      opts.Bool(showLegend),
-			Data:      categories,
-			Formatter: opts.FuncOpts("window.netcapLegendLabel"),
-			Bottom:    "0",
-			Left:      "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	// Add categories
-	graphCategories := make([]*opts.GraphCategory, 0)
-	for i, cat := range categories {
-		graphCategories = append(graphCategories, &opts.GraphCategory{
-			Name: cat,
-			ItemStyle: &opts.ItemStyle{
-				Color:       netcapChartColors[i%len(netcapChartColors)],
-				BorderColor: "#38bdf8",
-				BorderWidth: 2,
-			},
-		})
-	}
-
-	// Configure graph options based on layout
-	graphOpts := opts.GraphChart{
-		Layout:     layout,
-		Roam:       opts.Bool(true),
-		Categories: graphCategories,
-	}
-
-	// Add Force settings only for "force" layout
-	if layout == "force" {
-		graphOpts.Force = &opts.GraphForce{
-			Repulsion:  1000,
-			Gravity:    0.1,
-			EdgeLength: 150,
-		}
-	}
-
-	graph.AddSeries("protocols", nodes, links,
-		charts.WithGraphChartOpts(graphOpts),
-		charts.WithLabelOpts(opts.Label{
-			Show:     opts.Bool(true),
-			Position: "right",
-			Color:    "#ffffff",
-		}),
-	)
-
-	return graph
+	return &displayChart{Kind: "graph", Title: "Protocol Relationship Graph", ShowLegend: showLegend, Layout: layout, Links: links, Groups: categories, Series: []displaySeries{{Name: "protocols", Data: nodes}}}
 }
 
 // getAuditRecordStats reads audit files and returns record counts
@@ -1271,74 +702,14 @@ func getLayerMap() map[string]string {
 }
 
 // generateGeoChart creates a geo chart showing IP geolocation distribution from IPProfile data
-func generateGeoChart(outDir string, showLegend bool) *charts.Geo {
+func generateGeoChart(outDir string, showLegend bool) *displayChart {
 	geoData := getHostGeolocations(outDir)
 
-	geo := charts.NewGeo()
-	geo.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "IP Geolocation Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:      opts.Bool(true),
-			Trigger:   "item",
-			Formatter: "{b}: {c} IPs",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Left:   "left",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGeoComponentOpts(opts.GeoComponent{
-			Map: "world",
-		}),
-		charts.WithVisualMapOpts(opts.VisualMap{
-			Calculable: opts.Bool(true),
-			InRange: &opts.VisualMapInRange{
-				Color: []string{netcapChartColors[1], netcapChartColors[0], netcapChartColors[2]},
-			},
-			Min:    0,
-			Max:    float32(getMaxGeoCount(geoData)),
-			Orient: "vertical",
-			Right:  "10",
-			Bottom: "60",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	// Add scatter points for IPs
-	geo.AddSeries("IP Locations", echartstypes.ChartEffectScatter, geoData,
-		charts.WithRippleEffectOpts(opts.RippleEffect{
-			Period:    4,
-			Scale:     6,
-			BrushType: "stroke",
-		}),
-		charts.WithLabelOpts(opts.Label{
-			Show:     opts.Bool(false),
-			Position: "right",
-			Color:    "#ffffff",
-		}),
-	)
-
-	return geo
+	return &displayChart{Kind: "geo", Title: "IP Geolocation Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "IP Locations", Data: geoData}}}
 }
 
 // getHostGeolocations reads IPProfile data and extracts geolocation information
-func getHostGeolocations(outDir string) []opts.GeoData {
+func getHostGeolocations(outDir string) []displayPoint {
 	geoMap := make(map[string]int) // country/city -> count
 	locationCoords := getLocationCoordinates()
 
@@ -1347,14 +718,14 @@ func getHostGeolocations(outDir string) []opts.GeoData {
 	// Check if file exists
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		log.Printf("[WebUI] IPProfile file not found: %s", filePath)
-		return []opts.GeoData{}
+		return []displayPoint{}
 	}
 
 	// Read IPProfile records
 	reader, err := NewAuditRecordReader(filePath)
 	if err != nil {
 		log.Printf("[WebUI] Failed to open IPProfile file: %v", err)
-		return []opts.GeoData{}
+		return []displayPoint{}
 	}
 	defer reader.Close()
 
@@ -1362,7 +733,7 @@ func getHostGeolocations(outDir string) []opts.GeoData {
 	_, err = reader.ReadHeader()
 	if err != nil {
 		log.Printf("[WebUI] Failed to read IPProfile header: %v", err)
-		return []opts.GeoData{}
+		return []displayPoint{}
 	}
 
 	// Read records
@@ -1394,10 +765,10 @@ func getHostGeolocations(outDir string) []opts.GeoData {
 	}
 
 	// Convert to GeoData slice
-	geoData := make([]opts.GeoData, 0, len(geoMap))
+	geoData := make([]displayPoint, 0, len(geoMap))
 	for location, count := range geoMap {
 		if coords, ok := locationCoords[location]; ok {
-			geoData = append(geoData, opts.GeoData{
+			geoData = append(geoData, displayPoint{
 				Name:  location,
 				Value: []float64{coords[0], coords[1], float64(count)},
 			})
@@ -1419,7 +790,7 @@ func parseGeolocation(geoloc string) string {
 }
 
 // getMaxGeoCount returns the maximum count from geo data
-func getMaxGeoCount(geoData []opts.GeoData) int {
+func getMaxGeoCount(geoData []displayPoint) int {
 	max := 0
 	for _, data := range geoData {
 		if values, ok := data.Value.([]float64); ok && len(values) >= 3 {
@@ -1435,7 +806,7 @@ func getMaxGeoCount(geoData []opts.GeoData) int {
 	return max
 }
 
-// handleVisualizeGeoAll returns HTML for geo chart showing IP geolocation distribution across all captures
+// handleVisualizeGeoAll returns display data for geo chart showing IP geolocation distribution across all captures
 func (s *Server) handleVisualizeGeoAll(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1452,14 +823,7 @@ func (s *Server) handleVisualizeGeoAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chart := s.generateGeoChartAll(showLegend, dirs)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeGeoAll is an exported handler factory for service mode
@@ -1476,70 +840,10 @@ func HandleVisualizeGeoAll() http.HandlerFunc {
 }
 
 // generateGeoChartAll creates a geo chart showing IP geolocation distribution from all captures
-func (s *Server) generateGeoChartAll(showLegend bool, dirs []string) *charts.Geo {
+func (s *Server) generateGeoChartAll(showLegend bool, dirs []string) *displayChart {
 	geoData := getCapturesGeolocations(dirs)
 
-	geo := charts.NewGeo()
-	geo.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Global IP Geolocation Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:      opts.Bool(true),
-			Trigger:   "item",
-			Formatter: "{b}: {c} IPs",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Left:   "left",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGeoComponentOpts(opts.GeoComponent{
-			Map: "world",
-		}),
-		charts.WithVisualMapOpts(opts.VisualMap{
-			Calculable: opts.Bool(true),
-			InRange: &opts.VisualMapInRange{
-				Color: []string{netcapChartColors[1], netcapChartColors[0], netcapChartColors[2]},
-			},
-			Min:    0,
-			Max:    float32(getMaxGeoCount(geoData)),
-			Orient: "vertical",
-			Right:  "10",
-			Bottom: "60",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	// Add scatter points for IPs
-	geo.AddSeries("IP Locations", echartstypes.ChartEffectScatter, geoData,
-		charts.WithRippleEffectOpts(opts.RippleEffect{
-			Period:    4,
-			Scale:     6,
-			BrushType: "stroke",
-		}),
-		charts.WithLabelOpts(opts.Label{
-			Show:     opts.Bool(false),
-			Position: "right",
-			Color:    "#ffffff",
-		}),
-	)
-
-	return geo
+	return &displayChart{Kind: "geo", Title: "Global IP Geolocation Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "IP Locations", Data: geoData}}}
 }
 
 // getAllCapturesGeolocations aggregates geolocation data from the captures the
@@ -1547,14 +851,14 @@ func (s *Server) generateGeoChartAll(showLegend bool, dirs []string) *charts.Geo
 //
 // This used to aggregate GetAllSessions(), so in service mode the chart plotted
 // every visitor's uploaded capture into one map.
-func getCapturesGeolocations(outputDirs []string) []opts.GeoData {
+func getCapturesGeolocations(outputDirs []string) []displayPoint {
 	geoMap := make(map[string]int) // country code -> count
 	locationCoords := getLocationCoordinates()
 
 	// If no output directories found, return empty data
 	if len(outputDirs) == 0 {
 		log.Printf("[WebUI] No output directories found for geolocation aggregation")
-		return []opts.GeoData{}
+		return []displayPoint{}
 	}
 
 	// Iterate through all output directories and aggregate geolocation data
@@ -1613,10 +917,10 @@ func getCapturesGeolocations(outputDirs []string) []opts.GeoData {
 	}
 
 	// Convert to GeoData slice
-	geoData := make([]opts.GeoData, 0, len(geoMap))
+	geoData := make([]displayPoint, 0, len(geoMap))
 	for location, count := range geoMap {
 		if coords, ok := locationCoords[location]; ok {
-			geoData = append(geoData, opts.GeoData{
+			geoData = append(geoData, displayPoint{
 				Name:  location,
 				Value: []float64{coords[0], coords[1], float64(count)},
 			})
@@ -1704,86 +1008,27 @@ func getLocationCoordinates() map[string][]float64 {
 }
 
 // generateScatter3DChart creates a 3D scatter chart showing connection patterns
-func generateScatter3DChart(outDir string, showLegend bool, maxConnections int) *charts.Scatter3D {
+func generateScatter3DChart(outDir string, showLegend bool, maxConnections int) *displayChart {
 	scatter3DData := getConnectionScatter3DData(outDir, maxConnections)
 
-	scatter3d := charts.NewScatter3D()
-	scatter3d.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Connection Pattern Analysis (3D)",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Left:   "left",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithVisualMapOpts(opts.VisualMap{
-			Calculable: opts.Bool(true),
-			Max:        100,
-			InRange: &opts.VisualMapInRange{
-				Color: netcapChartColors,
-			},
-			Orient: "vertical",
-			Right:  "5%",
-			Bottom: "5%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxis3DOpts(opts.XAxis3D{
-			Name: "Packets (log scale)",
-			Type: "value",
-		}),
-		charts.WithYAxis3DOpts(opts.YAxis3D{
-			Name: "Bytes KB (log scale)",
-			Type: "value",
-		}),
-		charts.WithZAxis3DOpts(opts.ZAxis3D{
-			Name: "Duration (s)",
-			Type: "value",
-		}),
-		charts.WithGrid3DOpts(opts.Grid3D{
-			BoxWidth:  160,
-			BoxDepth:  60,
-			BoxHeight: 60,
-			ViewControl: &opts.ViewControl{
-				AutoRotate:      opts.Bool(true),
-				AutoRotateSpeed: 10,
-			},
-		}),
-	)
-
-	scatter3d.AddSeries("Connections", scatter3DData)
-	return scatter3d
+	return &displayChart{Kind: "scatter3d", Title: "Connection Pattern Analysis (3D)", ShowLegend: showLegend, XName: "Packets (log scale)", YName: "Bytes KB (log scale)", ZName: "Duration (s)", Series: []displaySeries{{Name: "Connections", Data: scatter3DData}}}
 }
 
 // getConnectionScatter3DData reads connection data and extracts 3D scatter data
-func getConnectionScatter3DData(outDir string, maxConnections int) []opts.Chart3DData {
+func getConnectionScatter3DData(outDir string, maxConnections int) []displayPoint {
 	filePath := filepath.Join(outDir, "Connection.ncap.gz")
 
 	// Check if file exists
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		log.Printf("[WebUI] Connection file not found: %s", filePath)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 
 	// Read Connection records
 	reader, err := NewAuditRecordReader(filePath)
 	if err != nil {
 		log.Printf("[WebUI] Failed to open Connection file: %v", err)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 	defer reader.Close()
 
@@ -1791,10 +1036,10 @@ func getConnectionScatter3DData(outDir string, maxConnections int) []opts.Chart3
 	_, err = reader.ReadHeader()
 	if err != nil {
 		log.Printf("[WebUI] Failed to read Connection header: %v", err)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 
-	data := make([]opts.Chart3DData, 0)
+	data := make([]displayPoint, 0)
 	count := 0
 
 	// Read records
@@ -1830,7 +1075,7 @@ func getConnectionScatter3DData(outDir string, maxConnections int) []opts.Chart3
 		bytes := math.Log10(bytesKB+1) * 20
 		dur := math.Min(duration, 300) // Cap at 5 minutes
 
-		data = append(data, opts.Chart3DData{
+		data = append(data, displayPoint{
 			Name: conn.SrcIP + " -> " + conn.DstIP,
 			Value: []any{
 				packets, // Keep as float for better precision
@@ -1857,20 +1102,20 @@ func getConnectionScatter3DData(outDir string, maxConnections int) []opts.Chart3
 }
 
 // getHostScatter3DData reads IPProfile data as fallback for 3D scatter
-func getHostScatter3DData(outDir string) []opts.Chart3DData {
+func getHostScatter3DData(outDir string) []displayPoint {
 	filePath := filepath.Join(outDir, "Host.ncap.gz")
 
 	// Check if file exists
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		log.Printf("[WebUI] IPProfile file not found: %s", filePath)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 
 	// Read IPProfile records
 	reader, err := NewAuditRecordReader(filePath)
 	if err != nil {
 		log.Printf("[WebUI] Failed to open IPProfile file: %v", err)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 	defer reader.Close()
 
@@ -1878,10 +1123,10 @@ func getHostScatter3DData(outDir string) []opts.Chart3DData {
 	_, err = reader.ReadHeader()
 	if err != nil {
 		log.Printf("[WebUI] Failed to read IPProfile header: %v", err)
-		return []opts.Chart3DData{}
+		return []displayPoint{}
 	}
 
-	data := make([]opts.Chart3DData, 0)
+	data := make([]displayPoint, 0)
 	maxRecords := 500 // Limit to 500 points for performance
 
 	// Read records
@@ -1912,7 +1157,7 @@ func getHostScatter3DData(outDir string) []opts.Chart3DData {
 		bytes := normalizeValue(bytesKB, 0, 10000, 0, 100)
 		ports := normalizeValue(float64(uniquePorts), 0, 100, 0, 100)
 
-		data = append(data, opts.Chart3DData{
+		data = append(data, displayPoint{
 			Name: ipProfile.Addr,
 			Value: []any{
 				int(packets),
@@ -1944,111 +1189,27 @@ func normalizeValue(value, oldMin, oldMax, newMin, newMax float64) float64 {
 }
 
 // generateHostsGraph creates a network graph showing IP communication patterns
-func generateHostsGraph(outDir string, showLegend bool, maxNodes int, layout string) *charts.Graph {
+func generateHostsGraph(outDir string, showLegend bool, maxNodes int, layout string) *displayChart {
 	nodes, links := getHostsCommunicationData(outDir, maxNodes)
 
-	graph := charts.NewGraph()
-
-	// Define categories for internal vs external IPs with explicit colors
-	// Node size already indicates traffic volume
-	categories := []*opts.GraphCategory{
-		{
-			Name: "Internal Network",
-			ItemStyle: &opts.ItemStyle{
-				Color: netcapChartColors[0],
-			},
-		},
-		{
-			Name: "External Network",
-			ItemStyle: &opts.ItemStyle{
-				Color: netcapChartColors[1],
-			},
-		},
-	}
-
-	graph.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Host Communication Graph",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:      opts.Bool(true),
-			Data:      []string{"Internal Network", "External Network"},
-			Formatter: opts.FuncOpts("window.netcapLegendLabel"),
-			Top:       "30px",
-			Right:     "20px",
-			Orient:    "vertical",
-			TextStyle: &opts.TextStyle{
-				Color:    "#ffffff",
-				FontSize: 14,
-			},
-			ItemWidth:  25,
-			ItemHeight: 14,
-			Padding:    []int{10, 10, 10, 10},
-		}),
-	)
-
-	// Configure graph options based on layout
-	graphOpts := opts.GraphChart{
-		Layout:             layout,
-		Roam:               opts.Bool(true),
-		FocusNodeAdjacency: opts.Bool(true),
-		Categories:         categories,
-	}
-
-	// Add Force settings only for "force" layout
-	if layout == "force" {
-		graphOpts.Force = &opts.GraphForce{
-			Repulsion:  3000,
-			Gravity:    0.1,
-			EdgeLength: 150,
-		}
-	}
-
-	graph.AddSeries("hosts", nodes, links,
-		charts.WithGraphChartOpts(graphOpts),
-		charts.WithLabelOpts(opts.Label{
-			Show:     opts.Bool(true),
-			Position: "right",
-			Color:    "#ffffff",
-			FontSize: 10,
-		}),
-		charts.WithLineStyleOpts(opts.LineStyle{
-			Curveness: 0.3,
-			Width:     1,
-		}),
-	)
-
-	return graph
+	return &displayChart{Kind: "graph", Title: "Host Communication Graph", ShowLegend: showLegend, Layout: layout, Links: links, Groups: []string{"Internal Network", "External Network"}, Series: []displaySeries{{Name: "hosts", Data: nodes}}}
 }
 
 // getHostsCommunicationData reads connection data and builds a communication graph
-func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, []opts.GraphLink) {
+func getHostsCommunicationData(outDir string, maxNodes int) ([]displayPoint, []displayLink) {
 	filePath := filepath.Join(outDir, "Connection.ncap.gz")
 
 	// Check if file exists
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		log.Printf("[WebUI] Connection file not found: %s", filePath)
-		return []opts.GraphNode{}, []opts.GraphLink{}
+		return []displayPoint{}, []displayLink{}
 	}
 
 	// Read Connection records
 	reader, err := NewAuditRecordReader(filePath)
 	if err != nil {
 		log.Printf("[WebUI] Failed to open Connection file: %v", err)
-		return []opts.GraphNode{}, []opts.GraphLink{}
+		return []displayPoint{}, []displayLink{}
 	}
 	defer reader.Close()
 
@@ -2056,7 +1217,7 @@ func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, [
 	_, err = reader.ReadHeader()
 	if err != nil {
 		log.Printf("[WebUI] Failed to read Connection header: %v", err)
-		return []opts.GraphNode{}, []opts.GraphLink{}
+		return []displayPoint{}, []displayLink{}
 	}
 
 	// Track unique IPs and their connections
@@ -2151,7 +1312,7 @@ func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, [
 	}
 
 	// Build nodes from top N IPs
-	nodes := make([]opts.GraphNode, 0, len(nodeInfos))
+	nodes := make([]displayPoint, 0, len(nodeInfos))
 	for _, info := range nodeInfos {
 		// Calculate node size based on total traffic
 		nodeSize := float32(20 + (info.totalPackets / 100))
@@ -2172,7 +1333,7 @@ func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, [
 			category = 1 // External Network
 		}
 
-		nodes = append(nodes, opts.GraphNode{
+		nodes = append(nodes, displayPoint{
 			Name:       info.ip,
 			SymbolSize: nodeSize,
 			Category:   category,
@@ -2181,7 +1342,7 @@ func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, [
 	}
 
 	// Build links - only include links between selected nodes
-	links := make([]opts.GraphLink, 0, len(connectionPairs))
+	links := make([]displayLink, 0, len(connectionPairs))
 	for pair, count := range connectionPairs {
 		// Parse pair
 		parts := strings.Split(pair, "->")
@@ -2197,7 +1358,7 @@ func getHostsCommunicationData(outDir string, maxNodes int) ([]opts.GraphNode, [
 		// Link width based on connection count
 		linkValue := float32(count)
 
-		links = append(links, opts.GraphLink{
+		links = append(links, displayLink{
 			Source: parts[0],
 			Target: parts[1],
 			Value:  linkValue,
@@ -2314,7 +1475,7 @@ func isPrivateIP(ipStr string) bool {
 	return false
 }
 
-// handleVisualizeSankey returns HTML for Sankey diagram of protocol hierarchy
+// handleVisualizeSankey returns display data for Sankey diagram of protocol hierarchy
 func (s *Server) handleVisualizeSankey(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2329,21 +1490,12 @@ func (s *Server) handleVisualizeSankey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chart := generateSankeyChart(outDir)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // HandleVisualizeSankey is an exported handler factory for service mode
 func HandleVisualizeSankey(outDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w, finish := chartPresentationResponse(w, r)
-		defer finish()
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -2355,19 +1507,12 @@ func HandleVisualizeSankey(outDir string) http.HandlerFunc {
 		}
 
 		chart := generateSankeyChart(outDir)
-		html, err := injectFullHeightCSSForRequest(chart.Render, r)
-		if err != nil {
-			http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.Write(html)
+		writeDisplay(w, r, chart)
 	}
 }
 
 // generateSankeyChart creates a Sankey diagram showing protocol hierarchy
-func generateSankeyChart(outDir string) *charts.Sankey {
+func generateSankeyChart(outDir string) *displayChart {
 	// Build protocol hierarchy
 	hierarchy, err := buildProtocolHierarchy(outDir)
 	if err != nil {
@@ -2379,71 +1524,21 @@ func generateSankeyChart(outDir string) *charts.Sankey {
 		}
 	}
 
-	sankey := charts.NewSankey()
-	sankey.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInitWithTheme(echartstypes.ThemeWesteros)),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Protocol Hierarchy",
-			Subtitle: "",
-			TitleStyle: &opts.TextStyle{
-				Color:           "white",
-				FontSize:        18,
-				FontWeight:      "bold",
-				TextBorderWidth: 0,
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color:           "white",
-				FontSize:        12,
-				TextBorderWidth: 0,
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:      opts.Bool(true),
-			Trigger:   "item",
-			TriggerOn: "mousemove",
-		}),
-		charts.WithToolboxOpts(opts.Toolbox{
-			Show: opts.Bool(true),
-			Feature: &opts.ToolBoxFeature{
-				SaveAsImage: &opts.ToolBoxFeatureSaveAsImage{Show: opts.Bool(true), Title: "Save"},
-			},
-		}),
-	)
-
 	// Convert nodes
-	nodes := make([]opts.SankeyNode, len(hierarchy.Nodes))
+	nodes := make([]displayPoint, len(hierarchy.Nodes))
 	for i, nodeName := range hierarchy.Nodes {
-		nodes[i] = opts.SankeyNode{Name: nodeName}
+		nodes[i] = displayPoint{Name: nodeName}
 	}
 
 	// Convert links
-	links := make([]opts.SankeyLink, len(hierarchy.Links))
+	links := make([]displayLink, len(hierarchy.Links))
 	for i, link := range hierarchy.Links {
-		links[i] = opts.SankeyLink{
+		links[i] = displayLink{
 			Source: link.Source,
 			Target: link.Target,
 			Value:  float32(link.Value),
 		}
 	}
 
-	// Add series with styling
-	sankey.AddSeries("Protocol Flow", nodes, links).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:     opts.Bool(true),
-				Color:    "white",
-				FontSize: 12,
-			}),
-			charts.WithLineStyleOpts(opts.LineStyle{
-				Color:     "gradient",
-				Opacity:   opts.Float(0.3),
-				Curveness: 0.5,
-			}),
-			charts.WithItemStyleOpts(opts.ItemStyle{
-				BorderWidth: 1,
-				BorderColor: "#aaa",
-			}),
-		)
-
-	return sankey
+	return &displayChart{Kind: "sankey", Title: "Protocol Hierarchy", ShowLegend: true, Links: links, Schematic: true, Series: []displaySeries{{Name: "Protocol Flow", Data: nodes}}}
 }

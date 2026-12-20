@@ -1,7 +1,7 @@
 # Base Alpine builder image for netcap musl builds
 # This image contains all build dependencies and can be reused across builds
 ARG TARGETPLATFORM=linux/amd64
-FROM --platform=$TARGETPLATFORM golang:1.27-alpine3.24@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18
+FROM --platform=$TARGETPLATFORM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968
 RUN apk upgrade --no-cache && test "$(cat /etc/alpine-release)" = 3.24.4
 
 # Install all build dependencies

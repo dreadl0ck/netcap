@@ -42,7 +42,23 @@
 import { parseRelatedEvidence, type EvidenceSelector, type RelatedEvidence } from './evidenceLinks';
 import { translate as i18nText } from "./i18n";
 import { localeURL } from "./i18n";
-import { scopeCaptureURL, setSelectedSession } from './captureSelection';
+import { scopeCaptureURL, setSelectedSession, type CaptureRef } from './captureSelection';
+import type { DisplayChart } from './displayChart';
+
+export async function fetchDisplayChart(src:string,signal:AbortSignal):Promise<DisplayChart|null> {
+  const url=new URL(localeURL(src),window.location.href);
+  url.searchParams.set('format','display-v1');
+  const response=await fetch(url.href,{signal,headers:{Accept:'application/json'}});
+  if(response.status===204)return null;
+  if(!response.ok){
+    const body=await response.text();
+    const message=response.headers?.get('content-type')?.includes('application/json') ? JSON.parse(body).error : body;
+    throw new Error(message || `Chart request failed (${response.status})`);
+  }
+  const chart=await response.json();
+  if(chart?.version!==1||!Array.isArray(chart.series)||!chart.notes)throw new Error('Invalid display data');
+  return chart;
+}
 import { message, displayError, translate } from "./i18n";
 import { formatNumber, formatBytes as formatExactBytes, formatTimestampNs, formatDateTime, formatQuantity } from "./i18n";
 import { type MessageText, type UIMessage, messageSource, message as streamMessage, presentationValue } from "./i18n";
@@ -106,6 +122,7 @@ function createNoOpApi(): NetcapApiClient {
     getStats: noOpReturn({ processingStats: {} as ProcessingStats, fileErrors: {} }),
     getAuditStats: noOpReturn({ totalRecords: 0, exploitCount: 0, vulnerabilityCount: 0, secretCount: 0, softwareCount: 0 }),
     getInputFiles: noOpReturn([]),
+    getCaptureInventory: <T>(_path: string) => noOp() as Promise<T>,
     getAuditFiles: noOpReturn([]),
     getAuditFilesFiltered: noOpReturn([]),
     getLogFiles: noOpReturn([]),
@@ -166,6 +183,9 @@ function createNoOpApi(): NetcapApiClient {
     streamAuditRecords: () => new EventSource('about:blank'),
     getNetworkInterfaces: noOpReturn([]),
     stopCapture: noOpReturn({ success: false, message: '' }),
+    getLiveCaptures: noOpReturn({ captures: [], sessions: [] }),
+    stopLiveCapture: noOp,
+    followAuditRecords: () => new EventSource('about:blank'),
     getChartData: noOpReturn({ type: '', field: '', interval: '', data: [], count: 0, minValue: 0, maxValue: 0, avgValue: 0 }),
     getChartFields: noOpReturn({ type: '', fields: [], totalFields: 0, filteredCount: 0 }),
     listDashboards: noOpReturn([]),
@@ -285,9 +305,12 @@ export interface FileError {
 export interface StatsResponse {
   processingStats: ProcessingStats;
   fileErrors: {[key: string]: FileError};
+  /** Present while the selected capture is a running live capture. */
+  live?: LiveCounters;
 }
 
 export interface AuditStatsResponse {
+  live?: LiveCounters;
   totalRecords: number;
   exploitCount: number;
   vulnerabilityCount: number;
@@ -516,6 +539,79 @@ export interface FileInfo {
   processingTime?: number;  // Optional, processing duration in seconds
   hash?: string;  // Optional, SHA256 hash of the file
   hasReportedIssue?: boolean;  // Optional, whether an issue has been reported for this file
+  coverage?: string;
+  /** "live-retained-segments" for owned live captures. */
+  sourceKind?: string;
+  /** True while the live capture writing this source is running. */
+  live?: boolean;
+  captureInterface?: string;
+  /** Continuous capture owning this part, and its 1-based part number. */
+  liveSession?: string;
+  livePart?: number;
+}
+
+/** Checkpoint counters of a running live capture. */
+export interface LiveCounters {
+  packets: number;
+  admittedPackets: number;
+  kernelDrops?: number;
+  capturedBytes: number;
+  firstNs?: number;
+  lastNs?: number;
+  packetsPerSecond: number;
+  recordCounts?: Record<string, number>;
+  warning?: string;
+  coverage?: string;
+}
+
+export interface LiveCapturePart {
+  session_id: string;
+  interface: string;
+  inputFile: string;
+  completed: boolean;
+  stopping: boolean;
+  error?: string;
+  warning?: string;
+  coverage?: string;
+  started_at?: string;
+  continuous?: boolean;
+  liveSession?: string;
+  part?: number;
+  packets?: number;
+  drops?: number;
+  bytes?: number;
+  pps?: number;
+  recordCounts?: Record<string, number>;
+}
+
+export interface LiveCaptureSession {
+  session_id: string;
+  interface: string;
+  continuous: boolean;
+  started_at?: string;
+  partMinutes?: number;
+  partMB?: number;
+  totalMB?: number;
+  stopping: boolean;
+  completed: boolean;
+  error?: string;
+  deletedParts?: number;
+  currentPart?: string;
+  parts: LiveCapturePart[];
+}
+
+export interface LiveCaptureListing {
+  capture?: LiveCapturePart | null;
+  captures?: LiveCapturePart[];
+  sessions?: LiveCaptureSession[];
+  is_live_mode?: boolean;
+}
+
+export interface AuditFollowOptions {
+  filter?: string;
+  communityIds?: readonly string[];
+  /** Resume after this cursor; without one the stream starts at the newest committed record. */
+  cursor?: string;
 }
 
 export interface ChildAnalysisOptions {
@@ -532,6 +628,8 @@ export interface ChildAnalysisOptions {
 }
 
 export interface ExtractedFileInfo {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   occurrences?: { name: string; timestampNs: string; communityId: string; connectionUid: string; protocol: string; parentFileId: string; flowDirection: string }[];
   occurrencesCapped?: boolean;
   sha256?: string;
@@ -887,6 +985,8 @@ export interface ServiceSignaturesResponse {
 }
 
 export interface FingerprintSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   fingerprint: string;
   type: string;
   count: number;
@@ -1180,6 +1280,8 @@ export type RelatedEvidenceResponse =
 export interface NetworkDetectionStats { schema: number; active: boolean; events: number; alerts: number; overflow: number; late: number; streamGaps: number; keys: number; flows: number; indicators: number; error?: string }
 
 export interface GroupedAlert {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   displayName?: string;
   ruleName: string;
   description: string;
@@ -1329,6 +1431,7 @@ export interface InjectionAction {
 }
 
 export interface ConversationData {
+  directions?: { direction: 'client' | 'server'; length: number }[];
   srcIP: string;
   srcPort: string;
   dstIP: string;
@@ -1398,10 +1501,15 @@ async function dashboardError(res: Response, fallback: string): Promise<Dashboar
 
 // Internal function to create API client with a specific base URL
 // Note: Return type is inferred to avoid circular reference
-function createApiWithBase(apiBase: string) {
-  const fetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(typeof input === 'string' && input.startsWith(apiBase) ? localeURL(input) : input, init);
+function createApiWithBase(apiBase: string, captureId?: string) {
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const own = typeof input === 'string' && input.startsWith(apiBase);
+    const res = await globalThis.fetch(own ? localeURL(scopeCaptureURL(input, captureId)) : input, init);
+    if (own && res.status === 409) await throwIfSingleCaptureRequired(res);
+    return res;
+  };
 
-  return {
+  const client = {
   async getStatus(): Promise<StatusResponse> {
     const res = await fetch(`${apiBase}/status`);
     if (!res.ok) throw displayError(message("ui:m_c456fcff5e850117bcca"));
@@ -1427,6 +1535,12 @@ function createApiWithBase(apiBase: string) {
     return res.json();
   },
 
+  async getCaptureInventory<T>(path: string): Promise<T> {
+    const res = await fetch(`${apiBase}/${path}`);
+    if (!res.ok) throw displayError(await describeFailure(res, res.statusText || `HTTP ${res.status}`));
+    return res.json();
+  },
+
   async getAuditFiles(scope?: string): Promise<AuditFileInfo[]> {
     const url = scope ? `${apiBase}/files/audit?scope=${encodeURIComponent(scope)}` : `${apiBase}/files/audit`;
     const res = await fetch(url);
@@ -1444,8 +1558,8 @@ function createApiWithBase(apiBase: string) {
     return res.json();
   },
 
-  async getLogFiles(): Promise<FileInfo[]> {
-    const res = await fetch(`${apiBase}/files/logs`);
+  async getLogFiles(scope?: string): Promise<FileInfo[]> {
+    const res = await fetch(`${apiBase}/files/logs${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`);
     if (!res.ok) throw displayError(message("ui:m_b75ea1f689a7dfa5a503"));
     return res.json();
   },
@@ -2028,8 +2142,32 @@ function createApiWithBase(apiBase: string) {
     return res.json();
   },
 
+  /** Owned live captures; hosted service mode answers 403 and lists none. */
+  async getLiveCaptures(): Promise<LiveCaptureListing> {
+    const res = await fetch(`${apiBase}/live-capture`);
+    if (res.status === 403 || res.status === 404) return { captures: [], sessions: [] };
+    if (!res.ok) throw displayError(await describeFailure(res, message("ui:m_fcfb361562d5e7558310")));
+    return res.json();
+  },
+
+  /** Stops a live capture: a continuous session by its id, or a bounded capture by its session id. */
+  async stopLiveCapture(sessionId: string): Promise<void> {
+    const res = await fetch(`${apiBase}/stop-capture?sessionId=${encodeURIComponent(sessionId)}`, { method: 'POST' });
+    if (!res.ok) throw displayError(await describeFailure(res, message("ui:m_fcfb361562d5e7558310")));
+  },
+
+  /** Follows committed records of the selected live capture (events: record, heartbeat, gap, complete, error). */
+  followAuditRecords(type: string, options: AuditFollowOptions = {}): EventSource {
+    const params = new URLSearchParams();
+    if (options.cursor) params.set('cursor', options.cursor);
+    else params.set('from', 'now');
+    if (options.filter) params.set('filter', options.filter);
+    options.communityIds?.forEach(id => params.append('communityId', id));
+    return new EventSource(localeURL(`${apiBase}/audit/${encodeURIComponent(type)}/follow?${params}`));
+  },
+
   async getChartData(type: string, field: string, interval: string): Promise<ChartDataResponse> {
-    const res = await fetch(`${apiBase}/chart/data?type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}&interval=${encodeURIComponent(interval)}`);
+    const res = await fetch(`${apiBase}/chart/data?format=json&type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}&interval=${encodeURIComponent(interval)}`);
     if (!res.ok) throw displayError(message("ui:m_030e4fb02a8e0318de27"));
     return res.json();
   },
@@ -2481,12 +2619,12 @@ function createApiWithBase(apiBase: string) {
 
   downloadExtractedFile(relativePath: string): string {
     // Return the download URL for the file
-    return scopeCaptureURL(`${apiBase}/extracted-files/download/${encodeURIComponent(relativePath)}`);
+    return scopeCaptureURL(`${apiBase}/extracted-files/download/${encodeURIComponent(relativePath)}`, captureId);
   },
 
   downloadAllExtractedFiles(): string {
     // Return the download URL for all extracted files as a zip
-    return scopeCaptureURL(`${apiBase}/extracted-files/download-all`);
+    return scopeCaptureURL(`${apiBase}/extracted-files/download-all`, captureId);
   },
 
   async getExtractedFileContent(relativePath: string, offset: number = 0, limit: number = 16384): Promise<ExtractedFileContentResponse> {
@@ -2900,6 +3038,8 @@ function createApiWithBase(apiBase: string) {
   formatDuration,
   getBackendUrl,
   };
+  captureClients.set(client, id => createApiWithBase(apiBase, id));
+  return client;
 }
 
 /**
@@ -2907,6 +3047,50 @@ function createApiWithBase(apiBase: string) {
  * This type represents all methods available on the API client.
  */
 export type NetcapApiClient = ReturnType<typeof createApiWithBase>;
+
+const captureClients = new WeakMap<object, (captureId: string) => NetcapApiClient>();
+
+/**
+ * The same client with every capture request pinned to one capture
+ * (`scope=<captureId>`), for actions on a row of a multi-capture view.
+ * Without a capture, or for a client it did not create, returns `client`.
+ */
+export function apiForCapture<T extends NetcapApiClient>(client: T, captureId: string | undefined): T {
+  const create = captureId ? captureClients.get(client) : undefined;
+  return create ? create(captureId!) as T : client;
+}
+
+/** Lets a client merged from overrides keep scoping: the override methods are reapplied. */
+export function inheritCaptureClient(merged: NetcapApiClient, base: NetcapApiClient, overrides: Partial<NetcapApiClient>): void {
+  const create = captureClients.get(base);
+  if (create) captureClients.set(merged, id => ({ ...create(id), ...overrides }) as NetcapApiClient);
+}
+
+/** A capture endpoint asked for one capture while several were selected (HTTP 409). */
+export class SingleCaptureRequiredError extends Error {
+  readonly code = 'single_capture_required';
+  readonly status = 409;
+  readonly presentation = message("ui:m_f847c3fb60912f4fbbb1");
+  constructor(readonly serverMessage = '') {
+    super(serverMessage || 'single_capture_required');
+    this.name = 'SingleCaptureRequiredError';
+  }
+}
+
+export function isSingleCaptureRequired(error: unknown): error is SingleCaptureRequiredError {
+  return error instanceof SingleCaptureRequiredError || (!!error && typeof error === 'object' && (error as { code?: unknown }).code === 'single_capture_required');
+}
+
+/** Throws SingleCaptureRequiredError for a 409 single_capture_required response; other responses pass. */
+export async function throwIfSingleCaptureRequired(res: Response): Promise<void> {
+  if (res.status !== 409) return;
+  let body: unknown;
+  try { body = await res.clone().json(); } catch { return; }
+  if (body && typeof body === 'object' && (body as { error?: unknown }).error === 'single_capture_required') {
+    const text = (body as { message?: unknown }).message;
+    throw new SingleCaptureRequiredError(typeof text === 'string' ? text : '');
+  }
+}
 
 /**
  * Default API client using the default backend URL.

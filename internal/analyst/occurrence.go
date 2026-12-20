@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -69,13 +68,13 @@ func bind(ctx context.Context, dir string, readyRequired bool) (Binding, error) 
 		return b, err
 	}
 	if m.Version != 1 || m.RunID == "" || len(m.RunID) > 128 || !IsHash(m.InputSHA256) {
-		return b, fmt.Errorf("file-capture provenance required")
+		return b, Reject("file-capture provenance required")
 	}
 	if !readyRequired {
 		return Binding{m.RunID, m.InputSHA256, Digest(data)}, nil
 	}
 	if (m.Status != "done" && m.Status != "complete") || m.Error != "" {
-		return b, fmt.Errorf("finalized capture required")
+		return b, Reject("finalized capture required")
 	}
 	ready, err := artifactio.Read(ctx, dir, evidence.AuditReadyFile, 4096)
 	if err != nil {
@@ -86,14 +85,14 @@ func bind(ctx context.Context, dir string, readyRequired bool) (Binding, error) 
 		RunID   string `json:"runId"`
 	}
 	if json.Unmarshal(ready, &marker) != nil || marker.Version != 1 || marker.RunID != m.RunID {
-		return b, fmt.Errorf("audit readiness does not match capture")
+		return b, Reject("audit readiness does not match capture")
 	}
 	return Binding{m.RunID, m.InputSHA256, Digest(data)}, nil
 }
 
 func CheckDiagnostic(ctx context.Context, dir string, expected Binding) error {
 	if expected.RunID == "" || !IsHash(expected.SourceSHA256) || !IsHash(expected.ManifestSHA256) {
-		return fmt.Errorf("complete diagnostic binding required")
+		return Reject("complete diagnostic binding required")
 	}
 	got, err := BindDiagnostic(ctx, dir)
 	if err != nil {
@@ -107,7 +106,7 @@ func CheckDiagnostic(ctx context.Context, dir string, expected Binding) error {
 
 func Check(ctx context.Context, dir string, expected Binding) error {
 	if expected.RunID == "" || !IsHash(expected.SourceSHA256) || !IsHash(expected.ManifestSHA256) {
-		return fmt.Errorf("complete capture binding required")
+		return Reject("complete capture binding required")
 	}
 	got, err := Bind(ctx, dir)
 	if err != nil {
@@ -133,7 +132,7 @@ func (r *budgetReader) Read(p []byte) (int, error) {
 		var b [1]byte
 		n, e := r.input.Read(b[:])
 		if n > 0 {
-			return 0, fmt.Errorf("decoded audit byte limit exceeded")
+			return 0, Reject("decoded audit byte limit exceeded")
 		}
 		return 0, e
 	}
@@ -170,7 +169,7 @@ func walk(ctx context.Context, dir string, binding Binding, recordType string, v
 	}
 	typeID, ok := types.Type_value["NC_"+recordType]
 	if !ok || netio.InitRecord(types.Type(typeID)) == nil {
-		return fmt.Errorf("unsupported audit type")
+		return Reject("unsupported audit type")
 	}
 	name, f, info, err := openPreferredAudit(dir, recordType)
 	if err != nil {
@@ -178,7 +177,7 @@ func walk(ctx context.Context, dir string, binding Binding, recordType string, v
 	}
 	defer f.Close()
 	if info.Size() > 64<<20 {
-		return fmt.Errorf("stored audit byte limit exceeded")
+		return Reject("stored audit byte limit exceeded")
 	}
 	// Hash a pinned descriptor before decoding; verify it again afterwards.
 	h := sha256.New()
@@ -205,7 +204,7 @@ func walk(ctx context.Context, dir string, binding Binding, recordType string, v
 		return err
 	}
 	if header.Type != types.Type(typeID) {
-		return fmt.Errorf("audit header type mismatch")
+		return Reject("audit header type mismatch")
 	}
 	for ordinal := 0; ; ordinal++ {
 		raw, e := r.Next()
@@ -216,7 +215,7 @@ func walk(ctx context.Context, dir string, binding Binding, recordType string, v
 			return e
 		}
 		if ordinal >= MaxRecords {
-			return fmt.Errorf("audit record limit exceeded")
+			return Reject("audit record limit exceeded")
 		}
 		msg := netio.InitRecord(header.Type)
 		if e = proto.Unmarshal(raw, msg); e != nil {
@@ -270,7 +269,7 @@ func walk(ctx context.Context, dir string, binding Binding, recordType string, v
 
 func Resolve(ctx context.Context, dir string, ref Reference) (json.RawMessage, error) {
 	if ref.Version != 1 || !IsHash(ref.FileSHA256) || !IsHash(ref.RecordSHA256) {
-		return nil, fmt.Errorf("invalid occurrence reference")
+		return nil, Reject("invalid occurrence reference")
 	}
 	var result json.RawMessage
 	err := Walk(ctx, dir, ref.Binding, ref.Type, func(got Reference, msg proto.Message) error {

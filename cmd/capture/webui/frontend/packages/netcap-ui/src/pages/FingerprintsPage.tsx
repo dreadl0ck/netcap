@@ -61,7 +61,7 @@ import {
   Memory as MemoryIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import SearchInput from '../components/SearchInput';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import { CommunityIDChip } from '../components/CommunityIDChip';
@@ -70,7 +70,7 @@ import { useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks'
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, getLocale as getUILocale, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
@@ -88,6 +88,7 @@ type FingerprintTypeFilter = 'all' | 'JA3' | 'JA3S' | 'JA4' | 'JA4S' | 'JA4H' | 
 export default function FingerprintsPage() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -95,7 +96,6 @@ export default function FingerprintsPage() {
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<FingerprintTypeFilter>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<FingerprintSortField>('count');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -184,37 +184,9 @@ export default function FingerprintsPage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
-
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_70b1cc76d35246d3d575")} />
-  );
 
   // Summary statistics provided by the backend over the FULL dataset
   // (independent of the current page or active filters).
@@ -234,12 +206,12 @@ export default function FingerprintsPage() {
 
   if (error) {
     return (
-      <Layout title={i18nText("ui:m_919292d9354daf5b36fd")} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_6bf71d4762064edd0a34", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={i18nText("ui:m_919292d9354daf5b36fd")}><Alert severity="error">{i18nRichText("ui:m_6bf71d4762064edd0a34", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
   return (
-    <Layout title={i18nText("ui:m_919292d9354daf5b36fd")} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{fingerprintsData?.partial && <Alert severity="info" sx={{ mb: 2 }}>This inventory reached its scan limit. Counts and search cover only the indexed records.</Alert>}{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={i18nText("ui:m_919292d9354daf5b36fd")}><Box sx={{ minWidth: 0 }}>{fingerprintsData?.partial && <Alert severity="info" sx={{ mb: 2 }}>This inventory reached its scan limit. Counts and search cover only the indexed records.</Alert>}{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
@@ -256,50 +228,50 @@ export default function FingerprintsPage() {
               onClick={() => { setFilterType('all'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'all' ? 2 : 0,
                 borderColor: 'primary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><FingerprintIcon color="primary" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_69fcd9877bc9847f4367")}
                     </Typography><Typography variant="h6">{totalCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_986b6d72a781a8c950aa")}
               onClick={() => { setFilterType('JA4'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4' ? 2 : 0,
                 borderColor: 'success.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VpnLockIcon color="success" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_1ecdd91fab83aec71251")}
                     </Typography><Typography variant="h6">{ja4Count.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_32ee75f90a9823c42743")}
               onClick={() => { setFilterType('JA4S'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4S' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VpnLockIcon color="info" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_882a5993aa766ba31098")}
                     </Typography><Typography variant="h6">{ja4sCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_acdb00755da7d745843c")}
               onClick={() => { setFilterType('JA4H'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4H' ? 2 : 0,
                 borderColor: 'secondary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><HttpIcon color="secondary" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_8e4ec15e25640c1bba90")}
                     </Typography><Typography variant="h6">{ja4hCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_d262614abda164d9c082")}
               onClick={() => { setFilterType('JA4X'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4X' ? 2 : 0,
                 borderColor: 'secondary.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><VerifiedUserIcon sx={{ color: 'secondary.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_a3e21dc5642ba9be62ea")}
                     </Typography><Typography variant="h6">{ja4xCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid></Grid>
@@ -308,44 +280,44 @@ export default function FingerprintsPage() {
               onClick={() => { setFilterType('JA4T'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4T' ? 2 : 0,
                 borderColor: 'warning.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><MemoryIcon sx={{ color: 'warning.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_de8b6468912754437181")}
                     </Typography><Typography variant="h6">{ja4tCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_a77dbf9937b943ca9120")}
               onClick={() => { setFilterType('JA4TS'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4TS' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><MemoryIcon sx={{ color: 'info.main' }} /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_9f6a56b8e786c8e3f511")}
                     </Typography><Typography variant="h6">{ja4tsCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_9573b1e12bf503aacb9e")}
               onClick={() => { setFilterType('JA4SSH'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'JA4SSH' ? 2 : 0,
                 borderColor: 'warning.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><SecurityIcon color="warning" /><Box><Typography variant="caption" color="text.secondary">
                       {i18nText("ui:m_8d90fe9abe7685569b49")}
                     </Typography><Typography variant="h6">{ja4sshCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid><Grid item xs={12} sm={6} md={2.4}><Card data-learn={i18nText("ui:m_c0a14aa2c310b7b7a435")}
               onClick={() => { setFilterType('DHCP'); setPage(0); }}
               sx={{ 
                 cursor: 'pointer', 
-                transition: 'all 0.2s',
+                transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                 border: filterType === 'DHCP' ? 2 : 0,
                 borderColor: 'info.main',
-                '&:hover': { transform: 'translateY(-2px)', boxShadow: 3 }
+                '&:hover': { }
               }}><CardContent sx={{ py: 1.5 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><RouterIcon color="info" /><Box><Typography variant="caption" color="text.secondary">DHCP
                     </Typography><Typography variant="h6">{dhcpCount.toLocaleString(getUILocale())}</Typography></Box></Box></CardContent></Card></Grid></Grid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_31142c201f82028f078c")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_31142c201f82028f078c")}
                   key={`type-distribution-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/type-distribution?showLegend=false`}
                   style={{
@@ -353,7 +325,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_4eea05d33ee0dba079ac")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_3bf81207065c3d1d0f50")}
+                  title={i18nText("ui:m_4eea05d33ee0dba079ac")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_3bf81207065c3d1d0f50")}
                   key={`top-ja4-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/top-ja4`}
                   style={{
@@ -361,7 +333,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_8978091ad22768c05ab6")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_9a2b6507d8ae9b1e1598")}
+                  title={i18nText("ui:m_8978091ad22768c05ab6")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_9a2b6507d8ae9b1e1598")}
                   key={`top-ja4ssh-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/top-ja4ssh`}
                   style={{
@@ -369,7 +341,7 @@ export default function FingerprintsPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_70e822ed966f0a288768")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_1d73e8350464e4745ed2")}
+                  title={i18nText("ui:m_70e822ed966f0a288768")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart data-learn={i18nText("ui:m_1d73e8350464e4745ed2")}
                   key={`hosts-per-fingerprint-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/fingerprints/hosts-per-fingerprint`}
                   style={{
@@ -465,7 +437,7 @@ export default function FingerprintsPage() {
                         direction={sortField === 'hosts' ? sortOrder : 'asc'}
                         onClick={() => handleSort('hosts')}>
                         {i18nText("ui:m_74ae2e341e215c830a8f")}
-                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell></TableRow></TableHead><TableBody>{paginatedFingerprints.map((fp, idx) => {
+                      </TableSortLabel></TableCell><TableCell>{i18nText("ui:m_a02602e322c10d1a5449")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedFingerprints.map((fp, idx) => {
                     const rowKey = `${fp.type}-${fp.fingerprint}-${idx}`;
                     return (
                       <><TableRow key={rowKey}
@@ -502,7 +474,7 @@ export default function FingerprintsPage() {
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap'
-                            }}>{fp.description}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_a0c45e00870ead528b1f")}><Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
+                            }}>{fp.description}</Typography></TableCell><CaptureCell captures={fp.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={6 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_a0c45e00870ead528b1f")}><Grid container spacing={2}>{/* Time Range */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
                                       {i18nText("ui:m_ebd9f51d60130ed4f5b7")}
                                     </Typography><Typography variant="body2" color="text.secondary">
                                       {i18nRichText("ui:m_c2f3901b4530d9bcca6c", { arg0: formatTimestamp(fp.firstSeen, 'nanoseconds') })}

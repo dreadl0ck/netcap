@@ -56,6 +56,6 @@ export default function MobileFilterSheet({
           pb: 3,
           pt: 1,
         },
-      }}><Box sx={{ width: 40, height: 4, bgcolor: 'action.disabled', borderRadius: 2, mx: 'auto', mb: 2 }} /><Box display="flex" justifyContent="space-between" alignItems="center" mb={2}><Typography variant="h6">{title}</Typography><IconButton onClick={onClose} size="small"><CloseIcon /></IconButton></Box><Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{children}</Box></SwipeableDrawer>
+      }}><Box sx={{ width: 40, height: 4, bgcolor: 'action.disabled', borderRadius: '10px', mx: 'auto', mb: 2 }} /><Box display="flex" justifyContent="space-between" alignItems="center" mb={2}><Typography variant="h6">{title}</Typography><IconButton onClick={onClose} size="small"><CloseIcon /></IconButton></Box><Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{children}</Box></SwipeableDrawer>
   );
 }

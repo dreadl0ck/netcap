@@ -22,7 +22,7 @@ func TestAuditQueryAdmissionRecoversAfterCancellation(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"count\":0}\n\n")
+		io.WriteString(w, "event: complete\ndata: {\"total\":0,\"count\":0,\"order\":\"asc\"}\n\n")
 	}))
 	defer backend.Close()
 	defer cancel()

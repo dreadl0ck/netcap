@@ -9,10 +9,13 @@ Keep the input file, the netcap version, the configuration and the health files 
 | Artifact                   | What it covers                                             |
 | -------------------------- | ---------------------------------------------------------- |
 | `capture-manifest.json`    | Input identity, scope and capture/admission coverage       |
+| `audit-output-stages.json` | Sealed output per record type; version 2 adds `decoders`   |
 | `TCPReassemblyHealth.json` | TCP checksum policy and rejection counts                   |
 | `FTPDataHealth.json`       | Control/data associations and exclusions                   |
 | `BehaviorHealth.json`      | Detector, queue and storage state when behavior is enabled |
 | `FlowExportsHealth.json`   | Flow-export stream completeness and its record-file hash   |
+
+`decoders` lists every decoder compiled into the binary and whether it was enabled and initialized. Init errors are ignored by default, so a decoder whose setup failed (often a missing database) still runs. Its `initError` is recorded and its stage coverage is `partial`. Each stage's `writes` counts attempted, accepted, failed and dropped records; records that arrive after a writer closed, or a count that differs from the decoder's, also make coverage `partial`. Types written outside the shared writers have no `writes`.
 
 Which artifacts exist depends on the features you enabled. The WebUI's Investigation Evidence view lists those produced.
 
@@ -32,6 +35,10 @@ The ordinal is zero-based within the record file. Instead of an ordinal you can 
 | Resolved by DNS | The latest matching DNS answer for the client and destination in the window |
 | Rule alert      | The matched-record evidence attached to a connection                        |
 | Fallback flow   | A candidate, used when no single Connection observation contains the record |
+
+`net investigate related -read analysis -coverage` applies the same-connection rule to every record and counts, per type, records inside exactly one observation (`verified`), several (`ambiguous`, not linked), none (`unmatched`) or without a Community ID (`unjoinable`). Types without a Community ID field are listed as `unsupported`. On the 2017-09-19 exercise capture, all 1,143 DNS, HTTP, TLS, NBNS and File records were verified. A reused tuple is split by its new SYN, and a fixture test checks that each HTTP exchange links to its own generation. When both generations reuse the same client ISN, reassembly emits only the first exchange.
+
+`-summaries` aggregates the DNS, HTTP, TLS and SSH records each observation owns under the same rule. It reports DNS query, response, NXDOMAIN and RTT counts, HTTP methods, status classes and declared sizes, TLS hello counts, versions and handshake progress, and SSH banner and weak-algorithm counts. `available` lists the protocols that contributed. Records in several or no observations are counted in `unattributed`, never assigned. SMB summaries count requests, responses, commands, failed responses, logon failures, signing, encryption and bytes. Modbus summaries count PDUs by role and function code, exceptions and write requests. MQTT-SN summaries count messages by type. MQTT over TCP, OPC UA and S7comm are not summarized yet.
 
 A DNS answer shortly before a connection is a candidate link. Network-detection alerts are not linked as rule alerts. Packet records and records without a usable Community ID can't all be linked.
 
@@ -196,4 +203,4 @@ Saved queries keep their original `includedSources` and catalogue snapshot. Repo
 
 In the generic Records view, **Reload current capture with exact occurrence actions** switches to `evidence=1` streaming. The selected page is published only after the complete audit file passes its integrity checks. Unfiltered views and exact Community ID views are supported. Arbitrary expression filters are not. Timeline events can also carry the same references and the complete binding with `evidence=1`, and `/api/timeline/record?reference=<JSON>` resolves one. The catalogue's table, paged graph and timeline use `/api/analyst/resolve`. The graph layout is schematic, and equal IPs in different captures are not merged into one host.
 
-Chart HTML carries `data-netcap-coverage=v1` and an ECharts graphic that PNG and SVG exports keep. Generic charts report the prefix selection, whether the cap was reached, source counts and truncated labels. Label truncation can merge categories. Other charts report that sampling or completeness is not recorded. Protocol hierarchy links are schematic. JSON chart coverage stays machine-readable, and zero-duration buckets are rejected.
+`DataChart` renders display JSON with a `data-netcap-coverage=v1` note and an ECharts graphic that PNG and SVG exports keep. Generic charts report the prefix selection, whether the cap was reached, source counts and truncated labels. Label truncation can merge categories. Other charts report that sampling or completeness is not recorded. Protocol hierarchy links are schematic. The numeric `format=json` API uses separate aggregation rules and rejects zero-duration buckets.

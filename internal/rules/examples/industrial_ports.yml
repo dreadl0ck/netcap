@@ -127,7 +127,7 @@ rules:
   - name: PROFINET RTM Detected
     description: PROFINET RT multicast detected - multicast anomalies can indicate misconfig or attack
     type: UDP
-    expression: DstPort == 34963
+    expression: DstPort == 34963 && SrcPort >= 1024
     severity: critical
     mitre: ["T0855"]
     tags: ["automation"]
@@ -136,7 +136,7 @@ rules:
   - name: PROFINET CM Detected
     description: PROFINET context manager / RPC detected - control-plane functions
     type: UDP
-    expression: DstPort == 34964
+    expression: DstPort == 34964 && SrcPort >= 1024
     severity: critical
     mitre: ["T0855"]
     tags: ["automation"]
@@ -187,9 +187,9 @@ rules:
   # Port 1025: Dynamic RPC
   - name: ICS Dynamic RPC Detected
     # tuned-v0.16.13: require an established client session (ACK + payload): SYN-only scan probes no longer fire one alert per target
-    description: Dynamic RPC ports detected - used by Windows services and DCOM in ICS apps
-    type: TCP
-    expression: (DstPort == 1025) && ACK && PayloadSize > 0
+    description: Dynamic RPC ports detected - used by Windows services and DCOM in ICS apps. Flows that DPI or the certificate identify as Tor are reported as Tor.
+    type: Connection
+    expression: 'TCPInitiatorObserved && Established && DstPort == "1025" && !("TOR" in Applications) && TorLikeCertificateSHA256 == "" && TorEvidence == ""'
     severity: medium
     mitre: ["T1021.003"]
     tags: ["legacy"]

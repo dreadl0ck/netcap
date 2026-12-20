@@ -28,6 +28,7 @@ const (
 	captureOffline captureProcessLane = iota
 	captureAuxiliary
 	captureLive
+	captureLiveDraining // a stopped live helper flushing its last part
 	captureProcessKinds
 )
 
@@ -248,11 +249,6 @@ func (s *Server) enqueueAnalysisContext(ctx context.Context, job *AnalysisJob, w
 		s.mu.Unlock()
 		job.settings.cleanup()
 		return errAnalysisStopping
-	}
-	if s.ownedLiveStarting || s.ownedLive != nil && !s.ownedLive.Completed {
-		s.mu.Unlock()
-		job.settings.cleanup()
-		return errAnalysisUnavailable
 	}
 	slots := s.captureQueueSlots
 	reserved := slots == nil && !wait && cap(s.jobQueue) > 0

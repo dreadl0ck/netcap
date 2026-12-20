@@ -22,10 +22,12 @@ package config
 import (
 	"github.com/gogo/protobuf/proto"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/aggregate"
+	"github.com/dreadl0ck/netcap/internal/exchange"
 	"github.com/dreadl0ck/netcap/internal/performance"
 	"github.com/dreadl0ck/netcap/internal/tlsdecrypt"
 	"github.com/dreadl0ck/netcap/internal/torobserve"
@@ -109,7 +111,7 @@ var DefaultConfig = &Config{
 	StreamBufferSize:              100,
 	MaxStreamBytes:                100 << 20, // Matches the default maximum extracted file size.
 	MaxRetainedTCPStateBytes:      64 << 20,
-	MaxAggregateStateBytes:        32 << 20,
+	MaxAggregateStateBytes:        defaults.MaxAggregateStateBytes,
 	MaxBufferedPagesPerConnection: 0, // unlimited by default
 	MaxBufferedPagesTotal:         0, // unlimited by default
 }
@@ -122,9 +124,14 @@ type Config struct {
 	TorCertificates        *torobserve.Index `json:"-" yaml:"-"`
 	AggregateStore         *aggregate.Store  `json:"-" yaml:"-"`
 	MaxAggregateStateBytes int64
+	// AggregateScratchDir is the directory for private aggregate SQLite files.
+	// Empty selects os.TempDir so spill I/O stays off the capture output volume.
+	AggregateScratchDir    string
 	LinkProfilesPath       string
-	TLSSecrets             *tlsdecrypt.Secrets `json:"-" yaml:"-"`
-	RecordObserver         func(proto.Message) `json:"-" yaml:"-"`
+	TLSSecrets             *tlsdecrypt.Secrets               `json:"-" yaml:"-"`
+	RecordObserver         func(proto.Message)               `json:"-" yaml:"-"`
+	ProtocolRecordAccepted func(proto.Message)               `json:"-" yaml:"-"`
+	StreamProjection       func(proto.Message) proto.Message `json:"-" yaml:"-"`
 	// Output path
 	Out string
 
@@ -304,6 +311,9 @@ type Config struct {
 	// fatal should be invoked in the init function to crash and indicate failure.
 	IgnoreDecoderInitErrors bool
 
+	// InitFailures receives the errors IgnoreDecoderInitErrors suppressed; set per run.
+	InitFailures *DecoderInitFailures
+
 	// Dont print any output to the console
 	Quiet bool
 
@@ -350,11 +360,29 @@ type Config struct {
 	LocalReassemblyPageLoss    bool
 	LocalRetainedPayloadLoss   bool
 	LocalCompletionStateLoss   bool
+	HTTPExchangeIDs            bool
+	ProtocolEvidence           bool
+	DeviceProfileSnapshots     bool
+	ExchangeRun                *exchange.Run `json:"-"`
+	// ConnectionRun numbers Connection rows of snapshot schedules without ExchangeRun.
+	ConnectionRun *exchange.Run `json:"-"`
+
 	// IncrementalHTTP opts HTTP/1 into transaction-time decoding and retirement.
 	IncrementalHTTP          bool
 	MaxRetainedTCPStateBytes int64
 	// CaptureTimeIdleExpiry opts offline assembly into capture-watermark idle expiry.
 	CaptureTimeIdleExpiry bool
+
+	// ConnectionPrefixPackets adds the first N packets of each Connection observation; 0 disables.
+	ConnectionPrefixPackets int
+
+	// ConnectionStatistics adds bounded streaming statistics to Connection records.
+	ConnectionStatistics bool
+
+	// ObservationProfile "numerical" restricts output to allowlisted Connection
+	// fields with pseudonyms keyed by PseudonymKey, which is never written.
+	ObservationProfile string
+	PseudonymKey       []byte
 
 	// PerfTracker tracks performance metrics
 	PerfTracker *performance.Tracker
@@ -396,6 +424,9 @@ func (c *Config) Clone() *Config {
 	}
 
 	dup := *c
+	dup.PseudonymKey = slices.Clone(c.PseudonymKey)
+	dup.ProtoSearchPaths = slices.Clone(c.ProtoSearchPaths)
+	dup.ProtoMessageTypes = slices.Clone(c.ProtoMessageTypes)
 	dup.AggregateStore = nil
 	dup.TorCertificates = nil
 

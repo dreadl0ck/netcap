@@ -122,6 +122,8 @@ func TestCaptureInputIssuesNameStatusCause(t *testing.T) {
 	}
 	report.LinkErrors++
 	report.issue(4000, "link", "Ethernet packet too small", true)
+	report.LinkErrors++
+	report.issue(5000, "link", "Ethernet packet too small", true)
 	err := report.result()
 	if len(report.Issues) != 16 || report.Issues[15].Kind != "link" {
 		t.Fatalf("link issue not retained: %+v", report.Issues[15])

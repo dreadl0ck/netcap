@@ -111,7 +111,6 @@ func TestCaptureLinksMalformedAndUnsupported(t *testing.T) {
 		{"nflog-family-mismatch", 239, inputNFLOG(le, 10, ip), false},
 		{"chdlc-short", 104, []byte{15, 0, 8}, false},
 		{"chdlc-control", 104, append([]byte{15, 1, 8, 0}, ip...), false},
-		{"chdlc-protocol", 104, []byte{15, 0, 0x80, 0x35}, true},
 		{"sll2-address", 276, badSLL, false},
 		{"sll2-short", 276, []byte{8, 0}, false},
 		{"wrong-sll2-number", 275, inputSLL2(ip), true},

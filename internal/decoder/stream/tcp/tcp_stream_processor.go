@@ -64,8 +64,8 @@ func init() {
 	)
 }
 
-func flushTCPStreams(numTotal int) {
-	pending := StreamFactory.readerSnapshot()
+func (factory *connectionFactory) flushTCPStreams(numTotal int) {
+	pending := factory.readerSnapshot()
 	numTotal = len(pending)
 	if numTotal == 0 {
 		return

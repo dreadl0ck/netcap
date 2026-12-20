@@ -173,11 +173,9 @@ func (q *quicReader) parseIETFQUIC(payload []byte, timestamp int64) {
 			signatureAlgs[i] = int32(sa)
 		}
 
-		// Compute JA4 fingerprint with QUIC flag
-		var supportedVersion uint16
-		if len(clientHello.SupportedVersions) > 0 {
-			supportedVersion = clientHello.SupportedVersions[0]
-		}
+		// Compute JA4 fingerprint with QUIC flag. BoringSSL lists a GREASE value
+		// first, so the highest non-GREASE entry is the one to use.
+		supportedVersion := ja4.HighestSupportedVersion(clientHello.SupportedVersions)
 
 		ja4Fingerprint := ja4.ComputeJA4(&ja4.ClientHelloData{
 			Version:             clientHello.TLSVersion,
@@ -230,6 +228,7 @@ func (q *quicReader) parseIETFQUIC(payload []byte, timestamp int64) {
 			CommunityID:                   q.conversation.CommunityID,
 		}
 
+		record.Evidence = q.conversation.ProtocolEvidence()
 		err = Decoder.Writer.Write(record)
 		if err != nil {
 			quicLog.Error("failed to write IETF QUIC ClientHello record", zap.Error(err))
@@ -289,6 +288,7 @@ func (q *quicReader) parseGQUIC(payload []byte, timestamp int64) {
 		CommunityID: q.conversation.CommunityID,
 	}
 
+	record.Evidence = q.conversation.ProtocolEvidence()
 	err = Decoder.Writer.Write(record)
 	if err != nil {
 		quicLog.Error("failed to write gQUIC ClientHello record", zap.Error(err))

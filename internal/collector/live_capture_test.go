@@ -52,6 +52,7 @@ func liveCaptureConfig(out string, workers int) Config {
 	cfg := ultimateCaptureConfig(out, workers, 0)
 	cfg.Promisc = false
 	cfg.Timeout = time.Second
+	cfg.LiveBufferBytes = 8 << 20
 	cfg.DecoderConfig.WaitForConnections = false
 	cfg.DecoderConfig.ClosePendingTimeOut = time.Second
 	cfg.DecoderConfig.CloseInactiveTimeOut = 2 * time.Second

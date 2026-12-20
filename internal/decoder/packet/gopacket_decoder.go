@@ -121,10 +121,8 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 	)
 
 	// initialize decoders
-	for _, e := range active { // fmt.Println("init", e.Layer)
-
-		// reset decoder stat in case it is reinitialized at runtime.
-		e.numRecords = 0
+	for _, definition := range active {
+		e := &GoPacketDecoder{Layer: definition.Layer, Type: definition.Type, Handler: definition.Handler, Description: definition.Description}
 
 		wg.Add(1)
 
@@ -245,6 +243,11 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 			check := linkaudit.FrameCheckInfo(p.Metadata().CaptureInfo)
 			wireless.FCSKnown, wireless.FCSPresent = check.Known, check.Present
 		}
+		if ppp, ok := record.(*types.PPP); ok {
+			// gopacket reports any 0xff03 address/control prefix as a PPTP
+			// header, and every HDLC-framed PPP link carries one.
+			ppp.HasPPTPHeader = pptpCarries(p, l)
+		}
 		if usb, ok := record.(*types.USB); ok {
 			for _, item := range p.Metadata().CaptureInfo.AncillaryData {
 				if metadata, ok := item.(*linkaudit.USBMetadata); ok {
@@ -264,6 +267,7 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 				}
 				ctx = &v
 			}
+			types.AttachProtocolEvidence(record, ctx.Evidence)
 			// assert to audit record
 			if auditRecord, ok := record.(types.AuditRecord); ok {
 				auditRecord.SetPacketContext(ctx)
@@ -285,6 +289,13 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 			}
 		}
 
+		recordForCounts := record
+		if conf.ObservationProfile == ProfileNumerical {
+			record = numericalPacketRecord(record, conf.PseudonymKey)
+			if record == nil {
+				return fmt.Errorf("numerical profile does not support %s", dec.Type)
+			}
+		}
 		atomic.AddInt64(&dec.numRecords, 1)
 		var err error
 		if scoped, ok := dec.writer.(interface {
@@ -296,6 +307,9 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 		}
 		if err != nil {
 			return err
+		}
+		if conf.ProtocolRecordAccepted != nil {
+			conf.ProtocolRecordAccepted(recordForCounts)
 		}
 
 		// export metrics if configured

@@ -42,23 +42,11 @@ import (
 	"time"
 
 	"github.com/dreadl0ck/netcap/defaults"
-	"github.com/dreadl0ck/netcap/internal/auditname"
 	behaviorcommand "github.com/dreadl0ck/netcap/internal/behavior/command"
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
-	"github.com/dreadl0ck/netcap/internal/decoder/packet"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
-	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/network"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/udp"
-	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/vulnerability"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
-	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/evidence"
 	"github.com/dreadl0ck/netcap/internal/evidencelink"
 	"github.com/dreadl0ck/netcap/internal/filter"
 	"github.com/dreadl0ck/netcap/internal/mcp/bindings"
@@ -66,7 +54,6 @@ import (
 	"github.com/dreadl0ck/netcap/internal/protocoltest"
 	"github.com/dreadl0ck/netcap/internal/rules"
 	"github.com/dreadl0ck/netcap/internal/utils"
-	"github.com/dreadl0ck/netcap/types"
 	"github.com/dustin/go-humanize"
 )
 
@@ -102,7 +89,9 @@ type FileError struct {
 type RuntimeConfig struct {
 	OperatorBindingsFile *string `json:"-"`
 	OperatorNetwork      *bool   `json:"-"`
-	Behavior             *BehaviorOptions
+	// DisableInjectionAPI leaves the /api/injection-* routes unregistered.
+	DisableInjectionAPI bool `json:"-"`
+	Behavior            *BehaviorOptions
 	// Features holds startup state of optional features by name; a missing
 	// name means enabled. See features.go.
 	Features      map[string]bool
@@ -161,6 +150,7 @@ type RuntimeConfig struct {
 	MaxRetainedTCPBytes        int64
 	MaxRetainedReassemblyBytes int64
 	IncrementalHTTP            bool
+	LiveHTTPContext            bool
 	MaxRetainedTCPStateBytes   int64
 	MaxAggregateStateBytes     int64
 	LinkProfilesPath           string
@@ -236,6 +226,7 @@ type Server struct {
 	dpiPreferences         map[string]*UserDPIPreferences // DPI preferences per user IP
 	reportedIssues         map[string]bool                // Tracks which file hashes have had issues reported
 	fileIDToPath           map[string]string              // Maps file IDs to file paths (local mode)
+	fileHashes             map[string]fileHashEntry       // Input content hashes (local file IDs) by path
 	childAnalyses          map[string]childAnalysis
 	localUploads           map[string]localUpload
 	devMode                bool // Development mode: use current binary instead of "net"
@@ -272,8 +263,13 @@ type Server struct {
 	ownedLiveStarting    bool
 	liveInputs           map[string]*ownedLiveCapture
 	liveRunner           func(context.Context, []string, string) (func() error, error)
+	liveSessions         map[string]*liveSession // continuous captures by session ID
+	liveRotationPoll     time.Duration           // part size poll; tests shorten it
+	livePartDuration     time.Duration           // overrides partMinutes in tests
+	liveRates            map[string]liveRateSample
 	tlsAnalyzer          func(context.Context, string, string, int) (protocoltest.TLSCaptureResult, error)
 	mcpCleanup           func()
+	mcpAdminToken        *string
 	sourceAnalysisSlots  chan struct{}
 	operatorBindings     *bindings.Manager
 }
@@ -604,212 +600,212 @@ func (s *Server) Start() error {
 	mux := http.NewServeMux()
 
 	// API endpoints
-	mux.HandleFunc("/api/status", s.handleStatus)
-	mux.HandleFunc("/api/mcp/operator/bindings", s.handleOperatorBindings)
-	mux.HandleFunc("/api/mcp/operator/sensor", s.handleSensorBinding)
-	mux.HandleFunc("/api/mcp/operator/sensor-archive", s.handleSensorArchive)
-	mux.HandleFunc("/api/mcp/operator/delivery", s.handleAlertDeliveryBinding)
-	mux.HandleFunc("/api/live-capture", s.handleOwnedLiveCapture)
-	mux.HandleFunc("/api/stats", s.handleStats)
-	mux.HandleFunc("/api/audit-stats", s.handleAuditStats)
-	mux.HandleFunc("/api/showcase-story", s.handleShowcaseStory)
-	mux.HandleFunc("/api/menu-counts", s.handleMenuCounts)
-	mux.HandleFunc("/api/files/input", s.handleInputFiles)
-	mux.HandleFunc("/api/files/input/download/", s.handleDownloadInputFile)
-	mux.HandleFunc("/api/files/audit", s.handleAuditFiles)
-	mux.HandleFunc("/api/files/audit/filtered", s.handleAuditFilesFiltered)
-	mux.HandleFunc("/api/files/logs", s.handleLogFiles)
-	mux.HandleFunc("/api/download/", s.handleDownloadAllAuditRecords)
-	mux.HandleFunc("/api/audit/", s.handleAuditRecords)
-	mux.HandleFunc("/api/timeline/meta", s.handleTimelineMeta)
-	mux.HandleFunc("/api/timeline/events", s.handleTimelineEvents)
-	mux.HandleFunc("/api/timeline/buckets", s.handleTimelineBuckets)
-	mux.HandleFunc("/api/timeline/record", s.handleTimelineRecord)
-	mux.HandleFunc("/api/logs/", s.handleLogContent)
-	mux.HandleFunc("/api/error-log/", s.handleErrorLogContent)
-	mux.HandleFunc("/api/set-directory", s.handleSetDirectory)
-	mux.HandleFunc("/api/reanalyze", s.handleReanalyze)
-	mux.HandleFunc("/api/version", s.handleVersion)
-	mux.HandleFunc("/api/enrichment/attribution", s.handleEnrichmentAttribution)
-	mux.HandleFunc("/api/hyperscan", s.handleHyperscanInfo)
-	mux.HandleFunc("/api/config", s.handleConfig)
-	mux.HandleFunc("/api/analysis/settings", s.handleAnalysisSettings)
-	mux.HandleFunc("/api/config/debug", s.handleDebugToggle)
-	mux.HandleFunc("/api/config/payload", s.handlePayloadToggle)
-	mux.HandleFunc("/api/config/bpf", s.handleBPFConfig)
-	mux.HandleFunc("/api/rules", s.handleRules)
-	mux.HandleFunc("/api/rules/offline/packs", s.handleOfflinePacks)
-	mux.HandleFunc("/api/artifact-analysis", s.handleArtifactAnalysis)
-	mux.HandleFunc("/api/rules/offline/validate", s.handleOfflineValidate)
-	mux.HandleFunc("/api/rules/offline/execute", s.handleOfflineExecute)
-	mux.HandleFunc("/api/rules/offline/evaluations", s.handleOfflineEvaluations)
-	mux.HandleFunc("/api/rules/execute", s.handleExecuteRule)
-	mux.HandleFunc("/api/rules/execute-all", s.handleExecuteAllRules)
-	mux.HandleFunc("/api/rules/", s.handleRule)
-	mux.HandleFunc("/api/rule-sets", s.handleRuleSets)
-	mux.HandleFunc("/api/rule-sets/", s.handleRuleSet)
-	mux.HandleFunc("/api/alerts", s.handleAlerts)
-	mux.HandleFunc("/api/behavior", s.handleBehavior)
-	mux.HandleFunc("/api/network-detection", s.handleNetworkDetection)
-	mux.HandleFunc("/api/features", s.handleFeatures)
-	mux.HandleFunc("/api/evidence/related", s.handleEvidenceRelated)
-	mux.HandleFunc("/api/evidence/{id}/related", s.handleEvidenceRelated)
-	mux.HandleFunc("/api/behavior/health", s.handleBehaviorHealth)
-	mux.HandleFunc("/api/behavior/asset", s.handleBehaviorAsset)
-	mux.HandleFunc("/api/behavior/records", s.handleBehaviorRecords)
-	mux.HandleFunc("/api/behavior/change", s.handleBehaviorChange)
-	mux.HandleFunc("/api/behavior/topology", s.handleBehaviorTopology)
-	mux.HandleFunc("/api/alerts/stream", s.handleAlertsStream)
-	mux.HandleFunc("/api/alerts/grouped", s.handleGroupedAlerts)
-	mux.HandleFunc("/api/alerts/stats", s.handleAlertStats)
-	mux.HandleFunc("/api/alerts/clear", s.handleClearAlerts)
-	mux.HandleFunc("/api/alerts/resolve", s.handleResolveAlert)
-	mux.HandleFunc("/api/alerts/unresolve", s.handleUnresolveAlert)
-	mux.HandleFunc("/api/extracted-files", s.handleExtractedFiles)
-	mux.HandleFunc("/api/extracted-files/download-all", s.handleDownloadAllExtractedFiles)
-	mux.HandleFunc("/api/extracted-files/download/", s.handleDownloadExtractedFile)
-	mux.HandleFunc("/api/extracted-files/content/", s.handleExtractedFileContent)
-	mux.HandleFunc("/api/error-logs", s.handleErrorLogFiles)
-	mux.HandleFunc("/api/error-logs/aggregated", s.handleAggregatedErrors)
-	mux.HandleFunc("/api/decoders/config", s.handleDecoderConfig)
-	mux.HandleFunc("/api/decoders/config/list", s.handleListDecoderConfigs)
-	mux.HandleFunc("/api/decoders/config/load", s.handleLoadDecoderConfig)
-	mux.HandleFunc("/api/decoders/config/upload", s.handleUploadDecoderConfig)
-	mux.HandleFunc("/api/decoders/config/delete", s.handleDeleteDecoderConfig)
-	mux.HandleFunc("/api/decoders/config/save-as", s.handleSaveDecoderConfigAs)
-	mux.HandleFunc("/api/decoders/", s.handleDecodersRouter) // Custom router for decoder endpoints
-	mux.HandleFunc("/api/decoders", s.handleDecoders)
-	mux.HandleFunc("/api/proto/status", s.handleProtoStatus)
-	mux.HandleFunc("/api/proto/messages", s.handleProtoMessages)
-	mux.HandleFunc("/api/proto/search-paths", s.handleProtoSearchPaths)
-	mux.HandleFunc("/api/proto/upload", s.handleProtoUpload)
-	mux.HandleFunc("/api/proto/mappings", s.handleProtoMappings)
-	mux.HandleFunc("/api/proto/preferences", s.handleProtoPreferences)
-	mux.HandleFunc("/api/proto/recompile", s.handleProtoRecompile)
-	mux.HandleFunc("/api/harvesters", s.handleHarvesters)
-	mux.HandleFunc("/api/harvesters/config", s.handleHarvestersConfig)
-	mux.HandleFunc("/api/harvesters/presets", s.handleHarvestersPresets)
-	mux.HandleFunc("/api/harvesters/presets/save", s.handleSaveHarvesterPreset)
-	mux.HandleFunc("/api/harvesters/presets/load", s.handleLoadHarvesterPreset)
-	mux.HandleFunc("/api/harvesters/presets/delete", s.handleDeleteHarvesterPreset)
-	mux.HandleFunc("/api/harvesters/presets/upload", s.handleUploadHarvesterPreset)
-	mux.HandleFunc("/api/harvesters/presets/download", s.handleDownloadHarvesterPreset)
-	mux.HandleFunc("/api/system-info", s.handleSystemInfo)
+	s.handleAPI(mux, "/api/status", s.handleStatus)
+	s.handleAPI(mux, "/api/mcp/operator/bindings", s.handleOperatorBindings)
+	s.handleAPI(mux, "/api/mcp/operator/sensor", s.handleSensorBinding)
+	s.handleAPI(mux, "/api/mcp/operator/sensor-archive", s.handleSensorArchive)
+	s.handleAPI(mux, "/api/mcp/operator/delivery", s.handleAlertDeliveryBinding)
+	s.handleAPI(mux, "/api/live-capture", s.handleOwnedLiveCapture)
+	s.handleAPI(mux, "/api/stats", s.handleStats)
+	s.handleAPI(mux, "/api/audit-stats", s.handleAuditStats)
+	s.handleAPI(mux, "/api/showcase-story", s.handleShowcaseStory)
+	s.handleAPI(mux, "/api/menu-counts", s.handleMenuCounts)
+	s.handleAPI(mux, "/api/files/input", s.handleInputFiles)
+	s.handleAPI(mux, "/api/files/input/download/", s.handleDownloadInputFile)
+	s.handleAPI(mux, "/api/files/audit", s.handleAuditFiles)
+	s.handleAPI(mux, "/api/files/audit/filtered", s.handleAuditFilesFiltered)
+	s.handleAPI(mux, "/api/files/logs", s.handleLogFiles)
+	s.handleAPI(mux, "/api/download/", s.handleDownloadAllAuditRecords)
+	s.handleAPI(mux, "/api/audit/", s.handleAuditRecords)
+	s.handleAPI(mux, "/api/timeline/meta", s.handleTimelineMeta)
+	s.handleAPI(mux, "/api/timeline/events", s.handleTimelineEvents)
+	s.handleAPI(mux, "/api/timeline/buckets", s.handleTimelineBuckets)
+	s.handleAPI(mux, "/api/timeline/record", s.handleTimelineRecord)
+	s.handleAPI(mux, "/api/logs/", s.handleLogContent)
+	s.handleAPI(mux, "/api/error-log/", s.handleErrorLogContent)
+	s.handleAPI(mux, "/api/set-directory", s.handleSetDirectory)
+	s.handleAPI(mux, "/api/reanalyze", s.handleReanalyze)
+	s.handleAPI(mux, "/api/version", s.handleVersion)
+	s.handleAPI(mux, "/api/enrichment/attribution", s.handleEnrichmentAttribution)
+	s.handleAPI(mux, "/api/hyperscan", s.handleHyperscanInfo)
+	s.handleAPI(mux, "/api/config", s.handleConfig)
+	s.handleAPI(mux, "/api/analysis/settings", s.handleAnalysisSettings)
+	s.handleAPI(mux, "/api/config/debug", s.handleDebugToggle)
+	s.handleAPI(mux, "/api/config/payload", s.handlePayloadToggle)
+	s.handleAPI(mux, "/api/config/bpf", s.handleBPFConfig)
+	s.handleAPI(mux, "/api/rules", s.handleRules)
+	s.handleAPI(mux, "/api/rules/offline/packs", s.handleOfflinePacks)
+	s.handleAPI(mux, "/api/artifact-analysis", s.handleArtifactAnalysis)
+	s.handleAPI(mux, "/api/rules/offline/validate", s.handleOfflineValidate)
+	s.handleAPI(mux, "/api/rules/offline/execute", s.handleOfflineExecute)
+	s.handleAPI(mux, "/api/rules/offline/evaluations", s.handleOfflineEvaluations)
+	s.handleAPI(mux, "/api/rules/execute", s.handleExecuteRule)
+	s.handleAPI(mux, "/api/rules/execute-all", s.handleExecuteAllRules)
+	s.handleAPI(mux, "/api/rules/", s.handleRule)
+	s.handleAPI(mux, "/api/rule-sets", s.handleRuleSets)
+	s.handleAPI(mux, "/api/rule-sets/", s.handleRuleSet)
+	s.handleAPI(mux, "/api/alerts", s.handleAlerts)
+	s.handleAPI(mux, "/api/behavior", s.handleBehavior)
+	s.handleAPI(mux, "/api/network-detection", s.handleNetworkDetection)
+	s.handleAPI(mux, "/api/features", s.handleFeatures)
+	s.handleAPI(mux, "/api/evidence/related", s.handleEvidenceRelated)
+	s.handleAPI(mux, "/api/evidence/{id}/related", s.handleEvidenceRelated)
+	s.handleAPI(mux, "/api/behavior/health", s.handleBehaviorHealth)
+	s.handleAPI(mux, "/api/behavior/asset", s.handleBehaviorAsset)
+	s.handleAPI(mux, "/api/behavior/records", s.handleBehaviorRecords)
+	s.handleAPI(mux, "/api/behavior/change", s.handleBehaviorChange)
+	s.handleAPI(mux, "/api/behavior/topology", s.handleBehaviorTopology)
+	s.handleAPI(mux, "/api/alerts/stream", s.handleAlertsStream)
+	s.handleAPI(mux, "/api/alerts/grouped", s.handleGroupedAlerts)
+	s.handleAPI(mux, "/api/alerts/stats", s.handleAlertStats)
+	s.handleAPI(mux, "/api/alerts/clear", s.handleClearAlerts)
+	s.handleAPI(mux, "/api/alerts/resolve", s.handleResolveAlert)
+	s.handleAPI(mux, "/api/alerts/unresolve", s.handleUnresolveAlert)
+	s.handleAPI(mux, "/api/extracted-files", s.handleExtractedFiles)
+	s.handleAPI(mux, "/api/extracted-files/download-all", s.handleDownloadAllExtractedFiles)
+	s.handleAPI(mux, "/api/extracted-files/download/", s.handleDownloadExtractedFile)
+	s.handleAPI(mux, "/api/extracted-files/content/", s.handleExtractedFileContent)
+	s.handleAPI(mux, "/api/error-logs", s.handleErrorLogFiles)
+	s.handleAPI(mux, "/api/error-logs/aggregated", s.handleAggregatedErrors)
+	s.handleAPI(mux, "/api/decoders/config", s.handleDecoderConfig)
+	s.handleAPI(mux, "/api/decoders/config/list", s.handleListDecoderConfigs)
+	s.handleAPI(mux, "/api/decoders/config/load", s.handleLoadDecoderConfig)
+	s.handleAPI(mux, "/api/decoders/config/upload", s.handleUploadDecoderConfig)
+	s.handleAPI(mux, "/api/decoders/config/delete", s.handleDeleteDecoderConfig)
+	s.handleAPI(mux, "/api/decoders/config/save-as", s.handleSaveDecoderConfigAs)
+	s.handleAPI(mux, "/api/decoders/", s.handleDecodersRouter) // Custom router for decoder endpoints
+	s.handleAPI(mux, "/api/decoders", s.handleDecoders)
+	s.handleAPI(mux, "/api/proto/status", s.handleProtoStatus)
+	s.handleAPI(mux, "/api/proto/messages", s.handleProtoMessages)
+	s.handleAPI(mux, "/api/proto/search-paths", s.handleProtoSearchPaths)
+	s.handleAPI(mux, "/api/proto/upload", s.handleProtoUpload)
+	s.handleAPI(mux, "/api/proto/mappings", s.handleProtoMappings)
+	s.handleAPI(mux, "/api/proto/preferences", s.handleProtoPreferences)
+	s.handleAPI(mux, "/api/proto/recompile", s.handleProtoRecompile)
+	s.handleAPI(mux, "/api/harvesters", s.handleHarvesters)
+	s.handleAPI(mux, "/api/harvesters/config", s.handleHarvestersConfig)
+	s.handleAPI(mux, "/api/harvesters/presets", s.handleHarvestersPresets)
+	s.handleAPI(mux, "/api/harvesters/presets/save", s.handleSaveHarvesterPreset)
+	s.handleAPI(mux, "/api/harvesters/presets/load", s.handleLoadHarvesterPreset)
+	s.handleAPI(mux, "/api/harvesters/presets/delete", s.handleDeleteHarvesterPreset)
+	s.handleAPI(mux, "/api/harvesters/presets/upload", s.handleUploadHarvesterPreset)
+	s.handleAPI(mux, "/api/harvesters/presets/download", s.handleDownloadHarvesterPreset)
+	s.handleAPI(mux, "/api/system-info", s.handleSystemInfo)
 	registerEditionRoutes(mux, s)
 
 	// Upload handler: service mode vs local mode
 	if s.isServiceMode {
-		mux.HandleFunc("/api/upload", s.handleUploadServiceMode)
+		s.handleAPI(mux, "/api/upload", s.handleUploadServiceMode)
 	} else {
-		mux.HandleFunc("/api/upload", s.handleUpload)
+		s.handleAPI(mux, "/api/upload", s.handleUpload)
 	}
 
-	mux.HandleFunc("/api/chart/data", s.handleChartData)
-	mux.HandleFunc("/api/chart/fields", s.handleChartFields)
-	mux.HandleFunc("/api/dashboards", s.handleDashboards)
-	mux.HandleFunc("/api/dashboards/", s.handleDashboardByID)
-	mux.HandleFunc("/api/visualize/protocol-hierarchy", s.handleProtocolHierarchy)
-	mux.HandleFunc("/api/visualize/sankey", s.handleVisualizeSankey)
-	mux.HandleFunc("/api/visualize/treemap", s.handleVisualizeTreemap)
-	mux.HandleFunc("/api/visualize/bar3d", s.handleVisualizeBar3D)
-	mux.HandleFunc("/api/visualize/graph", s.handleVisualizeGraph)
-	mux.HandleFunc("/api/visualize/geo", s.handleVisualizeGeo)
-	mux.HandleFunc("/api/visualize/geo-all", s.handleVisualizeGeoAll)
-	mux.HandleFunc("/api/visualize/scatter3d", s.handleVisualizeScatter3D)
-	mux.HandleFunc("/api/visualize/hosts-graph", s.handleVisualizeHostsGraph)
-	mux.HandleFunc("/api/hosts", s.handleHosts)
-	mux.HandleFunc("/api/hosts/download-pcap", s.handleHostDownloadPCAP)
-	mux.HandleFunc("/api/hosts/top-talkers", s.handleHostsTopTalkers)
-	mux.HandleFunc("/api/hosts/traffic-distribution", s.handleHostsTrafficDistribution)
-	mux.HandleFunc("/api/hosts/applications", s.handleHostsApplications)
-	mux.HandleFunc("/api/hosts/protocols", s.handleHostsProtocols)
-	mux.HandleFunc("/api/devices", s.handleDevices)
-	mux.HandleFunc("/api/devices/mac-vendors", s.handleDevicesMACVendors)
-	mux.HandleFunc("/api/devices/hardware", s.handleDevicesHardware)
-	mux.HandleFunc("/api/devices/operating-systems", s.handleDevicesOperatingSystems)
-	mux.HandleFunc("/api/devices/applications", s.handleDevicesApplications)
-	mux.HandleFunc("/api/devices/traffic-distribution", s.handleDevicesTrafficDistribution)
-	mux.HandleFunc("/api/connections", s.handleConnections)
-	mux.HandleFunc("/api/connections/conversation", s.handleConnectionConversation)
-	mux.HandleFunc("/api/connections/network-conversation", s.handleNetworkConversation)
-	mux.HandleFunc("/api/connections/download-pcap", s.handleConnectionDownloadPCAP)
-	mux.HandleFunc("/api/flows/query", s.handleFlowQuery)
-	mux.HandleFunc("/api/flows/exports/query", s.handleFlowExportQuery)
-	mux.HandleFunc("/api/investigation/capture", s.handleCaptureEvidence)
-	mux.HandleFunc("/api/investigation/reproduction", s.handleReproductionBundle)
-	mux.HandleFunc("/api/analyst/capabilities", s.handleAnalystCapabilities)
-	mux.HandleFunc("/api/analyst/binding", s.handleAnalystBinding)
-	mux.HandleFunc("/api/analyst/catalogue", s.handleAnalystCatalogue)
-	mux.HandleFunc("/api/analyst/occurrences", s.handleAnalystOccurrences)
-	mux.HandleFunc("/api/analyst/resolve", s.handleAnalystOccurrence)
-	mux.HandleFunc("/api/analyst/workspace", s.handleAnalystWorkspace)
-	mux.HandleFunc("/api/analyst/log-review", s.handleAnalystLogReview)
-	mux.HandleFunc("/api/analyst/inspect", s.handleAnalystInspect)
-	mux.HandleFunc("/api/investigation/health", s.handleInvestigationHealth)
-	mux.HandleFunc("/api/investigation/streams", s.handleStreamEvidence)
-	mux.HandleFunc("/api/investigation/stream-content", s.handleStreamContent)
-	mux.HandleFunc("/api/investigation/interpret-stream", s.handleInterpretStream)
-	mux.HandleFunc("/api/investigation/tls-capture", s.handleTLSCapture)
-	mux.HandleFunc("/api/investigation/packet-export", s.handlePacketExport)
-	mux.HandleFunc("/api/connections/top-by-traffic", s.handleConnectionsTopByTraffic)
-	mux.HandleFunc("/api/connections/protocols", s.handleConnectionsProtocols)
-	mux.HandleFunc("/api/connections/applications", s.handleConnectionsApplications)
-	mux.HandleFunc("/api/connections/duration", s.handleConnectionsDuration)
-	mux.HandleFunc("/api/http", s.handleHTTP)
-	mux.HandleFunc("/api/http/download-pcap", s.handleHTTPDownloadPCAP)
-	mux.HandleFunc("/api/http/top-hosts", s.handleHTTPTopHosts)
-	mux.HandleFunc("/api/http/status-codes", s.handleHTTPStatusCodes)
-	mux.HandleFunc("/api/http/methods", s.handleHTTPMethods)
-	mux.HandleFunc("/api/http/content-types", s.handleHTTPContentTypes)
-	mux.HandleFunc("/api/certificates", s.handleCertificates)
-	mux.HandleFunc("/api/certificates/download-pcap", s.handleCertificateDownloadPCAP)
-	mux.HandleFunc("/api/certificates/top-issuers", s.handleCertificatesTopIssuers)
-	mux.HandleFunc("/api/certificates/status-distribution", s.handleCertificatesStatusDistribution)
-	mux.HandleFunc("/api/certificates/key-algorithms", s.handleCertificatesKeyAlgorithms)
-	mux.HandleFunc("/api/certificates/expiration-timeline", s.handleCertificatesExpirationTimeline)
-	mux.HandleFunc("/api/secrets", s.handleSecrets)
-	mux.HandleFunc("/api/secrets/by-service", s.handleSecretsByService)
-	mux.HandleFunc("/api/secrets/timeline", s.handleSecretsTimeline)
-	mux.HandleFunc("/api/secrets/usernames", s.handleSecretsUsernames)
-	mux.HandleFunc("/api/secrets/flows", s.handleSecretsFlows)
-	mux.HandleFunc("/api/auth-activity", s.handleAuthActivity)
+	s.handleAPI(mux, "/api/chart/data", s.handleChartData)
+	s.handleAPI(mux, "/api/chart/fields", s.handleChartFields)
+	s.handleAPI(mux, "/api/dashboards", s.handleDashboards)
+	s.handleAPI(mux, "/api/dashboards/", s.handleDashboardByID)
+	s.handleAPI(mux, "/api/visualize/protocol-hierarchy", s.handleProtocolHierarchy)
+	s.handleAPI(mux, "/api/visualize/sankey", s.handleVisualizeSankey)
+	s.handleAPI(mux, "/api/visualize/treemap", s.handleVisualizeTreemap)
+	s.handleAPI(mux, "/api/visualize/bar3d", s.handleVisualizeBar3D)
+	s.handleAPI(mux, "/api/visualize/graph", s.handleVisualizeGraph)
+	s.handleAPI(mux, "/api/visualize/geo", s.handleVisualizeGeo)
+	s.handleAPI(mux, "/api/visualize/geo-all", s.handleVisualizeGeoAll)
+	s.handleAPI(mux, "/api/visualize/scatter3d", s.handleVisualizeScatter3D)
+	s.handleAPI(mux, "/api/visualize/hosts-graph", s.handleVisualizeHostsGraph)
+	s.handleAPI(mux, "/api/hosts", s.handleHosts)
+	s.handleAPI(mux, "/api/hosts/download-pcap", s.handleHostDownloadPCAP)
+	s.handleAPI(mux, "/api/hosts/top-talkers", s.handleHostsTopTalkers)
+	s.handleAPI(mux, "/api/hosts/traffic-distribution", s.handleHostsTrafficDistribution)
+	s.handleAPI(mux, "/api/hosts/applications", s.handleHostsApplications)
+	s.handleAPI(mux, "/api/hosts/protocols", s.handleHostsProtocols)
+	s.handleAPI(mux, "/api/devices", s.handleDevices)
+	s.handleAPI(mux, "/api/devices/mac-vendors", s.handleDevicesMACVendors)
+	s.handleAPI(mux, "/api/devices/hardware", s.handleDevicesHardware)
+	s.handleAPI(mux, "/api/devices/operating-systems", s.handleDevicesOperatingSystems)
+	s.handleAPI(mux, "/api/devices/applications", s.handleDevicesApplications)
+	s.handleAPI(mux, "/api/devices/traffic-distribution", s.handleDevicesTrafficDistribution)
+	s.handleAPI(mux, "/api/connections", s.handleConnections)
+	s.handleAPI(mux, "/api/connections/conversation", s.handleConnectionConversation)
+	s.handleAPI(mux, "/api/connections/network-conversation", s.handleNetworkConversation)
+	s.handleAPI(mux, "/api/connections/download-pcap", s.handleConnectionDownloadPCAP)
+	s.handleAPI(mux, "/api/flows/query", s.handleFlowQuery)
+	s.handleAPI(mux, "/api/flows/exports/query", s.handleFlowExportQuery)
+	s.handleAPI(mux, "/api/investigation/capture", s.handleCaptureEvidence)
+	s.handleAPI(mux, "/api/investigation/reproduction", s.handleReproductionBundle)
+	s.handleAPI(mux, "/api/analyst/capabilities", s.handleAnalystCapabilities)
+	s.handleAPI(mux, "/api/analyst/binding", s.handleAnalystBinding)
+	s.handleAPI(mux, "/api/analyst/catalogue", s.handleAnalystCatalogue)
+	s.handleAPI(mux, "/api/analyst/occurrences", s.handleAnalystOccurrences)
+	s.handleAPI(mux, "/api/analyst/resolve", s.handleAnalystOccurrence)
+	s.handleAPI(mux, "/api/analyst/workspace", s.handleAnalystWorkspace)
+	s.handleAPI(mux, "/api/analyst/log-review", s.handleAnalystLogReview)
+	s.handleAPI(mux, "/api/analyst/inspect", s.handleAnalystInspect)
+	s.handleAPI(mux, "/api/investigation/health", s.handleInvestigationHealth)
+	s.handleAPI(mux, "/api/investigation/streams", s.handleStreamEvidence)
+	s.handleAPI(mux, "/api/investigation/stream-content", s.handleStreamContent)
+	s.handleAPI(mux, "/api/investigation/interpret-stream", s.handleInterpretStream)
+	s.handleAPI(mux, "/api/investigation/tls-capture", s.handleTLSCapture)
+	s.handleAPI(mux, "/api/investigation/packet-export", s.handlePacketExport)
+	s.handleAPI(mux, "/api/connections/top-by-traffic", s.handleConnectionsTopByTraffic)
+	s.handleAPI(mux, "/api/connections/protocols", s.handleConnectionsProtocols)
+	s.handleAPI(mux, "/api/connections/applications", s.handleConnectionsApplications)
+	s.handleAPI(mux, "/api/connections/duration", s.handleConnectionsDuration)
+	s.handleAPI(mux, "/api/http", s.handleHTTP)
+	s.handleAPI(mux, "/api/http/download-pcap", s.handleHTTPDownloadPCAP)
+	s.handleAPI(mux, "/api/http/top-hosts", s.handleHTTPTopHosts)
+	s.handleAPI(mux, "/api/http/status-codes", s.handleHTTPStatusCodes)
+	s.handleAPI(mux, "/api/http/methods", s.handleHTTPMethods)
+	s.handleAPI(mux, "/api/http/content-types", s.handleHTTPContentTypes)
+	s.handleAPI(mux, "/api/certificates", s.handleCertificates)
+	s.handleAPI(mux, "/api/certificates/download-pcap", s.handleCertificateDownloadPCAP)
+	s.handleAPI(mux, "/api/certificates/top-issuers", s.handleCertificatesTopIssuers)
+	s.handleAPI(mux, "/api/certificates/status-distribution", s.handleCertificatesStatusDistribution)
+	s.handleAPI(mux, "/api/certificates/key-algorithms", s.handleCertificatesKeyAlgorithms)
+	s.handleAPI(mux, "/api/certificates/expiration-timeline", s.handleCertificatesExpirationTimeline)
+	s.handleAPI(mux, "/api/secrets", s.handleSecrets)
+	s.handleAPI(mux, "/api/secrets/by-service", s.handleSecretsByService)
+	s.handleAPI(mux, "/api/secrets/timeline", s.handleSecretsTimeline)
+	s.handleAPI(mux, "/api/secrets/usernames", s.handleSecretsUsernames)
+	s.handleAPI(mux, "/api/secrets/flows", s.handleSecretsFlows)
+	s.handleAPI(mux, "/api/auth-activity", s.handleAuthActivity)
 
-	mux.HandleFunc("/api/services", s.handleServices)
-	mux.HandleFunc("/api/services/top-by-traffic", s.handleServicesTopByTraffic)
-	mux.HandleFunc("/api/services/protocols", s.handleServicesProtocols)
-	mux.HandleFunc("/api/services/top-ports", s.handleServicesTopPorts)
-	mux.HandleFunc("/api/services/top-products", s.handleServicesTopProducts)
-	mux.HandleFunc("/api/domains", s.handleDomains)
-	mux.HandleFunc("/api/domains/top-by-queries", s.handleDomainsTopByQueries)
-	mux.HandleFunc("/api/domains/tlds", s.handleDomainsTLDs)
-	mux.HandleFunc("/api/domains/record-types", s.handleDomainsRecordTypes)
-	mux.HandleFunc("/api/domains/subdomain-distribution", s.handleDomainsSubdomainDistribution)
-	mux.HandleFunc("/api/fingerprints", s.handleFingerprints)
-	mux.HandleFunc("/api/fingerprints/type-distribution", s.handleFingerprintsTypeDistribution)
-	mux.HandleFunc("/api/fingerprints/top-ja4", s.handleFingerprintsTopJA4)
-	mux.HandleFunc("/api/fingerprints/top-ja4ssh", s.handleFingerprintsTopJA4SSH)
-	mux.HandleFunc("/api/fingerprints/hosts-per-fingerprint", s.handleFingerprintsHostsPerFingerprint)
-	mux.HandleFunc("/api/software", s.handleSoftware)
-	mux.HandleFunc("/api/software/top-products", s.handleSoftwareTopProducts)
-	mux.HandleFunc("/api/software/vendors", s.handleSoftwareVendors)
-	mux.HandleFunc("/api/software/operating-systems", s.handleSoftwareOperatingSystems)
-	mux.HandleFunc("/api/software/versions", s.handleSoftwareVersions)
-	mux.HandleFunc("/api/vulnerabilities", s.handleVulnerabilities)
-	mux.HandleFunc("/api/vulnerabilities/severity", s.handleVulnerabilitiesSeverity)
-	mux.HandleFunc("/api/vulnerabilities/top-vulnerable-software", s.handleVulnerabilitiesTopVulnerableSoftware)
-	mux.HandleFunc("/api/vulnerabilities/access-vectors", s.handleVulnerabilitiesAccessVectors)
-	mux.HandleFunc("/api/vulnerabilities/exploit-types", s.handleVulnerabilitiesExploitTypes)
-	mux.HandleFunc("/api/vulnerabilities/top-affected-hosts", s.handleVulnerabilitiesTopAffectedHosts)
-	mux.HandleFunc("/api/vulnerabilities/exploit-file", s.handleExploitFileContent)
-	mux.HandleFunc("/api/report-issue", s.handleReportIssue)
-	mux.HandleFunc("/api/progress/", s.handleProgress)
+	s.handleAPI(mux, "/api/services", s.handleServices)
+	s.handleAPI(mux, "/api/services/top-by-traffic", s.handleServicesTopByTraffic)
+	s.handleAPI(mux, "/api/services/protocols", s.handleServicesProtocols)
+	s.handleAPI(mux, "/api/services/top-ports", s.handleServicesTopPorts)
+	s.handleAPI(mux, "/api/services/top-products", s.handleServicesTopProducts)
+	s.handleAPI(mux, "/api/domains", s.handleDomains)
+	s.handleAPI(mux, "/api/domains/top-by-queries", s.handleDomainsTopByQueries)
+	s.handleAPI(mux, "/api/domains/tlds", s.handleDomainsTLDs)
+	s.handleAPI(mux, "/api/domains/record-types", s.handleDomainsRecordTypes)
+	s.handleAPI(mux, "/api/domains/subdomain-distribution", s.handleDomainsSubdomainDistribution)
+	s.handleAPI(mux, "/api/fingerprints", s.handleFingerprints)
+	s.handleAPI(mux, "/api/fingerprints/type-distribution", s.handleFingerprintsTypeDistribution)
+	s.handleAPI(mux, "/api/fingerprints/top-ja4", s.handleFingerprintsTopJA4)
+	s.handleAPI(mux, "/api/fingerprints/top-ja4ssh", s.handleFingerprintsTopJA4SSH)
+	s.handleAPI(mux, "/api/fingerprints/hosts-per-fingerprint", s.handleFingerprintsHostsPerFingerprint)
+	s.handleAPI(mux, "/api/software", s.handleSoftware)
+	s.handleAPI(mux, "/api/software/top-products", s.handleSoftwareTopProducts)
+	s.handleAPI(mux, "/api/software/vendors", s.handleSoftwareVendors)
+	s.handleAPI(mux, "/api/software/operating-systems", s.handleSoftwareOperatingSystems)
+	s.handleAPI(mux, "/api/software/versions", s.handleSoftwareVersions)
+	s.handleAPI(mux, "/api/vulnerabilities", s.handleVulnerabilities)
+	s.handleAPI(mux, "/api/vulnerabilities/severity", s.handleVulnerabilitiesSeverity)
+	s.handleAPI(mux, "/api/vulnerabilities/top-vulnerable-software", s.handleVulnerabilitiesTopVulnerableSoftware)
+	s.handleAPI(mux, "/api/vulnerabilities/access-vectors", s.handleVulnerabilitiesAccessVectors)
+	s.handleAPI(mux, "/api/vulnerabilities/exploit-types", s.handleVulnerabilitiesExploitTypes)
+	s.handleAPI(mux, "/api/vulnerabilities/top-affected-hosts", s.handleVulnerabilitiesTopAffectedHosts)
+	s.handleAPI(mux, "/api/vulnerabilities/exploit-file", s.handleExploitFileContent)
+	s.handleAPI(mux, "/api/report-issue", s.handleReportIssue)
+	s.handleAPI(mux, "/api/progress/", s.handleProgress)
 
-	mux.HandleFunc("/api/try/session/", s.handleSessionSelect)
+	s.handleAPI(mux, "/api/try/session/", s.handleSessionSelect)
 	// Service-specific endpoints (only registered in service mode)
 	if s.isServiceMode {
-		mux.HandleFunc("/api/quota", s.handleQuota)
-		mux.HandleFunc("/api/try/sessions", s.handleListSessions)
-		mux.HandleFunc("/api/status/", s.handleStatus) // Session-specific status for polling
+		s.handleAPI(mux, "/api/quota", s.handleQuota)
+		s.handleAPI(mux, "/api/try/sessions", s.handleListSessions)
+		s.handleAPI(mux, "/api/status/", s.handleStatus) // Session-specific status for polling
 		mux.HandleFunc("/view/", s.handleViewSession)
 		mux.HandleFunc("/health", s.handleHealth)
 	}
@@ -840,7 +836,7 @@ func (s *Server) Start() error {
 
 	s.httpServer = &http.Server{
 		Addr:         s.addr,
-		Handler:      s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(chartCoverageMiddleware(retryAfterMiddleware(s.captureSelectionMiddleware(mux)))))),
+		Handler:      s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(retryAfterMiddleware(s.captureSelectionMiddleware(mux))))),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 5 * time.Minute,
 		IdleTimeout:  120 * time.Second,
@@ -1692,12 +1688,18 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 	}
 
 	log.Printf("%s Executing %d enabled rules for session %s", mode, len(enabledRules), job.SessionID)
+	release, available := leaseOfflineMutation(job.OutputDir)
+	if !available {
+		return fmt.Errorf("capture output is busy")
+	}
+	defer release()
+	derivedStage, err := evidence.BeginDerivedStage(job.OutputDir, "Alert")
+	if err != nil {
+		return err
+	}
 
 	// Execute all enabled rules
 	startTime := time.Now()
-	totalAlerts := 0
-	totalRecords := 0
-	totalRulesProcessed := 0
 
 	// Share one incremental alert writer across the job's rule engines.
 	alertWriter, err := s.openRuleAlertWriter(job.OutputDir, nil)
@@ -1712,71 +1714,15 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 				resultErr = err
 			}
 		}
+		if resultErr == nil {
+			resultErr = finishRuleAlertStage(job.OutputDir, derivedStage, s.shutdownChan)
+		}
 	}()
 
-	// Group rules by type to minimize file reads
-	// We want to read each audit file (e.g. TCP.ncap.gz) only once
-	rulesByType := make(map[string][]*rules.Rule)
-	var typeOrder []string
-	for _, rule := range enabledRules {
-		typ := strings.TrimPrefix(rule.Type, "NC_")
-		if len(rulesByType[typ]) == 0 {
-			typeOrder = append(typeOrder, typ)
-		}
-		rulesByType[typ] = append(rulesByType[typ], rule)
-	}
-
-	for _, typeStr := range typeOrder {
-		typeRules := rulesByType[typeStr]
-		select {
-		case <-s.shutdownChan:
-			return errAnalysisStopping
-		default:
-		}
-		// Skip if no rules for this type
-		if len(typeRules) == 0 {
-			continue
-		}
-
-		if _, ok := types.Type_value["NC_"+typeStr]; !ok {
-			return fmt.Errorf("unknown audit type: %s", typeStr)
-		}
-		// Skip absent tracks but leave entry validation to the confined reader.
-		if _, err := auditname.Resolve(job.OutputDir, typeStr); errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		// Create a temporary config with rules for this type
-		typeConfig := &rules.Config{
-			Rules: typeRules,
-		}
-
-		// Create engine with these rules
-		engine, err := rules.NewAuditReplay(typeConfig, alertWriter)
-		if err != nil {
-			log.Printf("%s Failed to create rules engine for type %s: %v", mode, typeStr, err)
-			return err
-		}
-
-		batchStart := time.Now()
-		batchAlerts, batchRecords, err := replayRuleAudit(job.OutputDir, typeStr, s.shutdownChan, engine)
-		if err != nil {
-			return err
-		}
-
-		totalAlerts += batchAlerts
-		totalRecords += batchRecords
-		totalRulesProcessed += len(typeRules)
-
-		log.Printf("%s Processed %s: %d rules, %d records, %d alerts (took %v)",
-			mode, typeStr, len(typeRules), batchRecords, batchAlerts, time.Since(batchStart))
-	}
-
-	executionTime := time.Since(startTime)
-
-	log.Printf("%s Rule execution completed for session %s: %d rules processed, %d total alerts from %d total records (took %v)",
-		mode, job.SessionID, totalRulesProcessed, totalAlerts, totalRecords, executionTime)
-	return nil
+	totalAlerts, err := ReplayCaptureRules(job.OutputDir, config, s.shutdownChan, alertWriter)
+	log.Printf("%s Rule execution completed for session %s: %d rules, %d alerts (took %v)",
+		mode, job.SessionID, len(enabledRules), totalAlerts, time.Since(startTime))
+	return err
 }
 
 // runAnalysisInProcess executes a netcap capture analysis in-process
@@ -1843,17 +1789,12 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		captureEvidence = true
 	}
 	// Build collector configuration
-	restoreArtifactConfig, artifactErr := applyArtifactJobConfig(job)
-	if artifactErr != nil {
-		s.recordAnalysisFailure(job, artifactErr.Error(), "")
-		return
-	}
-	defer restoreArtifactConfig()
 	protoSettings := settings.Protobuf
 	effectiveJob := *job
 	effectiveJob.IncludeDecoders = settings.IncludeDecoders
 	effectiveJob.ExcludeDecoders = settings.ExcludeDecoders
 	c := collector.New(collector.Config{
+		ReleaseCaches:           true,
 		NetworkDetection:        settings.NetworkDetection,
 		DNSResolutionContext:    settings.DNSContext,
 		NetworkDetectionConfig:  os.Getenv("NC_NETWORK_DETECTION_CONFIG"),
@@ -1884,7 +1825,10 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		ScatterDuration:      5 * time.Minute,
 		DecoderConfig: &config.Config{
 			ProtoSearchPaths: protoSettings.Paths, ProtoMessageTypes: protoSettings.Mappings, ProtoShowAlternatives: protoSettings.Alternatives,
+			// As liveReassemblyArgs: a payload budget degrades affected flows
+			// unless incremental HTTP, which has no loss mode, is on.
 			MaxRetainedTCPBytes:        maxRetainedTCPBytes,
+			LocalRetainedPayloadLoss:   maxRetainedTCPBytes > 0 && !incrementalHTTP,
 			MaxRetainedReassemblyBytes: maxRetainedReassemblyBytes,
 			IncrementalHTTP:            incrementalHTTP,
 			MaxRetainedTCPStateBytes:   maxRetainedTCPStateBytes,
@@ -1962,6 +1906,11 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		ResolverConfig: inProcessResolverConfig(),
 	})
 
+	defer c.Stop()
+	if err := c.PrepareCapture(func() (func(), error) { return applyArtifactJobConfig(job) }); err != nil {
+		s.recordAnalysisFailure(job, err.Error(), "")
+		return
+	}
 	c.Bpf = settings.BPF
 	c.InputFile = job.InputFile
 	behaviorOptions, err := s.behaviorOptionsForJob(job)
@@ -1987,23 +1936,9 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		errorLogPath = ""
 	}
 
-	// Redirect log output to the error log file during analysis
-	var originalLogOutput stdio.Writer
-	if errorLogFile != nil {
-		originalLogOutput = log.Writer()
-		// Create a multi-writer to write to both the original output and the error log
-		multiWriter := stdio.MultiWriter(originalLogOutput, errorLogFile)
-		log.SetOutput(multiWriter)
-	}
-
 	// Execute collection
 	var analysisErr error
 	defer func() {
-		// Restore original log output
-		if originalLogOutput != nil {
-			log.SetOutput(originalLogOutput)
-		}
-
 		if errorLogFile != nil {
 			errorLogFile.Sync() // Flush before closing
 			errorLogFile.Close()
@@ -2098,59 +2033,6 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	// ==================================================================================
 	log.Printf("[WebUI] Starting memory cleanup for session %s...", job.SessionID)
 
-	// Step 1: Reset packet-level state (lightweight, no heavy allocations)
-	packet.ResetDeviceProfiles()
-	packet.ResetHosts()
-	packet.ResetConnections()
-
-	// Step 2: Reset stream-level state (lightweight)
-	service.ResetStore()
-	service.ResetProbeEnums()
-	udp.ResetStreams()
-	network.ResetStreams()
-	httpstream.ResetHTTPStore()
-	streamutils.ResetStats()
-
-	// Step 2a: Reset global caches that accumulate unbounded
-	// UserAgentCache and Software Store accumulate across all files
-	software.ResetCaches()
-
-	// Step 2b: Reset deduplication stores
-	// These accumulate ALL unique credentials/exploits/vulns across files
-	secret.ResetSecretStore()
-	exploit.ResetExploitStore()
-	vulnerability.ResetVulnStore()
-
-	// Step 3: Flush all assemblers to release pageCaches
-	// THE ROOT CAUSE: Assembler.pageCache grows unbounded and NEVER SHRINKS
-	// Each page holds AssemblerContext which references packet data
-	// pageCaches can grow to GB of memory and are NOT released on collector cleanup
-	// NOTE: cleanup() is already called at the end of CollectPcap(), which stops all goroutines
-	// including workers, TCP stream readers, and freeOSMemory goroutine
-	if c != nil {
-		log.Printf("[WebUI] Flushing assemblers to release pageCaches for session %s...", job.SessionID)
-		c.FlushAssemblers()
-	}
-
-	// Step 4: Nil out collector to release all references
-	// This breaks the reference chain: collector -> assemblers -> pageCaches -> packets
-	c = nil
-
-	// Step 5: Force GC to clear assemblers, pageCaches, and packet data
-	// we must GC everything before resetting the TCP factory
-	runtime.GC()
-
-	// Step 6: Reset TCP factory so the old StreamPool can be GC'd.
-	// Because assemblers, pageCaches, and stream readers are gone, old pool has no references
-	tcp.ResetStreamFactory()
-
-	// Step 7: Reset DPI flow tracker if DPI is enabled
-	if job.EnableDPI && dpi.HasDPISupport() {
-		log.Printf("[WebUI] Resetting DPI for session %s...", job.SessionID)
-		dpi.Reset("") // Service mode uses all modules
-	}
-
-	// Step 8: Final GC and OS memory release
 	runtime.GC()
 	debug.FreeOSMemory()
 

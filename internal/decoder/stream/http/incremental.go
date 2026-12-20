@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
 	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
@@ -125,7 +126,19 @@ func ownedHTTPBytes(data []byte) []byte {
 func (*httpReader) NewIncremental(c *core.ConversationInfo, b *core.StateBudget) core.IncrementalDecoder {
 	copy := *c
 	copy.Data, copy.ClientData, copy.ServerData = nil, nil, nil
+	// Every emission copies the conversation; they share one transaction counter.
+	if copy.Transactions == nil {
+		copy.Transactions = new(atomic.Uint32)
+	}
 	return &incrementalHTTP{conversation: &copy, budget: b}
+}
+
+func (e *incrementalHTTP) SetEvidencePacketOrdinal(ordinal uint64) {
+	e.conversation.EvidencePacketOrdinal = ordinal
+}
+
+func (e *incrementalHTTP) ClearObservationParent() {
+	e.conversation.ParentObservationID = ""
 }
 
 func (e *incrementalHTTP) reserve(n int64) error {
@@ -498,6 +511,7 @@ func (e *incrementalHTTP) flushTail(gap bool) error {
 	// Outstanding requests/interims/partial directions are decoded only here.
 	// A real gap is preserved at the boundary; a parser never joins its sides.
 	c := *e.conversation
+	c.EvidencePacketOrdinal = 0
 	for _, req := range e.requests {
 		c.ClientData = append(c.ClientData, req.parts...)
 	}

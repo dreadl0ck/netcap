@@ -32,8 +32,22 @@ import (
 	"github.com/dreadl0ck/netcap/internal/utils"
 )
 
-// StreamFactory is a structure that manages TCP stream reassembly
+// StreamFactory serves legacy standalone reassembly callers.
 var StreamFactory = newStreamFactory()
+
+// Factory owns one capture's readers and budgets.
+type Factory = connectionFactory
+
+func NewFactory(options reassembly.TCPSimpleFSMOptions, state *core.StateBudget, cancel func(), limit int64, local bool) (*Factory, error) {
+	f := &Factory{FSMOptions: options, stateBudget: state, stateCancel: cancel}
+	if local {
+		cancel = nil
+	}
+	if err := f.configurePayloadBudgetPolicy(limit, cancel, local); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
 
 func newStreamFactory() *connectionFactory {
 	return &connectionFactory{
@@ -47,22 +61,21 @@ func newStreamFactory() *connectionFactory {
 // CRITICAL: Each TCP connection spawns 2 goroutines (client + server) that run tcpStreamReader.Run()
 // These goroutines must be properly shut down before log files are closed.
 func CloseStreamReaderChannelsAndWait() {
-	closeStreamReaderChannelsAndWaitInternal(true)
+	StreamFactory.drainReaders(true)
 }
 
 // CloseStreamReaderChannelsAndWaitQuiet is like CloseStreamReaderChannelsAndWait but doesn't log.
 // Use this when log files may already be closed (e.g., between multi-file processing).
 func CloseStreamReaderChannelsAndWaitQuiet() {
-	closeStreamReaderChannelsAndWaitInternal(false)
+	StreamFactory.drainReaders(false)
 }
 
-// closeStreamReaderChannelsAndWaitInternal implements the actual cleanup logic.
-func closeStreamReaderChannelsAndWaitInternal(doLog bool) {
-	if StreamFactory == nil {
+func (f *connectionFactory) drainReaders(doLog bool) {
+	if f == nil {
 		return
 	}
 
-	pending := StreamFactory.readerSnapshot()
+	pending := f.readerSnapshot()
 
 	for _, reader := range pending {
 		if reader != nil {
@@ -71,11 +84,11 @@ func closeStreamReaderChannelsAndWaitInternal(doLog bool) {
 	}
 
 	if doLog {
-		StreamFactory.Lock()
-		reassemblyLog.Info("waiting for last TCP streams to process", zap.Int64("num", StreamFactory.numActive))
-		StreamFactory.Unlock()
+		f.Lock()
+		reassemblyLog.Info("waiting for last TCP streams to process", zap.Int64("num", f.numActive))
+		f.Unlock()
 	}
-	StreamFactory.wg.Wait()
+	f.wg.Wait()
 }
 
 // ResetStreamFactory clears state between captures, after all workers and readers join.
@@ -210,12 +223,18 @@ func (t *tcpConnection) ensureReaders() {
 
 // context is the assembler context.
 type context struct {
-	CaptureInfo gopacket.CaptureInfo
-	link        gopacket.Flow
-	scope       string
+	CaptureInfo  gopacket.CaptureInfo
+	parentID     string
+	link         gopacket.Flow
+	scope        string
+	inputOrdinal uint64
 }
 
 func (c *context) GetLinkFlow() gopacket.Flow { return c.link }
+
+func (c *context) ObservationParent() (string, string) { return c.parentID, c.scope }
+
+func (c *context) InputOrdinal() uint64 { return c.inputOrdinal }
 
 // GetCaptureInfo returns the gopacket.CaptureInfo from the context.
 func (c *context) GetCaptureInfo() gopacket.CaptureInfo {

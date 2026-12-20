@@ -1,0 +1,28 @@
+{
+  "id": "builtin-traffic-patterns",
+  "name": "Traffic Patterns",
+  "description": "Compare directed host pairs with the packet and byte distributions of individual connections.",
+  "gridCols": 12, "rowHeight": 80, "builtin": true,
+  "charts": [
+    {
+      "id": "traffic-chord", "title": "Host Chord", "description": "Ribbon width counts connections between the 24 most frequent endpoints.",
+      "auditType": "Connection", "field": "SrcIP", "chartType": "chord", "maxDataPoints": 5000,
+      "layout": {"x":0,"y":0,"w":6,"h":6}
+    },
+    {
+      "id": "traffic-matrix", "title": "Host Matrix", "description": "Rows are sources and columns are destinations among the 12 most frequent endpoints. Color shows connection count.",
+      "auditType": "Connection", "field": "SrcIP", "chartType": "matrix", "maxDataPoints": 5000,
+      "layout": {"x":6,"y":0,"w":6,"h":6}
+    },
+    {
+      "id": "traffic-packets", "title": "Packets per Connection", "description": "Each dot represents one connection. Wider rows indicate repeated packet counts.",
+      "auditType": "Connection", "field": "NumPackets", "chartType": "beeswarm", "maxDataPoints": 1000,
+      "layout": {"x":0,"y":6,"w":6,"h":5}
+    },
+    {
+      "id": "traffic-bytes", "title": "Bytes per Connection", "description": "Height shows connection size in bytes. Horizontal jitter separates overlapping observations.",
+      "auditType": "Connection", "field": "TotalSize", "chartType": "jitter", "maxDataPoints": 1000,
+      "layout": {"x":6,"y":6,"w":6,"h":5}
+    }
+  ]
+}

@@ -40,6 +40,14 @@ type tlsRecordFramer struct {
 	initialLossUnknown            bool
 	pendingCCS                    bool
 	handshakeCredit               int64
+	fragmentParent                string
+	fragmentScope                 string
+	fragmentOwned                 bool
+	fragmentOrdinal               uint64
+	owner                         string
+	ownerScope                    string
+	ownerLost                     bool
+	availableOrdinal              uint64
 }
 
 func (h *tlsReader) frameConversation() {
@@ -150,10 +158,12 @@ func (h *tlsReader) frameTransportRun() {
 		server = frame
 	}
 	feed := func(d *core.StreamData, fromServer bool) {
-		f := client
+		target, f := clientTLS, client
 		if fromServer {
-			f = server
+			target, f = serverTLS, server
 		}
+		parent, scope, owned := streamOwner(d)
+		target.fragmentParent, target.fragmentScope, target.fragmentOwned, target.fragmentOrdinal = parent, scope, owned, streamOrdinal(d)
 		timestamp := d.CaptureInfo().Timestamp
 		if d.Context() != nil {
 			timestamp = d.Context().GetCaptureInfo().Timestamp
@@ -239,9 +249,14 @@ func (f *tlsRecordFramer) begin(timestamp int64) {
 		r.SrcIP, r.DstIP, r.SrcPort, r.DstPort = c.ServerIP, c.ClientIP, c.ServerPort, c.ClientPort
 	}
 	f.record = r
+	f.owner, f.ownerScope, f.ownerLost, f.availableOrdinal = "", "", false, 0
+	f.noteCurrent()
 }
 
 func (f *tlsRecordFramer) feed(data []byte, timestamp int64) {
+	if f.record != nil {
+		f.noteCurrent()
+	}
 	for len(data) > 0 && !f.stopped && f.reader.conversation.FragmentError == nil {
 		if f.record == nil {
 			f.begin(timestamp)
@@ -385,6 +400,7 @@ func (f *tlsRecordFramer) finish(status string) {
 	if f.record.ContentType == 21 && f.record.AlertState == "" {
 		f.record.AlertState = "encrypted_or_unknown"
 	}
+	f.stampOwner()
 	f.emit(f.record)
 	f.index++
 	f.record = nil
@@ -396,6 +412,9 @@ func (f *tlsRecordFramer) finish(status string) {
 func (f *tlsRecordFramer) gap(skipped int, timestamp int64) {
 	if f.stopped {
 		return
+	}
+	if f.record != nil {
+		f.noteCurrent()
 	}
 	initial := skipped == -1 && f.offset == 0 && f.record == nil && f.index == 0
 	if f.record == nil {
@@ -419,6 +438,9 @@ func (f *tlsRecordFramer) gap(skipped int, timestamp int64) {
 func (f *tlsRecordFramer) discard(timestamp int64) {
 	if f.stopped {
 		return
+	}
+	if f.record != nil {
+		f.noteCurrent()
 	}
 	if f.record == nil {
 		f.begin(timestamp)

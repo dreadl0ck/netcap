@@ -23,12 +23,13 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/ioutil"
-	"log"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -37,8 +38,38 @@ import (
 	"github.com/dreadl0ck/netcap/types"
 )
 
-// netcapTransport contains a http.Transport for RoundTrips
-// and the target URL of the associated reverse proxy.
+type writeTrace struct {
+	mu       sync.Mutex
+	start    time.Time
+	elapsed  []int64
+	writes   uint32
+	overflow uint32
+}
+
+func (t *writeTrace) record(info httptrace.WroteRequestInfo) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	ns := max(int64(1), time.Since(t.start).Nanoseconds())
+	if info.Err == nil {
+		t.writes++
+	} else {
+		ns = -ns
+	}
+	if len(t.elapsed) < 64 {
+		t.elapsed = append(t.elapsed, ns)
+	} else {
+		t.overflow++
+	}
+}
+
+func (t *writeTrace) snapshot(r *types.HTTP) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r.TransportWrites, r.TransportWriteOverflow = t.writes, t.overflow
+	r.TransportWriteNS = append([]int64(nil), t.elapsed...)
+}
+
+// netcapTransport contains the transport and target of the reverse proxy.
 type netcapTransport struct {
 	proxyName string
 	rt        http.RoundTripper
@@ -108,10 +139,41 @@ func (t *netcapTransport) RoundTrip(req *http.Request) (resp *http.Response, err
 		req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 	}
 
+	var attempt uint32
+	var writes *writeTrace
+	var exchangeID string
+	var started time.Time
+	parent, _ := req.Context().Value(inboundKey{}).(string)
+	writeAttempt := func(r *types.HTTP, outcome string) error {
+		if t.proxy.run != nil {
+			r.Timestamp = started.UnixNano()
+			r.DoneAfter = time.Since(started).Nanoseconds()
+			r.Method, r.URL = req.Method, req.URL.EscapedPath()
+			r.ExchangeRole, r.ExchangeID, r.AttemptIndex = "upstream", exchangeID, attempt
+			writes.snapshot(r)
+			r.AttemptOutcome, r.LinkStatus = outcome, "unknown"
+			if parent != "" {
+				r.ForwardedFrom, r.LinkStatus, r.LinkSource = parent, "verified", "net-proxy"
+			}
+		}
+		return t.proxy.writeHTTP(r)
+	}
+
 makeHTTPRequest:
+	outbound := req
+	if t.proxy.run != nil {
+		attempt++
+		started, exchangeID = time.Now(), t.proxy.run.Next()
+		writes = &writeTrace{start: started}
+		trace := &httptrace.ClientTrace{WroteRequest: writes.record}
+		outbound = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	}
 	// start round trip
-	resp, err = t.rt.RoundTrip(req)
+	resp, err = t.rt.RoundTrip(outbound)
 	if err != nil {
+		if t.proxy.run != nil {
+			err = errors.Join(err, writeAttempt(&types.HTTP{}, "transport-error"))
+		}
 		return nil, err
 	}
 
@@ -122,6 +184,16 @@ makeHTTPRequest:
 	switch resp.StatusCode {
 	// handle redirects
 	case http.StatusFound:
+		if t.proxy.run != nil {
+			if err := writeAttempt(&types.HTTP{StatusCode: int32(resp.StatusCode), Proto: resp.Proto}, "redirect"); err != nil {
+				httputil.DrainAndClose(resp.Body)
+				return nil, err
+			}
+			if attempt >= 10 {
+				httputil.DrainAndClose(resp.Body)
+				return nil, errors.New("upstream redirect limit")
+			}
+		}
 
 		// get new location
 		newLoc := resp.Header.Get("Location")
@@ -168,6 +240,9 @@ makeHTTPRequest:
 		// partially-read body: drain whatever is left and close so we do not
 		// leak the connection / FD on transient read errors.
 		httputil.DrainAndClose(origBody)
+		if t.proxy.run != nil {
+			err = errors.Join(err, writeAttempt(&types.HTTP{StatusCode: int32(resp.StatusCode), Proto: resp.Proto}, "read-error"))
+		}
 		return nil, err
 	}
 	// full body read to EOF; close the original ReadCloser to release the conn.
@@ -240,17 +315,29 @@ makeHTTPRequest:
 		FirstByteAfter: firstResponseByteDuration.Nanoseconds(),
 	}
 
-	// write record to disk
-	err = t.proxy.writer.Write(r)
+	if err = writeAttempt(r, "response"); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (p *reverseProxy) writeHTTP(r *types.HTTP) error {
+	var err error
+	if p.run == nil {
+		err = p.writer.Write(r)
+	} else {
+		err = p.run.Write(r, p.writer.Write)
+	}
 	if err != nil {
-		log.Fatal("failed to write audit record:", err)
+		return fmt.Errorf("write HTTP audit: %w", err)
 	}
 
 	// dump as JSON if configured
 	if flagDump {
 		j, errJSON := r.JSON()
 		if errJSON != nil {
-			log.Fatal(errJSON)
+			return errJSON
 		}
 
 		// pretty print if configured
@@ -259,7 +346,7 @@ makeHTTPRequest:
 
 			err = json.Indent(&b, []byte(j), "", " ")
 			if err != nil {
-				log.Fatal(err)
+				return err
 			}
 
 			fmt.Println(b.String())
@@ -268,5 +355,5 @@ makeHTTPRequest:
 		}
 	}
 
-	return resp, nil
+	return nil
 }

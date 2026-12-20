@@ -23,7 +23,7 @@ def main():
         raise ValueError('Linux receipt refers to a different source commit')
     for distro, suffix in [('alpine', 'musl'), ('ubuntu', 'libc')]:
         image = receipt['images'][distro + ('-nodpi' if mode == 'nodpi' else '')]
-        supplier = receipt['builders'][distro]
+        supplier = receipt['builders'][distro + ('-dpi' if mode == 'dpi' else '')]
         for reference in (image, supplier):
             if not re.fullmatch(r'[\w./:-]+@sha256:[0-9a-f]{64}', reference):
                 raise ValueError('Linux inputs must be digest-pinned')

@@ -50,8 +50,12 @@ func TestOriginalStaleProbeReplay(t *testing.T) {
 			}
 			ordinal := 0
 			var reportedCandidates uint64
+			var overlapAlerts int
 			checkAlerts := func(alerts []*types.Alert) {
 				for _, alert := range alerts {
+					if alert.Name == "tcp.overlap-conflict" {
+						overlapAlerts++
+					}
 					_, note, qualified := strings.Cut(alert.Notes, "; possibleStaleProbeCandidates=")
 					if !qualified {
 						continue
@@ -77,7 +81,7 @@ func TestOriginalStaleProbeReplay(t *testing.T) {
 				matched := false
 				for _, ev := range PacketEvents(pkt, Scope{Sensor: "original-replay", Interface: "capture"}) {
 					before := engine.stats.ConflictingOverlapBytes
-					candidates := engine.stats.StaleProbeCandidates
+					acked := engine.stats.AckedProbeOverlaps
 					alerts, err := engine.Observe(ev)
 					if err != nil {
 						t.Fatalf("frame %d: %v", ordinal, err)
@@ -85,11 +89,9 @@ func TestOriginalStaleProbeReplay(t *testing.T) {
 					checkAlerts(alerts)
 					if seq, ok := tc.frames[ordinal]; ok && ev.Kind == "data" && ev.Seq == seq && ev.KeepAliveEligible && len(ev.Payload) == 1 && ev.Payload[0] == 0 {
 						matched = true
-						if engine.stats.ConflictingOverlapBytes-before != 1 {
-							t.Errorf("frame %d did not retain its conflict byte", ordinal)
-						}
-						if engine.stats.StaleProbeCandidates-candidates != 1 {
-							t.Errorf("frame %d lacks a stale-probe qualification", ordinal)
+						// H-17: the peer had acknowledged this byte, so the probe is not a conflict.
+						if engine.stats.ConflictingOverlapBytes != before || engine.stats.AckedProbeOverlaps-acked != 1 {
+							t.Errorf("frame %d: acknowledged keep-alive probe counted as a conflict", ordinal)
 						}
 					}
 				}
@@ -103,6 +105,9 @@ func TestOriginalStaleProbeReplay(t *testing.T) {
 			checkAlerts(engine.Flush())
 			if want := engine.Stats().StaleProbeCandidates; reportedCandidates != want {
 				t.Fatalf("published %d stale-probe candidates, engine observed %d", reportedCandidates, want)
+			}
+			if overlapAlerts != 0 {
+				t.Fatalf("%d tcp.overlap-conflict alerts, want 0", overlapAlerts)
 			}
 			t.Logf("published %d stale-probe candidates in %d frames", reportedCandidates, ordinal)
 		})

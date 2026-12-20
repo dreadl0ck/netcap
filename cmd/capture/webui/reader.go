@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"reflect"
 	"strings"
@@ -45,6 +46,7 @@ type AuditRecordReader struct {
 	gzReader        *gzip.Reader
 	delimitedReader *delimited.Reader
 	recordType      types.Type
+	commit          *netio.AuditCommit
 }
 
 // NewAuditRecordReader creates a new audit record reader
@@ -73,6 +75,15 @@ func (r auditContextReader) Read(p []byte) (int, error) {
 }
 
 func auditRecordReaderFromInput(file *os.File, reader io.Reader, compressed bool, wrap func(io.Reader) io.Reader) (*AuditRecordReader, error) {
+	commit, err := netio.ReadAuditCommit(file)
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	if commit != nil {
+		// Keep any stricter bound already supplied by an inventory or sealed reader.
+		reader = io.LimitReader(reader, commit.Bytes)
+	}
 	var gzReader *gzip.Reader
 	if wrap != nil {
 		reader = wrap(reader)
@@ -97,7 +108,32 @@ func auditRecordReaderFromInput(file *os.File, reader io.Reader, compressed bool
 		reader:          reader,
 		gzReader:        gzReader,
 		delimitedReader: delimited.NewReader(reader),
+		commit:          commit,
 	}, nil
+}
+
+// rewind returns a reader over r's open file from its start, bounded by the
+// same commit. Closing it leaves the file open for r.
+func (r *AuditRecordReader) rewind(wrap func(io.Reader) io.Reader) (*AuditRecordReader, error) {
+	var input io.Reader = io.NewSectionReader(r.file, 0, math.MaxInt64)
+	if r.commit != nil {
+		input = io.LimitReader(input, r.commit.Bytes)
+	}
+	if wrap != nil {
+		input = wrap(input)
+	}
+	var gz *gzip.Reader
+	if r.gzReader != nil {
+		var err error
+		if gz, err = gzip.NewReader(input); err != nil {
+			return nil, err
+		}
+		input = gz
+		if wrap != nil {
+			input = wrap(input)
+		}
+	}
+	return &AuditRecordReader{reader: input, gzReader: gz, delimitedReader: delimited.NewReader(input), recordType: r.recordType, commit: r.commit}, nil
 }
 
 const maxAuditHeaderBytes = 1 << 20

@@ -103,6 +103,7 @@ func (en *ENIP) Inc() {
 
 // SetPacketContext sets the associated packet context for the audit record.
 func (en *ENIP) SetPacketContext(ctx *PacketContext) {
+	en.CommunityID = ctx.CommunityID
 	en.SrcIP = ctx.SrcIP
 	en.DstIP = ctx.DstIP
 	en.SrcPort = ctx.SrcPort

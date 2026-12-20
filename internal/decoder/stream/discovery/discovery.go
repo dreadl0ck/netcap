@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gopacket/gopacket"
+
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 )
 
 // DiscoveryResult contains device information extracted from network discovery protocols.
@@ -20,6 +22,9 @@ type DiscoveryResult struct {
 	OS          string   // OS/firmware from UPnP server strings
 	Roles       []string // network roles from NBNS (File Server, Master Browser, etc.)
 	SourceIP    string   // IP of the device that was discovered
+	// Release is the Windows release the device announced, reported to
+	// osrelease once SourceIP is known.
+	Release osrelease.Release
 }
 
 // discoveryExtractor is a function that extracts device information from network data.
@@ -52,6 +57,7 @@ func RunDiscovery(banner []byte, transport gopacket.Flow, ident string, firstPac
 			if r.SourceIP == "" {
 				r.SourceIP = srcIP
 			}
+			osrelease.Report(r.SourceIP, r.Release)
 			results = append(results, *r)
 		}
 	}
@@ -63,6 +69,7 @@ func RunDiscovery(banner []byte, transport gopacket.Flow, ident string, firstPac
 				if r.SourceIP == "" {
 					r.SourceIP = srcIP
 				}
+				osrelease.Report(r.SourceIP, r.Release)
 				results = append(results, *r)
 			}
 		}

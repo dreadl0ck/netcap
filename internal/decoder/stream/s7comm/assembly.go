@@ -44,6 +44,7 @@ func writeS7(c *core.ConversationInfo, f otframe.Frame, r *types.S7Comm) {
 	r.SrcIP, r.DstIP = f.Context.SrcIP, f.Context.DstIP
 	r.SrcPort, r.DstPort = f.Context.SrcPort, f.Context.DstPort
 	r.CommunityID = c.CommunityID
+	r.Evidence = c.ProtocolEvidence()
 	if err := Decoder.Writer.Write(r); err != nil {
 		c.FragmentError = err
 	} else {

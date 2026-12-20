@@ -17,6 +17,7 @@ if (!readFileSync(resolve(root, 'legal/THIRD_PARTY_LICENSES.txt'), 'utf8').inclu
 rmSync(publicLegal, { recursive: true, force: true });
 mkdirSync(publicLegal, { recursive: true });
 copyFileSync(resolve(root, 'LICENSE'), resolve(publicLegal, 'LICENSE'));
+copyFileSync(resolve(root, 'LICENSE'), resolve(publicLegal, 'LICENSE.txt'));
 cpSync(resolve(root, 'legal'), publicLegal, { recursive: true });
 
 copyFileSync(resolve(root, 'LICENSE'), resolve(packageRoot, 'LICENSE'));

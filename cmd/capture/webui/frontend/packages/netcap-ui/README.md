@@ -207,18 +207,71 @@ Main layout component with navigation sidebar:
 </Layout>
 ```
 
-#### `FileSelectorHeader`
+#### Settings
 
-PCAP file selector for page headers:
+`settings` on the provider moves the sidebar's System section behind a footer
+Settings button. On a tab's `path`, or any route in its `match`, the app bar
+shows `settings.label` and a tab bar names the section. `hiddenRoutes` drops
+built-in routes from the sidebar and the Data dock.
+
+Each settings page body is exported without `Layout`, so one tab can stack
+several under `SettingsSection` headings. The `*Page` exports still render one
+body inside `Layout`.
+
+| Panel | Content |
+| --- | --- |
+| `FeatureTogglesPanel` | optional feature switches |
+| `DebugSwitchesPanel` | debug logging and payload capture |
+| `EngineOptionsPanel` | read-only engine options; `collapsed` starts it closed |
+| `ConfigPanel` | the three above (the Config page) |
+| `BpfPanel` | BPF filter for new captures |
+| `DecodersPanel`, `DpiPanel`, `ProtobufPanel` | decoding |
+| `HarvestersPanel`, `ServiceSignaturesPanel` | extraction |
+| `DatabasesPanel` | database files and geolocation providers |
+| `ErrorsPanel` | decoding error logs |
 
 ```tsx
-<FileSelectorHeader
-  inputFiles={files}
-  status={status}
-  switchingFile={isLoading}
-  onFileChange={handleChange}
-/>
+<ReactRouterNetcapProvider backendUrl="" hiddenRoutes={['/investigation-evidence']} settings={{
+  label: 'Settings',
+  tabs: [
+    { path: '/settings/capture', label: 'Capture', match: ['/bpf'] },
+    { path: '/settings/decoding', label: 'Decoding', match: ['/decoders', '/dpi', '/protobuf'] },
+  ],
+}}>
+  <Route path="/settings/decoding" element={
+    <Layout title="Decoding">
+      <SettingsSection title="Decoders"><DecodersPanel /></SettingsSection>
+      <SettingsSection title="DPI"><DpiPanel /></SettingsSection>
+      <SettingsSection title="Protobuf Schemas"><ProtobufPanel /></SettingsSection>
+    </Layout>
+  } />
+</ReactRouterNetcapProvider>
 ```
+
+#### Capture selection
+
+`Layout` puts `CaptureScopeSelector` in the app bar on every route except
+System and Settings pages: one capture, "All captures (N)", or a custom set.
+Pages read the selection with `useCaptureSelection()`; they no longer pass a
+selector as `headerAction`.
+
+| Selection | Capture requests carry | Server state |
+| --- | --- | --- |
+| one capture | nothing (local) or `sessionId` (service) | `POST /api/set-directory` |
+| All captures | `scope=all` | unchanged |
+| custom set | one `scope=<FileInfo.id>` per capture | unchanged |
+
+```tsx
+const { mode, isMulti, active, selected, select, selectAll, selectSet } = useCaptureSelection();
+```
+
+- `captureSelector` on the provider: `false`, `{ routes: 'all' | string[] }` or `{ hiddenOn: string[] }`.
+- Multi-capture rows carry `captures: [{ id, name }]`; `CaptureHeaderCell`, `CaptureCell` and `CaptureChips` show them.
+- Row actions pin the row's capture: `apiForCapture(api, rowCaptureId(row))` or `scopeCaptureURL(url, rowCaptureId(row))`.
+- Wrap single-capture actions in `SingleCaptureAction`; a 409 `single_capture_required` throws `SingleCaptureRequiredError`, shown by `SingleCaptureAlert` with a "Pick capture" button.
+- A new selection remounts the `ReactRouterNetcapProvider` SWR cache. Hosts with their own `SWRConfig` key it on `captureScopeKey()`.
+
+`FileSelectorHeader` remains exported for hosts that still render it.
 
 #### `NetcapLink`
 

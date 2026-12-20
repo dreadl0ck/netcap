@@ -152,7 +152,8 @@ async def check_large_alert_views(client, call, directory, args):
         for page in (first, last):
             group, = page["groups"]
             parity = 0 if group["severity"] == "critical" else 1
-            if group["uniqueSrcIPsTotal"] != count // 2 or group["uniqueSrcIPs"] != sorted(sources[parity::2])[:10]:
+            if (group.get("uniqueValuesTruncated", False) or group["uniqueSrcIPsTotal"] != count // 2
+                    or group["uniqueSrcIPs"] != sorted(sources[parity::2])[:10]):
                 raise ValueError("large group lost exact unique-address count or preview order")
             members = await call("list_alerts", args | {"group_id": group["groupId"], "limit": 2, "offset": 12_500})
             expected = [25_000 + parity, 25_002 + parity]

@@ -30,11 +30,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/dcerpc"
 	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/types"
 	"go.uber.org/zap"
 )
@@ -496,7 +498,7 @@ func (s *smbReader) parseSMB1Message(msg []byte, isClient bool) error {
 	case SMB1_COM_NEGOTIATE:
 		s.parseSMB1Negotiate(paramWords, dataBytes, isResponse)
 	case SMB1_COM_SESSION_SETUP_ANDX:
-		s.parseSMB1SessionSetup(paramWords, dataBytes, isResponse, status)
+		s.parseSMB1SessionSetup(paramWords, dataBytes, isResponse, status, flags2, 35+wordCount*2)
 	case SMB1_COM_TREE_CONNECT_ANDX:
 		s.action = "TREE_CONNECT"
 		if !isResponse {
@@ -755,8 +757,9 @@ func (s *smbReader) parseSMB1Negotiate(params, data []byte, isResponse bool) {
 }
 
 // parseSMB1SessionSetup parses SMB1 SESSION_SETUP_ANDX
-func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, status uint32) {
+func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, status uint32, flags2 uint16, dataOffset int) {
 	s.action = "SESSION_SETUP"
+	s.reportNTLMRelease(data, isResponse)
 
 	if isResponse {
 		if status == 0 {
@@ -765,6 +768,11 @@ func (s *smbReader) parseSMB1SessionSetup(params, data []byte, isResponse bool, 
 			s.authStatus = "IN_PROGRESS"
 		} else {
 			s.authStatus = "FAILED"
+		}
+		if nativeOS, lanMan, ok := smb1NativeOS(params, data, flags2, dataOffset); ok && s.conversation != nil {
+			if release, ok := osrelease.NativeOS(nativeOS, lanMan); ok {
+				osrelease.Report(s.conversation.ServerIP, release)
+			}
 		}
 		return
 	}
@@ -849,6 +857,7 @@ func (s *smbReader) parseSMB2Negotiate(body []byte, isResponse bool) {
 // parseSMB2SessionSetup parses SMB2 SESSION_SETUP command
 func (s *smbReader) parseSMB2SessionSetup(body []byte, isResponse bool, status uint32) {
 	s.action = "SESSION_SETUP"
+	s.reportNTLMRelease(body, isResponse)
 
 	if isResponse {
 		if status == 0 {
@@ -1583,66 +1592,95 @@ func (s *smbReader) writeSMBRecord(
 	}
 
 	atomic.AddInt64(&Decoder.NumRecordsWritten, 1)
+	smb.Evidence = s.conversation.ProtocolEvidence()
 	err := Decoder.Writer.Write(smb)
 	if err != nil {
 		decoderutils.ErrorMap.Inc(err.Error())
 	}
 }
 
-// SMB1 command name mapping (comprehensive)
-func getSMB1CommandName(cmd uint8) string {
-	names := map[uint8]string{
-		SMB1_COM_CREATE_DIRECTORY:      "CREATE_DIRECTORY",
-		SMB1_COM_DELETE_DIRECTORY:      "DELETE_DIRECTORY",
-		SMB1_COM_OPEN:                  "OPEN",
-		SMB1_COM_CREATE:                "CREATE",
-		SMB1_COM_CLOSE:                 "CLOSE",
-		SMB1_COM_FLUSH:                 "FLUSH",
-		SMB1_COM_DELETE:                "DELETE",
-		SMB1_COM_RENAME:                "RENAME",
-		SMB1_COM_QUERY_INFORMATION:     "QUERY_INFORMATION",
-		SMB1_COM_SET_INFORMATION:       "SET_INFORMATION",
-		SMB1_COM_READ:                  "READ",
-		SMB1_COM_WRITE:                 "WRITE",
-		SMB1_COM_LOCK_BYTE_RANGE:       "LOCK_BYTE_RANGE",
-		SMB1_COM_UNLOCK_BYTE_RANGE:     "UNLOCK_BYTE_RANGE",
-		SMB1_COM_CREATE_TEMPORARY:      "CREATE_TEMPORARY",
-		SMB1_COM_CREATE_NEW:            "CREATE_NEW",
-		SMB1_COM_CHECK_DIRECTORY:       "CHECK_DIRECTORY",
-		SMB1_COM_PROCESS_EXIT:          "PROCESS_EXIT",
-		SMB1_COM_SEEK:                  "SEEK",
-		SMB1_COM_LOCK_AND_READ:         "LOCK_AND_READ",
-		SMB1_COM_WRITE_AND_UNLOCK:      "WRITE_AND_UNLOCK",
-		SMB1_COM_READ_RAW:              "READ_RAW",
-		SMB1_COM_READ_MPX:              "READ_MPX",
-		SMB1_COM_WRITE_RAW:             "WRITE_RAW",
-		SMB1_COM_WRITE_MPX:             "WRITE_MPX",
-		SMB1_COM_WRITE_COMPLETE:        "WRITE_COMPLETE",
-		SMB1_COM_LOCKING_ANDX:          "LOCKING_ANDX",
-		SMB1_COM_TRANSACTION:           "TRANSACTION",
-		SMB1_COM_TRANSACTION_SECONDARY: "TRANSACTION_SECONDARY",
-		SMB1_COM_IOCTL:                 "IOCTL",
-		SMB1_COM_ECHO:                  "ECHO",
-		SMB1_COM_WRITE_AND_CLOSE:       "WRITE_AND_CLOSE",
-		SMB1_COM_OPEN_ANDX:             "OPEN_ANDX",
-		SMB1_COM_READ_ANDX:             "READ_ANDX",
-		SMB1_COM_WRITE_ANDX:            "WRITE_ANDX",
-		SMB1_COM_TRANSACTION2:          "TRANSACTION2",
-		SMB1_COM_TRANSACTION2_SECONDARY: "TRANSACTION2_SECONDARY",
-		SMB1_COM_FIND_CLOSE2:           "FIND_CLOSE2",
-		SMB1_COM_TREE_CONNECT:          "TREE_CONNECT",
-		SMB1_COM_TREE_DISCONNECT:       "TREE_DISCONNECT",
-		SMB1_COM_NEGOTIATE:             "NEGOTIATE",
-		SMB1_COM_SESSION_SETUP_ANDX:    "SESSION_SETUP_ANDX",
-		SMB1_COM_LOGOFF_ANDX:           "LOGOFF_ANDX",
-		SMB1_COM_TREE_CONNECT_ANDX:     "TREE_CONNECT_ANDX",
-		SMB1_COM_NT_TRANSACT:           "NT_TRANSACT",
-		SMB1_COM_NT_CREATE_ANDX:        "NT_CREATE_ANDX",
-		SMB1_COM_NT_CANCEL:             "NT_CANCEL",
-		SMB1_COM_NT_RENAME:             "NT_RENAME",
-	}
+// smb1CommandNames names every SMB1 command the decoder has a constant for
+// (MS-CIFS 2.2.2.1). Indexing by the constants makes a duplicate code a
+// compile error; codes without a name, such as 0xFE and 0xFF, fall through to
+// UNKNOWN in getSMB1CommandName.
+var smb1CommandNames = [256]string{
+	SMB1_COM_CREATE_DIRECTORY:       "CREATE_DIRECTORY",
+	SMB1_COM_DELETE_DIRECTORY:       "DELETE_DIRECTORY",
+	SMB1_COM_OPEN:                   "OPEN",
+	SMB1_COM_CREATE:                 "CREATE",
+	SMB1_COM_CLOSE:                  "CLOSE",
+	SMB1_COM_FLUSH:                  "FLUSH",
+	SMB1_COM_DELETE:                 "DELETE",
+	SMB1_COM_RENAME:                 "RENAME",
+	SMB1_COM_QUERY_INFORMATION:      "QUERY_INFORMATION",
+	SMB1_COM_SET_INFORMATION:        "SET_INFORMATION",
+	SMB1_COM_READ:                   "READ",
+	SMB1_COM_WRITE:                  "WRITE",
+	SMB1_COM_LOCK_BYTE_RANGE:        "LOCK_BYTE_RANGE",
+	SMB1_COM_UNLOCK_BYTE_RANGE:      "UNLOCK_BYTE_RANGE",
+	SMB1_COM_CREATE_TEMPORARY:       "CREATE_TEMPORARY",
+	SMB1_COM_CREATE_NEW:             "CREATE_NEW",
+	SMB1_COM_CHECK_DIRECTORY:        "CHECK_DIRECTORY",
+	SMB1_COM_PROCESS_EXIT:           "PROCESS_EXIT",
+	SMB1_COM_SEEK:                   "SEEK",
+	SMB1_COM_LOCK_AND_READ:          "LOCK_AND_READ",
+	SMB1_COM_WRITE_AND_UNLOCK:       "WRITE_AND_UNLOCK",
+	SMB1_COM_READ_RAW:               "READ_RAW",
+	SMB1_COM_READ_MPX:               "READ_MPX",
+	SMB1_COM_READ_MPX_SECONDARY:     "READ_MPX_SECONDARY",
+	SMB1_COM_WRITE_RAW:              "WRITE_RAW",
+	SMB1_COM_WRITE_MPX:              "WRITE_MPX",
+	SMB1_COM_WRITE_MPX_SECONDARY:    "WRITE_MPX_SECONDARY",
+	SMB1_COM_WRITE_COMPLETE:         "WRITE_COMPLETE",
+	SMB1_COM_QUERY_SERVER:           "QUERY_SERVER",
+	SMB1_COM_SET_INFORMATION2:       "SET_INFORMATION2",
+	SMB1_COM_QUERY_INFORMATION2:     "QUERY_INFORMATION2",
+	SMB1_COM_LOCKING_ANDX:           "LOCKING_ANDX",
+	SMB1_COM_TRANSACTION:            "TRANSACTION",
+	SMB1_COM_TRANSACTION_SECONDARY:  "TRANSACTION_SECONDARY",
+	SMB1_COM_IOCTL:                  "IOCTL",
+	SMB1_COM_IOCTL_SECONDARY:        "IOCTL_SECONDARY",
+	SMB1_COM_COPY:                   "COPY",
+	SMB1_COM_MOVE:                   "MOVE",
+	SMB1_COM_ECHO:                   "ECHO",
+	SMB1_COM_WRITE_AND_CLOSE:        "WRITE_AND_CLOSE",
+	SMB1_COM_OPEN_ANDX:              "OPEN_ANDX",
+	SMB1_COM_READ_ANDX:              "READ_ANDX",
+	SMB1_COM_WRITE_ANDX:             "WRITE_ANDX",
+	SMB1_COM_NEW_FILE_SIZE:          "NEW_FILE_SIZE",
+	SMB1_COM_CLOSE_AND_TREE_DISC:    "CLOSE_AND_TREE_DISC",
+	SMB1_COM_TRANSACTION2:           "TRANSACTION2",
+	SMB1_COM_TRANSACTION2_SECONDARY: "TRANSACTION2_SECONDARY",
+	SMB1_COM_FIND_CLOSE2:            "FIND_CLOSE2",
+	SMB1_COM_FIND_NOTIFY_CLOSE:      "FIND_NOTIFY_CLOSE",
+	SMB1_COM_TREE_CONNECT:           "TREE_CONNECT",
+	SMB1_COM_TREE_DISCONNECT:        "TREE_DISCONNECT",
+	SMB1_COM_NEGOTIATE:              "NEGOTIATE",
+	SMB1_COM_SESSION_SETUP_ANDX:     "SESSION_SETUP_ANDX",
+	SMB1_COM_LOGOFF_ANDX:            "LOGOFF_ANDX",
+	SMB1_COM_TREE_CONNECT_ANDX:      "TREE_CONNECT_ANDX",
+	SMB1_COM_SECURITY_PACKAGE_ANDX:  "SECURITY_PACKAGE_ANDX",
+	SMB1_COM_QUERY_INFORMATION_DISK: "QUERY_INFORMATION_DISK",
+	SMB1_COM_SEARCH:                 "SEARCH",
+	SMB1_COM_FIND:                   "FIND",
+	SMB1_COM_FIND_UNIQUE:            "FIND_UNIQUE",
+	SMB1_COM_FIND_CLOSE:             "FIND_CLOSE",
+	SMB1_COM_NT_TRANSACT:            "NT_TRANSACT",
+	SMB1_COM_NT_TRANSACT_SECONDARY:  "NT_TRANSACT_SECONDARY",
+	SMB1_COM_NT_CREATE_ANDX:         "NT_CREATE_ANDX",
+	SMB1_COM_NT_CANCEL:              "NT_CANCEL",
+	SMB1_COM_NT_RENAME:              "NT_RENAME",
+	SMB1_COM_OPEN_PRINT_FILE:        "OPEN_PRINT_FILE",
+	SMB1_COM_WRITE_PRINT_FILE:       "WRITE_PRINT_FILE",
+	SMB1_COM_CLOSE_PRINT_FILE:       "CLOSE_PRINT_FILE",
+	SMB1_COM_GET_PRINT_QUEUE:        "GET_PRINT_QUEUE",
+	SMB1_COM_READ_BULK:              "READ_BULK",
+	SMB1_COM_WRITE_BULK:             "WRITE_BULK",
+	SMB1_COM_WRITE_BULK_DATA:        "WRITE_BULK_DATA",
+}
 
-	if name, ok := names[cmd]; ok {
+func getSMB1CommandName(cmd uint8) string {
+	if name := smb1CommandNames[cmd]; name != "" {
 		return name
 	}
 	return fmt.Sprintf("UNKNOWN(0x%02X)", cmd)
@@ -1676,4 +1714,76 @@ func getSMB2CommandName(cmd uint16) string {
 		return name
 	}
 	return fmt.Sprintf("UNKNOWN(0x%04X)", cmd)
+}
+
+// reportNTLMRelease reports the NTLM Version in a session setup for its
+// sender: a CHALLENGE comes from the server, NEGOTIATE and AUTHENTICATE from
+// the client.
+func (s *smbReader) reportNTLMRelease(data []byte, isResponse bool) {
+	release, ok := osrelease.NTLMVersion(data)
+	if !ok || s.conversation == nil || (release.Rank == osrelease.RankAnnounced) != isResponse {
+		return
+	}
+	ip := s.conversation.ClientIP
+	if isResponse {
+		ip = s.conversation.ServerIP
+	}
+	osrelease.Report(ip, release)
+}
+
+// smb1NativeOS reads NativeOS and NativeLanMan from a SESSION_SETUP_ANDX
+// response. With extended security (4 words) the security blob comes first;
+// Unicode strings are 2-byte aligned from the SMB header, which starts
+// dataOffset bytes before data.
+func smb1NativeOS(params, data []byte, flags2 uint16, dataOffset int) (string, string, bool) {
+	pos := 0
+	switch len(params) {
+	case 6:
+	case 8:
+		pos = int(binary.LittleEndian.Uint16(params[6:8]))
+	default:
+		return "", "", false
+	}
+	unicode := flags2&0x8000 != 0
+	if unicode && (dataOffset+pos)%2 == 1 {
+		pos++
+	}
+	nativeOS, next := smb1String(data, pos, unicode)
+	lanMan, _ := smb1String(data, next, unicode)
+	return nativeOS, lanMan, nativeOS != ""
+}
+
+// smb1String reads a NUL-terminated string at pos and returns the position
+// after it, or "" for text that is not printable.
+func smb1String(data []byte, pos int, unicode bool) (string, int) {
+	if pos < 0 || pos >= len(data) {
+		return "", len(data)
+	}
+	var units []uint16
+	end := len(data)
+	if unicode {
+		for i := pos; i+1 < len(data); i += 2 {
+			unit := binary.LittleEndian.Uint16(data[i:])
+			if unit == 0 {
+				end = i + 2
+				break
+			}
+			units = append(units, unit)
+		}
+	} else {
+		for i := pos; i < len(data); i++ {
+			if data[i] == 0 {
+				end = i + 1
+				break
+			}
+			units = append(units, uint16(data[i]))
+		}
+	}
+	text := string(utf16.Decode(units))
+	for _, r := range text {
+		if r < 0x20 || r == utf8.RuneError {
+			return "", end
+		}
+	}
+	return strings.TrimSpace(text), end
 }

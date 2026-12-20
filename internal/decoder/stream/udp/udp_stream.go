@@ -54,9 +54,10 @@ func ResetStreams() {
 type udpStream struct {
 	refused bool
 	sync.Mutex
-	data    core.DataFragments
-	decoder core.StreamDecoderInterface
-	scope   string
+	data     core.DataFragments
+	decoder  core.StreamDecoderInterface
+	scope    string
+	parentID string
 }
 
 // udpStreamPool holds a pool of UDP streams.
@@ -96,6 +97,10 @@ func udpConversationKey(packet gopacket.Packet) uint64 {
 
 // HandleUDP takes an UDP packet and tracks the data seen for the conversation.
 func (u *udpStreamPool) HandleUDP(packet gopacket.Packet, udpLayer gopacket.Layer) {
+	u.HandleObservedUDP(packet, udpLayer, "")
+}
+
+func (u *udpStreamPool) HandleObservedUDP(packet gopacket.Packet, udpLayer gopacket.Layer, parentID string) {
 	// Signaling is needed even when only RTP/DTMF output was selected. Observe
 	// it before the EOF UDP drain, independently of the SIP audit writer.
 	if wire, _, err := sipaudit.Parse(udpLayer.LayerPayload(), false); err == nil {
@@ -104,7 +109,7 @@ func (u *udpStreamPool) HandleUDP(packet gopacket.Packet, udpLayer gopacket.Laye
 		sipaudit.Media.Observe(msg)
 	}
 	if decoderconfig.Instance.AggregateStore != nil {
-		u.storePacket(packet, udpLayer.LayerPayload())
+		u.storeObservedPacket(packet, udpLayer.LayerPayload(), parentID)
 		return
 	}
 	key := udpConversationKey(packet)
@@ -114,6 +119,9 @@ func (u *udpStreamPool) HandleUDP(packet gopacket.Packet, udpLayer gopacket.Laye
 		u.Unlock()
 
 		s.Lock()
+		if s.parentID != parentID {
+			s.parentID = ""
+		}
 		s.data = append(s.data, &core.StreamData{
 			RawData:            udpLayer.LayerPayload(),
 			CaptureInformation: packet.Metadata().CaptureInfo,
@@ -127,6 +135,7 @@ func (u *udpStreamPool) HandleUDP(packet gopacket.Packet, udpLayer gopacket.Laye
 		str.refused = u.refusals[key]
 		delete(u.refusals, key)
 		str.scope = packetview.Scope(packet)
+		str.parentID = parentID
 		str.data = append(str.data, &core.StreamData{
 			RawData:            udpLayer.LayerPayload(),
 			CaptureInformation: packet.Metadata().CaptureInfo,
@@ -195,16 +204,18 @@ func (u *udpStream) decode() {
 	}
 
 	conv := &core.ConversationInfo{
-		Transport:         core.UDP,
-		NetworkScope:      u.scope,
-		Data:              u.data,
-		Ident:             utils.CreateFlowIdentFromLayerFlows(clientNetwork, clientTransport),
-		FirstClientPacket: clientFirstPacket,
-		FirstServerPacket: serverFirstReply,
-		ClientIP:          clientNetwork.Src().String(),
-		ServerIP:          clientNetwork.Dst().String(),
-		ClientPort:        utils.DecodePort(clientTransport.Src().Raw()),
-		ServerPort:        utils.DecodePort(clientTransport.Dst().Raw()),
+		Transport:           core.UDP,
+		ParentObservationID: u.parentID,
+		DatasetEvidence:     decoderconfig.Instance != nil && decoderconfig.Instance.ProtocolEvidence,
+		NetworkScope:        u.scope,
+		Data:                u.data,
+		Ident:               utils.CreateFlowIdentFromLayerFlows(clientNetwork, clientTransport),
+		FirstClientPacket:   clientFirstPacket,
+		FirstServerPacket:   serverFirstReply,
+		ClientIP:            clientNetwork.Src().String(),
+		ServerIP:            clientNetwork.Dst().String(),
+		ClientPort:          utils.DecodePort(clientTransport.Src().Raw()),
+		ServerPort:          utils.DecodePort(clientTransport.Dst().Raw()),
 		CommunityID: streamutils.CalcCommunityIDUDP(
 			u.data[0].Network().Src().String(),
 			u.data[0].Network().Dst().String(),

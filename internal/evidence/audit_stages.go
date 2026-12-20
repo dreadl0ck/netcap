@@ -33,14 +33,56 @@ type AuditStage struct {
 	Reason   string            `json:"reason,omitempty"`
 	Records  int64             `json:"records,string"`
 	Files    []SealedAuditFile `json:"files"`
+	Writes   *StageWrites      `json:"writes,omitempty"`
+}
+
+// StageWrites sums the record writes of every writer reference of a type.
+type StageWrites struct {
+	Attempted int64 `json:"attempted,string"`
+	Accepted  int64 `json:"accepted,string"`
+	Failed    int64 `json:"failed,string"`
+	Dropped   int64 `json:"dropped,string"` // Arrived after the writer closed.
+}
+
+func (w *StageWrites) valid() bool {
+	return w == nil || w.Accepted >= 0 && w.Failed >= 0 && w.Dropped >= 0 && w.Attempted == w.Accepted+w.Failed+w.Dropped
+}
+
+// DecoderCapability lists every decoder compiled into the producer.
+type DecoderCapability struct {
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	Initialized bool   `json:"initialized"`
+	InitError   string `json:"initError,omitempty"` // Ran anyway because init errors were ignored.
 }
 
 type AuditStages struct {
-	Version     int          `json:"version"`
-	RunID       string       `json:"runId"`
-	Generation  string       `json:"generation"`
-	InputSHA256 string       `json:"inputSHA256,omitempty"`
-	Stages      []AuditStage `json:"stages"`
+	Version     int                 `json:"version"`
+	RunID       string              `json:"runId"`
+	Generation  string              `json:"generation"`
+	InputSHA256 string              `json:"inputSHA256,omitempty"`
+	Stages      []AuditStage        `json:"stages"`
+	Decoders    []DecoderCapability `json:"decoders,omitempty"`
+}
+
+const auditStagesVersion = 2
+
+// Version 1 predates the decoder ledger.
+func validAuditStagesVersion(s AuditStages) bool {
+	return (s.Version == 1 && s.Decoders == nil || s.Version == auditStagesVersion) && validDecoderLedger(s.Decoders)
+}
+
+func validDecoderLedger(decoders []DecoderCapability) bool {
+	if len(decoders) > 4096 {
+		return false
+	}
+	for i, d := range decoders {
+		if d.Name == "" || len(d.InitError) > 1024 || i > 0 && decoders[i-1].Name >= d.Name ||
+			d.Initialized && !d.Enabled || d.InitError != "" && (d.Initialized || !d.Enabled) {
+			return false
+		}
+	}
+	return true
 }
 
 func validAuditType(name string) bool { _, ok := types.Type_value["NC_"+name]; return ok && name != "" }
@@ -48,6 +90,17 @@ func validAuditType(name string) bool { _, ok := types.Type_value["NC_"+name]; r
 func validAuditFile(name, recordType string) bool {
 	_, typ, ok := auditname.Parse(name)
 	return ok && typ == recordType
+}
+
+// auditFileCandidates lists every output name a type may use; a sealed stage
+// must cover each one that exists.
+func auditFileCandidates(recordType string) (names []string) {
+	for _, base := range auditname.FileBases(recordType) {
+		for _, suffix := range []string{".ncap", ".ncap.gz", ".json", ".json.gz", ".csv", ".csv.gz"} {
+			names = append(names, base+suffix)
+		}
+	}
+	return names
 }
 
 func auditStageGeneration(stages AuditStages) (string, error) {
@@ -121,7 +174,7 @@ func auditFileSeal(ctx context.Context, root *os.Root, name string, expected *Se
 }
 
 // SealAuditStages publishes immutable per-type writer results after every producer stops.
-func (c *Capture) SealAuditStages(stages []AuditStage) (resultErr error) {
+func (c *Capture) SealAuditStages(stages []AuditStage, decoders []DecoderCapability) (resultErr error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.closed {
@@ -140,15 +193,18 @@ func (c *Capture) SealAuditStages(stages []AuditStage) (resultErr error) {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	result := AuditStages{Version: 1, RunID: c.manifest.RunID, InputSHA256: c.manifest.InputSHA256, Stages: stages}
+	result := AuditStages{Version: auditStagesVersion, RunID: c.manifest.RunID, InputSHA256: c.manifest.InputSHA256, Stages: stages, Decoders: decoders}
 	if len(stages) > 512 {
 		return fmt.Errorf("audit stage inventory exceeds 512 entries")
+	}
+	if !validDecoderLedger(decoders) {
+		return fmt.Errorf("invalid decoder capability ledger")
 	}
 	slices.SortFunc(result.Stages, func(a, b AuditStage) int { return strings.Compare(a.Type, b.Type) })
 	last := ""
 	for index := range result.Stages {
 		stage := &result.Stages[index]
-		if !validAuditType(stage.Type) || stage.Type == last || stage.Records < 0 {
+		if !validAuditType(stage.Type) || stage.Type == last || stage.Records < 0 || !stage.Writes.valid() {
 			return fmt.Errorf("invalid or duplicate audit stage")
 		}
 		last = stage.Type
@@ -265,7 +321,7 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 	if err != nil {
 		return stage, snapshot, err
 	}
-	if snapshot.Version != 1 || snapshot.RunID != runID || snapshot.Generation != expected || generation != "" && generation != snapshot.Generation {
+	if !validAuditStagesVersion(snapshot) || snapshot.RunID != runID || snapshot.Generation != expected || generation != "" && generation != snapshot.Generation {
 		return stage, snapshot, fmt.Errorf("audit stage generation is stale or invalid")
 	}
 	if len(snapshot.Stages) > 512 {
@@ -273,7 +329,7 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 	}
 	seenTypes := map[string]bool{}
 	for _, candidate := range snapshot.Stages {
-		if !validAuditType(candidate.Type) || seenTypes[candidate.Type] || candidate.Records < 0 {
+		if !validAuditType(candidate.Type) || seenTypes[candidate.Type] || candidate.Records < 0 || !candidate.Writes.valid() {
 			return stage, snapshot, fmt.Errorf("invalid or duplicate audit stage")
 		}
 		seenTypes[candidate.Type] = true
@@ -303,17 +359,14 @@ func readAuditStageContext(ctx context.Context, directory, runID, recordType, ge
 			if candidate.Records > 0 && len(candidate.Files) == 0 {
 				return stage, snapshot, fmt.Errorf("sealed stage lacks output files")
 			}
-			for _, base := range auditname.FileBases(recordType) {
-				for _, suffix := range []string{".ncap", ".ncap.gz", ".json", ".json.gz", ".csv", ".csv.gz"} {
-					name := base + suffix
-					found := false
-					for _, file := range candidate.Files {
-						found = found || file.Name == name
-					}
-					if !found {
-						if _, err := root.Lstat(name); !os.IsNotExist(err) {
-							return stage, snapshot, fmt.Errorf("unsealed audit file exists for requested type")
-						}
+			for _, name := range auditFileCandidates(recordType) {
+				found := false
+				for _, file := range candidate.Files {
+					found = found || file.Name == name
+				}
+				if !found {
+					if _, err := root.Lstat(name); !os.IsNotExist(err) {
+						return stage, snapshot, fmt.Errorf("unsealed audit file exists for requested type")
 					}
 				}
 			}

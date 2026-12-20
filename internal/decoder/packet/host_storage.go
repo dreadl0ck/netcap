@@ -81,8 +81,8 @@ func updateStoredHost(addr string, i *decoderutils.PacketInfo, source bool) {
 			host.TimestampFirst = min(host.TimestampFirst, i.Timestamp)
 			host.TimestampLast = max(host.TimestampLast, i.Timestamp)
 			host.Bytes += uint64(len(i.Packet.Data()))
-			handleTLSFingerprinting(host, i)
-			handleDHCPFingerprinting(host, i)
+			handleTLSFingerprinting(host, i, source)
+			handleDHCPFingerprinting(host, i, source)
 		} else {
 			host = createNewHost(addr, i, source)
 		}
@@ -120,6 +120,8 @@ func updateStoredHost(addr string, i *decoderutils.PacketInfo, source bool) {
 }
 
 func processStoredHostDPI(tx *aggregate.Tx, prefix string, clear bool) error {
+	var replay dpi.Replay
+	defer replay.Close()
 	if err := tx.EachStable(prefix+"dpi/packets/", func(_ string, wire []byte) error {
 		packet, err := unmarshalBufferedPacket(wire)
 		if err != nil {
@@ -128,7 +130,7 @@ func processStoredHostDPI(tx *aggregate.Tx, prefix string, clear bool) error {
 		if len(packet.data) == 0 {
 			return nil
 		}
-		for name, result := range dpi.GetProtocols(packet.packet()) {
+		for name, result := range replay.Protocols(packet.packet()) {
 			key := prefix + "protocols/" + storageKey(name)
 			wire, found, err := tx.Get(key)
 			if err != nil {
@@ -213,12 +215,15 @@ func loadHostFields(tx *aggregate.Tx, prefix string, host *types.Host) error {
 	})
 }
 
+// flushStoredHosts writes every stored host on the final flush (clear). A live
+// flush writes only hosts whose packet count changed since the previous one.
 func flushStoredHosts(d *Decoder, clear bool) (int64, error) {
 	var count int64
 	last := ""
 	for {
 		var key string
 		var host *types.Host
+		unchanged := false
 		err := conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
 			var wire []byte
 			var found bool
@@ -231,7 +236,20 @@ func flushStoredHosts(d *Decoder, clear bool) (int64, error) {
 			if err = proto.Unmarshal(wire, host); err != nil {
 				return err
 			}
-			prefix := "host/fields/" + storageKey(key[len("host/base/"):]) + "/"
+			encoded := storageKey(key[len("host/base/"):])
+			if !clear {
+				flushed, ok, err := storedCounter(tx, "host/flushed/"+encoded)
+				if err != nil {
+					return err
+				}
+				if unchanged = ok && flushed == uint64(host.NumPackets); unchanged {
+					return nil
+				}
+				if err = putCounter(tx, "host/flushed/"+encoded, uint64(host.NumPackets)); err != nil {
+					return err
+				}
+			}
+			prefix := "host/fields/" + encoded + "/"
 			if err = processStoredHostDPI(tx, prefix, clear); err != nil {
 				return err
 			}
@@ -243,8 +261,10 @@ func flushStoredHosts(d *Decoder, clear bool) (int64, error) {
 		if host == nil {
 			return count, nil
 		}
-		d.writeHost(host)
-		count++
+		if !unchanged {
+			d.writeHost(host)
+			count++
+		}
 		last = key
 	}
 }

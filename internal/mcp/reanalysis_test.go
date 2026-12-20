@@ -90,12 +90,14 @@ func TestSessionInfoProvidesSourceBoundSubsetProvenance(t *testing.T) {
 			w.Write([]byte(`{"activeInputFile":"/other.pcap","isProcessing":false}`))
 		case "/api/files/input":
 			w.Write([]byte(`[{"path":"/owned.pcap","isCompleted":true}]`))
-		case "/api/audit-stats", "/api/investigation/capture":
+		case "/api/audit-stats", "/api/investigation/capture", "/api/config":
 			if r.URL.Query().Get("inputFile") != "/owned.pcap" || r.URL.Query().Get("scope") != "" {
 				t.Errorf("conflicting capture selector: %s", r.URL)
 			}
 			if r.URL.Path == "/api/investigation/capture" {
 				w.Write([]byte(`{"runId":"owned-generation","inputSHA256":"owned-hash"}`))
+			} else if r.URL.Path == "/api/config" {
+				w.Write([]byte(`{"admittedSettings":{"dpi":true,"dpiSupported":true}}`))
 			} else {
 				w.Write([]byte(`{}`))
 			}

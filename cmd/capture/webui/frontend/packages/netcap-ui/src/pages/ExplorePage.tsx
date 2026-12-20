@@ -40,6 +40,7 @@ import {
   BarChart as BarChartIcon,
   ShowChart as ShowChartIcon,
   ScatterPlot as ScatterPlotIcon,
+  Grain, BlurOn,
   PieChart as PieChartIcon,
   Timeline as TimelineIcon,
   FilterList as FunnelIcon,
@@ -54,12 +55,15 @@ import {
   LabelOff as LabelOffIcon,
 } from '@mui/icons-material';
 import Layout from '../components/Layout';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useCaptureSelection } from '../hooks/useCaptureSelection';
+import { findCapture, isSelectableCapture } from '../lib/liveCapture';
+import LiveRecordFeed from '../components/LiveRecordFeed';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
 import { type ChartFieldsResponse, getBackendUrl } from '../lib/api';
 
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { pickRandomView, viewsForFields, viewsForTypes, type SecurityView } from '../lib/securityViews';
 import { translate as i18nText, richText as i18nRichText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
@@ -78,6 +82,8 @@ const CHART_TYPES = [
   { value: 'bar', label: 'Bar Chart', icon: <BarChartIcon />, description: 'Vertical bars for comparison', forNumeric: true, forCategorical: true },
   { value: 'area', label: 'Area Chart', icon: <TimelineIcon />, description: 'Filled area under line', forNumeric: true },
   { value: 'scatter', label: 'Scatter Plot', icon: <ScatterPlotIcon />, description: 'Individual data points', forNumeric: true },
+  { value: 'beeswarm', label: 'Beeswarm', icon: <BlurOn />, description: 'Separate overlapping values', forNumeric: true },
+  { value: 'jitter', label: 'Jitter', icon: <Grain />, description: 'Spread dense values horizontally', forNumeric: true },
   { value: 'funnel', label: 'Funnel Chart', icon: <FunnelIcon />, description: 'Value progression funnel', forNumeric: true, forCategorical: true },
   { value: 'radar', label: 'Radar Chart', icon: <RadarIcon />, description: 'Multi-dimensional comparison', forNumeric: true },
   
@@ -210,7 +216,9 @@ export default function Explore() {
   const { type: urlType, field: urlField } = router.query;
 
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
-  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR('auditFiles', () => api.getAuditFiles());
+  const liveCapture = useActiveLiveCapture();
+  const [followLive, setFollowLive] = useState(true);
+  const { data: auditFiles, mutate: mutateAuditFiles } = useSWR('auditFiles', () => api.getAuditFiles(), { refreshInterval: liveCapture.refreshInterval });
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
 
   const [selectedAuditType, setSelectedAuditType] = useState<string>('');
@@ -224,7 +232,7 @@ export default function Explore() {
   const [exampleRecord, setExampleRecord] = useState<Record<string, unknown> | null>(null);
   const [loadingExample, setLoadingExample] = useState(false);
   const [showExample, setShowExample] = useState(false);
-  const [switchingFile, setSwitchingFile] = useState(false);
+  const { switching: switchingFile } = useCaptureSelection();
   const [autoSelectAttempted, setAutoSelectAttempted] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [maxDataPoints, setMaxDataPoints] = useState<number>(1000);
@@ -263,12 +271,8 @@ export default function Explore() {
       const completed = inputFiles.filter((f: any) => f.isCompleted);
       if (completed.length === 0) return;
       
-      // Check if we need to auto-select
-      const hasActiveFile = status.activeInputFile && completed.some((f: any) => 
-        f.path === status.activeInputFile || 
-        f.name === status.activeInputFile || 
-        f.path.endsWith('/' + status.activeInputFile)
-      );
+      // A running live source is a valid selection, not a reason to switch away.
+      const hasActiveFile = !!findCapture(inputFiles.filter(isSelectableCapture), status.activeInputFile);
       
       if (!hasActiveFile) {
         console.log('[Explore] Auto-selecting first completed file:', completed[0].path);
@@ -418,43 +422,6 @@ export default function Explore() {
     }
   };
 
-  // Handler for FileSelectorHeader component (receives path string)
-  const handleFileSelectorChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      await mutateAuditFiles(); // Refresh audit files
-      await mutateStatus();
-      
-      // Globally invalidate status cache for all pages
-      await globalMutate('status');
-      
-      // Trigger global event for other components
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      
-      // Clear current chart, but keep audit type and field selections
-      setChartUrl(null);
-      // Note: selectedAuditType and selectedField are preserved for better UX
-      
-      // Reload example record for the new data source if an audit type is selected
-      if (selectedAuditType) {
-        loadExampleRecord(selectedAuditType);
-      }
-      
-      // Regenerate chart URL for the new data source if we have audit type and field
-      if (selectedAuditType && selectedField) {
-        const url = `${getBackendUrl()}/api/chart/data?type=${encodeURIComponent(selectedAuditType)}&field=${encodeURIComponent(selectedField)}&chartType=${encodeURIComponent(selectedChartType)}&showLegend=${showLegend}&maxDataPoints=${maxDataPoints}`;
-        setChartUrl(url);
-      }
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [mutateAuditFiles, mutateStatus, selectedAuditType, selectedField, selectedChartType, showLegend, maxDataPoints, loadExampleRecord, __uiLocale]);
-
   // Auto-generate chart when configuration changes
   useEffect(() => {
     if (!selectedAuditType || !selectedField) {
@@ -526,16 +493,7 @@ export default function Explore() {
     }
   }, [urlType, auditTypes, selectedAuditType, getNextAuditTypeIndex]);
 
-  // Use shared FileSelectorHeader component
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileSelectorChange}
-      learnHint={finalCopyMessage("ui:m_58ec5998ffad73aefd52")} />
-  );
-
-  // Header action with audit type, field selects, and file selector
+  // Header action with audit type and field selects
   const headerAction = (
     <Box sx={{ 
         display: 'flex', 
@@ -589,7 +547,7 @@ export default function Explore() {
               },
             }}>{fields?.fields.map((field) => (
               <MenuItem key={field.name} value={field.name}>{fieldLabel(field.name)}</MenuItem>
-            ))}</Select></FormControl></Box>{/* File selector for multi-file mode - show last on mobile */}<Box sx={{ order: { xs: 2, md: 2 } }}>{fileSelector}</Box></Box>
+            ))}</Select></FormControl></Box></Box>
   );
 
   return (
@@ -628,6 +586,7 @@ export default function Explore() {
               }}>{availableChartTypes.map((type) => (
                 <ToggleButton key={type.value} 
                   value={type.value}
+                  aria-label={translate(type.label)} title={translate(type.label)}
                   sx={{ 
                     textTransform: 'none',
                     minWidth: { xs: 48, xl: 'auto' },
@@ -686,9 +645,7 @@ export default function Explore() {
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>{/* Show example record if available */}{exampleRecord && selectedAuditType && (
               <Box sx={{ mb: 3 }}><Accordion defaultExpanded><AccordionSummary expandIcon={<ExpandMoreIcon />}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><CodeIcon /><Typography variant="h6">
                         {i18nRichText("ui:m_3bebb17adbc334081208", { arg0: selectedAuditType })}
-                      </Typography></Box></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {i18nText("ui:m_664b2081922192e6f01d")}
-                    </Typography><Paper sx={{ 
+                      </Typography></Box></AccordionSummary><AccordionDetails><Paper sx={{ 
                         p: 2, 
                         bgcolor: 'background.default',
                         overflow: 'auto',
@@ -705,12 +662,10 @@ export default function Explore() {
                 justifyContent: 'center',
                 minHeight: 300,
                 mt: exampleRecord ? 0 : 8,
-              }}><BarChartIcon sx={{ fontSize: 80, color: 'text.disabled', mb: 2 }} /><Typography variant="h6" color="text.secondary">
+              }}><BarChartIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} /><Typography variant="h6" color="text.secondary">
                 {i18nText("ui:m_ab405deafd811f845511")}
               </Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {i18nText("ui:m_17f68d5ac919553d31c8")}
-              </Typography><Typography variant="caption" color="text.secondary" align="center" sx={{ maxWidth: 500 }}>
-                {i18nText("ui:m_70270fa1d0f38f4c9365")}
               </Typography></Box></Box>
         )}{switchingFile && (
           <Box sx={{
@@ -732,9 +687,7 @@ export default function Explore() {
                       {i18nText("ui:m_5c3abac72f2086844bf1")}
                     </Typography></Box>
                 ) : exampleRecord ? (
-                  <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>
-                      {i18nRichText("ui:m_d886fa0e6c9ab38e3952", { arg0: selectedAuditType })}
-                    </Alert><Paper sx={{ 
+                  <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Paper sx={{ 
                         p: 2, 
                         bgcolor: 'background.default',
                         overflow: 'auto',
@@ -747,7 +700,7 @@ export default function Explore() {
                   </Alert>
                 )}</Box>
             ) : (
-              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', pb: 2 }}><ChartFrame key={chartUrl}
+              <Box sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}><Box sx={{ flex: 1, position: 'relative', pb: 2 }}><DataChart key={chartUrl}
                     src={chartUrl}
                     style={{
                       position: 'absolute',
@@ -783,6 +736,8 @@ export default function Explore() {
                       width: { xs: 110, sm: 130 },
                     }} /></Box></Box>
             )}</Box>
-        )}</Paper></Layout>
+        )}</Paper>{liveCapture.live && selectedAuditType && (
+        <Paper sx={{ p: 2, mt: 2 }}><LiveRecordFeed type={selectedAuditType} enabled={followLive} onEnabledChange={setFollowLive} maxHeight="40vh" /></Paper>
+      )}</Layout>
   );
 }

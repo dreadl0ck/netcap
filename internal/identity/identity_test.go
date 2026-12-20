@@ -1,8 +1,10 @@
 package identity
 
 import (
-	"github.com/dreadl0ck/netcap/types"
+	"reflect"
 	"testing"
+
+	"github.com/dreadl0ck/netcap/types"
 )
 
 func TestDirectoryNamesJoinAccountsNotLDAPServer(t *testing.T) {
@@ -147,5 +149,32 @@ func TestLDAPComputerNameMatchesHostWithoutBindingIP(t *testing.T) {
 	}
 	if len(r.Directory) != 2 {
 		t.Fatal("directory[] must keep every observation")
+	}
+}
+
+func TestSeedBoundProfileNamesOnlyAUniquelyBoundHost(t *testing.T) {
+	e := New()
+	e.Bind("scope", "10.0.0.2", "aa:aa", "observed-link-source")
+	e.Bind("scope", "10.0.0.3", "bb:bb", "observed-link-source")
+	e.Bind("scope", "10.0.0.4", "bb:bb", "observed-link-source") // bb:bb carries two IPs: possibly a gateway
+	e.SeedBoundProfile(&types.DeviceProfile{MacAddr: "aa:aa", Hostnames: []string{"printer"}})
+	e.SeedBoundProfile(&types.DeviceProfile{MacAddr: "bb:bb", Hostnames: []string{"gateway"}})
+	e.SeedBoundProfile(&types.DeviceProfile{MacAddr: "cc:cc", Hostnames: []string{"unbound"}})
+	names := map[string]string{}
+	for _, h := range e.Report().Hosts {
+		names[h.IP] = h.Hostname
+	}
+	if names["10.0.0.2"] != "printer" || names["10.0.0.3"] != "" || names["10.0.0.4"] != "" || len(names) != 3 {
+		t.Fatalf("seeded names: %v", names)
+	}
+}
+
+func TestSeedBoundProfileWithoutHostnamesChangesNothing(t *testing.T) {
+	e := New()
+	e.Bind("scope", "10.0.0.2", "aa:aa", "observed-link-source")
+	before := e.Report()
+	e.SeedBoundProfile(&types.DeviceProfile{MacAddr: "aa:aa"})
+	if after := e.Report(); !reflect.DeepEqual(before, after) {
+		t.Fatalf("a profile without hostnames changed the report:\n%+v\n%+v", before, after)
 	}
 }

@@ -76,7 +76,7 @@ func helperEnvironment() []string {
 	result := []string{}
 	for _, item := range os.Environ() {
 		key, _, _ := strings.Cut(item, "=")
-		if key == "NC_PROTO_PATHS" || key == "NC_PROTO_MESSAGE_TYPES" || key == "NC_PROTO_SHOW_ALTERNATIVES" {
+		if key == "NC_RULES" || key == "NC_PROTO_PATHS" || key == "NC_PROTO_MESSAGE_TYPES" || key == "NC_PROTO_SHOW_ALTERNATIVES" {
 			continue
 		}
 		result = append(result, item)

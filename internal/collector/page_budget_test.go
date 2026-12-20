@@ -10,6 +10,7 @@ import (
 
 	streamutils "github.com/dreadl0ck/netcap/internal/decoder/stream/utils"
 	"github.com/dreadl0ck/netcap/internal/evidence"
+	"github.com/dreadl0ck/netcap/internal/exitcode"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gopacket/gopacket/layers"
@@ -92,6 +93,22 @@ func TestLocalReassemblyPageLossOmitsOnlyAffectedHTTPFlow(t *testing.T) {
 	stage, _, err := evidence.ReadAuditStage(out, manifest.RunID, "HTTP", manifest.AuditStagesGeneration)
 	if err != nil || stage.Coverage != "partial" || stage.Records != 1 {
 		t.Fatal(stage, err)
+	}
+}
+
+// Both live implementations report through liveCaptureResult.
+func TestLiveCaptureResultCarriesLocalLossExitCode(t *testing.T) {
+	c := &Collector{}
+	if err := c.liveCaptureResult(nil); err != nil {
+		t.Fatal(err)
+	}
+	c.recordLocalReassemblyLoss(fmt.Errorf("%w: limit=1 bytes", reassembly.ErrPageBudget))
+	if err := fmt.Errorf("live capture: %w", c.liveCaptureResult(nil)); exitcode.Code(err) != 2 || !errors.Is(err, reassembly.ErrPageBudget) {
+		t.Fatal("live local loss lost its partial exit code", err)
+	}
+	c.captureEvidenceError = errors.New("writer failed")
+	if exitcode.Code(c.liveCaptureResult(nil)) != 1 {
+		t.Fatal("a failed live capture reported only partial coverage")
 	}
 }
 

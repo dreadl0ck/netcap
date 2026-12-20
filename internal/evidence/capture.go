@@ -39,15 +39,23 @@ type CaptureConfig struct {
 	SegmentBytes        int64                `json:"segmentBytes,string"`
 	RetentionBytes      int64                `json:"retentionBytes,string"`
 
-	MaxRetainedTCPBytes        int64 `json:"maxRetainedTCPBytes,omitempty,string"`
-	MaxRetainedReassemblyBytes int64 `json:"maxRetainedReassemblyBytes,omitempty,string"`
-	LocalReassemblyPageLoss    bool  `json:"localReassemblyPageLoss,omitempty"`
-	LocalRetainedPayloadLoss   bool  `json:"localRetainedPayloadLoss,omitempty"`
-	LocalCompletionStateLoss   bool  `json:"localCompletionStateLoss,omitempty"`
-	IncrementalHTTP            bool  `json:"incrementalHTTP,omitempty"`
-	MaxRetainedTCPStateBytes   int64 `json:"maxRetainedTCPStateBytes,omitempty,string"`
-	MaxAggregateStateBytes     int64 `json:"maxAggregateStateBytes,omitempty,string"`
-	CaptureTimeIdleExpiry      bool  `json:"captureTimeIdleExpiry,omitempty"`
+	MaxRetainedTCPBytes        int64  `json:"maxRetainedTCPBytes,omitempty,string"`
+	MaxRetainedReassemblyBytes int64  `json:"maxRetainedReassemblyBytes,omitempty,string"`
+	LocalReassemblyPageLoss    bool   `json:"localReassemblyPageLoss,omitempty"`
+	LocalRetainedPayloadLoss   bool   `json:"localRetainedPayloadLoss,omitempty"`
+	LocalCompletionStateLoss   bool   `json:"localCompletionStateLoss,omitempty"`
+	IncrementalHTTP            bool   `json:"incrementalHTTP,omitempty"`
+	MaxRetainedTCPStateBytes   int64  `json:"maxRetainedTCPStateBytes,omitempty,string"`
+	MaxAggregateStateBytes     int64  `json:"maxAggregateStateBytes,omitempty,string"`
+	CaptureTimeIdleExpiry      bool   `json:"captureTimeIdleExpiry,omitempty"`
+	ConnectionSnapshotNS       int64  `json:"connectionSnapshotNs,omitempty,string"`
+	ConnectionSnapshotPackets  uint64 `json:"connectionSnapshotPackets,omitempty,string"`
+	ConnectionPrefixPackets    int    `json:"connectionPrefixPackets,omitempty"`
+	ConnectionStatistics       bool   `json:"connectionStatistics,omitempty"`
+	ProtocolEvidence           bool   `json:"protocolEvidence,omitempty"`
+	DeviceProfileSnapshots     bool   `json:"deviceProfileSnapshots,omitempty"`
+	ObservationProfile         string `json:"observationProfile,omitempty"`
+	HTTPExchangeIDs            bool   `json:"httpExchangeIDs,omitempty"`
 }
 
 type CaptureSegment struct {
@@ -63,33 +71,34 @@ type CaptureSegment struct {
 }
 
 type CaptureManifest struct {
-	OrdinalNamespaces     map[string]string `json:"ordinalNamespaces"`
-	SourcePacketRecords   uint64            `json:"sourcePacketRecords,string"`
-	Producer              *ProducerIdentity `json:"producer,omitempty"`
-	CommunityScopes       *ScopeLedger      `json:"communityScopes,omitempty"`
-	Version               int               `json:"version"`
-	RunID                 string            `json:"runId"`
-	CreatedAt             string            `json:"createdAt"`
-	Status                string            `json:"status"`
-	Error                 string            `json:"error,omitempty"`
-	CoverageError         string            `json:"coverageError,omitempty"`
-	AuditStagesGeneration string            `json:"auditStagesGeneration,omitempty"`
-	Config                CaptureConfig     `json:"config"`
-	ConfigSHA256          string            `json:"configSHA256"`
-	InputSHA256           string            `json:"inputSHA256,omitempty"`
-	IngressPackets        uint64            `json:"ingressPackets"`
-	AdmittedPackets       uint64            `json:"admittedPackets"`
-	QueueDrops            uint64            `json:"queueDrops"`
-	CapturedBytes         uint64            `json:"capturedBytes,string"`
-	WireBytes             uint64            `json:"wireBytes,string"`
-	TruncatedPackets      uint64            `json:"truncatedPackets"`
-	FirstNs               *int64            `json:"firstNs,omitempty,string"`
-	LastNs                *int64            `json:"lastNs,omitempty,string"`
-	KernelReceived        *uint64           `json:"kernelReceived"`
-	KernelDrops           *uint64           `json:"kernelDrops"`
-	KernelStatsError      string            `json:"kernelStatsError,omitempty"`
-	Segments              []CaptureSegment  `json:"segments"`
-	Limitations           []string          `json:"limitations"`
+	OrdinalNamespaces     map[string]string    `json:"ordinalNamespaces"`
+	SourcePacketRecords   uint64               `json:"sourcePacketRecords,string"`
+	Producer              *ProducerIdentity    `json:"producer,omitempty"`
+	CommunityScopes       *ScopeLedger         `json:"communityScopes,omitempty"`
+	Version               int                  `json:"version"`
+	RunID                 string               `json:"runId"`
+	CreatedAt             string               `json:"createdAt"`
+	Status                string               `json:"status"`
+	Error                 string               `json:"error,omitempty"`
+	CoverageError         string               `json:"coverageError,omitempty"`
+	AuditStagesGeneration string               `json:"auditStagesGeneration,omitempty"`
+	Config                CaptureConfig        `json:"config"`
+	ConfigSHA256          string               `json:"configSHA256"`
+	InputSHA256           string               `json:"inputSHA256,omitempty"`
+	IngressPackets        uint64               `json:"ingressPackets"`
+	AdmittedPackets       uint64               `json:"admittedPackets"`
+	QueueDrops            uint64               `json:"queueDrops"`
+	CapturedBytes         uint64               `json:"capturedBytes,string"`
+	WireBytes             uint64               `json:"wireBytes,string"`
+	TruncatedPackets      uint64               `json:"truncatedPackets"`
+	FirstNs               *int64               `json:"firstNs,omitempty,string"`
+	LastNs                *int64               `json:"lastNs,omitempty,string"`
+	KernelReceived        *uint64              `json:"kernelReceived"`
+	KernelDrops           *uint64              `json:"kernelDrops"`
+	KernelStatsError      string               `json:"kernelStatsError,omitempty"`
+	Segments              []CaptureSegment     `json:"segments"`
+	Limitations           []string             `json:"limitations"`
+	Capabilities          []ProducerCapability `json:"capabilities"`
 }
 
 type ProducerIdentity struct {
@@ -200,6 +209,7 @@ func NewCapture(ctx context.Context, directory string, config CaptureConfig) (*C
 		"retained derivatives preserve packet bytes and timestamps but do not copy original interface options or secrets",
 	}}}
 	c.manifest.Producer = CurrentProducerIdentity()
+	c.manifest.Capabilities = CaptureCapabilities(config)
 	c.manifest.OrdinalNamespaces = packetOrdinalNamespaces(config.Kind)
 	if config.Kind == "file" {
 		file, err := os.Open(config.Source)

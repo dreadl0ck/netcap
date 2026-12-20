@@ -170,9 +170,8 @@ requests return 401 with `WWW-Authenticate: Bearer realm="netcap-mcp"`.
 
 Use the same `session_id` as the WebUI's `sessionId` to read an existing service
 run. `get_analysis_config` reports its admitted DPI setting and detection-pack
-SHA-256. A standalone `net mcp --pcap` creates a new run and defaults to DPI
-off; use `net mcp --dpi --pcap capture.pcap` with a DPI-enabled build for a
-comparable ingest.
+SHA-256. Standalone `net mcp --pcap` defaults to DPI on in builds that support
+it. Pass `--dpi=false` to opt out.
 
 ## Limits
 

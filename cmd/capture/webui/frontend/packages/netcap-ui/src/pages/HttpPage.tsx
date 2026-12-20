@@ -55,10 +55,15 @@ import {
   Lock as LockIcon,
   VpnKey as VpnKeyIcon,
 } from '@mui/icons-material';
+import { rawCode } from "../lib/i18n";
 import Layout from '../components/Layout';
+import type { CaptureRef } from '../lib/captureSelection';
+import { CaptureCell, CaptureHeaderCell, useMultiCapture } from '../components/CaptureChips';
 import ResponsiveDataView from '../components/ResponsiveDataView';
+import RecordDetail, { DetailGrid, DetailSection, MoreDetails } from '../components/RecordDetail';
 import ConversationModal from '../components/ConversationModal';
-import FileSelectorHeader from '../components/FileSelectorHeader';
+import { useActiveLiveCapture } from '../hooks/useLiveCapture';
+import { LIVE_DATA_REFRESH_MS } from '../lib/liveCapture';
 import CommunityIDChip from '../components/CommunityIDChip';
 import SearchInput from '../components/SearchInput';
 import StatBox, { StatBoxGrid } from '../components/StatBox';
@@ -68,16 +73,19 @@ import { HTTPReassemblyNotice } from '../components/RecordSemantics';
 import { useNetcapRouter, useNetcapApi, useTableKeyboardNavigation, useViewMode } from '../hooks';
 import { useCommunityIDFilter } from '../contexts/CommunityIDFilterContext';
 
-import { ChartFrame } from '../components/ChartFrame';
+import { DataChart } from '../components/DataChart';
 import { translate as i18nText, richText as i18nRichText, formatNumber as i18nNumber, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR, mutatePresentation as globalMutate } from "../lib/i18n";
 import { renderError, translate } from "../lib/i18n";
+import { rowCaptureId, scopeCaptureURL } from '../lib/captureSelection';
 import { message as finalCopyMessage } from "../lib/i18n";
 
 
 
 
 interface HTTPSummary {
+  /** Captures the row came from, in multi-capture responses. */
+  captures?: CaptureRef[];
   timestampNs?: string;
   reassemblyStatus?: string;
   timestamp: number;
@@ -154,17 +162,21 @@ type HTTPSortField = 'timestamp' | 'method' | 'host' | 'statusCode' | 'size';
 type SortOrder = 'asc' | 'desc';
 type HTTPFilterType = 'all' | 'errors' | 'missingSecurityHeaders' | 'hasAuth';
 
+// IPv6 hosts are bracketed so the port suffix stays unambiguous.
+const endpointHost = (ip: string) => ip.includes(':') ? `[${ip}]` : ip;
+const rowKeyFor = (http: { srcIP: string; dstIP: string; timestamp: number }, idx: number) => `${http.srcIP}-${http.dstIP}-${http.timestamp}-${idx}`;
+
 export default function HTTPPage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const captureColumns = useMultiCapture() ? 1 : 0;
   const { selectedCommunityIDs, isFilterActive: isCommunityIDFilterActive } = useCommunityIDFilter();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<HTTPFilterType>('all');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [switchingFile, setSwitchingFile] = useState(false);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
   const [sortField, setSortField] = useState<HTTPSortField>('timestamp');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -175,6 +187,7 @@ export default function HTTPPage() {
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
+  const liveCapture = useActiveLiveCapture(0, LIVE_DATA_REFRESH_MS);
 
   // Initialize search query from URL parameter
   useEffect(() => {
@@ -186,20 +199,20 @@ export default function HTTPPage() {
   // Fetch HTTP data
   const { data: httpData, error, mutate } = useSWR<HTTPResponse>(
     'http',
-    () => fetch(`${getBackendUrl()}/api/http`).then(res => res.json()),
+    () => api.getCaptureInventory<HTTPResponse>('http'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 
   // Fetch credentials to check which HTTP requests have secrets
   const { data: credentialsData, mutate: mutateSecrets } = useSWR<SecretsResponse>(
     'secrets',
-    () => fetch(`${getBackendUrl()}/api/secrets`).then(res => res.json()),
+    () => api.getCaptureInventory<SecretsResponse>('secrets'),
     {
-      // Disable auto-refresh to prevent table from reordering while user is viewing
-      refreshInterval: 0,
+      // Static while viewing; follows a running live capture.
+      refreshInterval: liveCapture.refreshInterval,
     }
   );
 
@@ -368,26 +381,6 @@ export default function HTTPPage() {
     setChartRefreshKey(prev => prev + 1);
   }, [mutate, mutateSecrets]);
 
-  const handleFileChange = useCallback(async (filePath: string) => {
-    setSwitchingFile(true);
-    try {
-      const result = await api.setActiveDirectory(filePath);
-      console.log('Directory changed to:', result.outputDir);
-      
-      await mutateStatus();
-      await mutate();
-      await globalMutate('status');
-      
-      window.dispatchEvent(new CustomEvent('directory-changed', { detail: result }));
-      setChartRefreshKey(prev => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch file:', err);
-      alert(i18nText("ui:m_7ab800e4d59917b1d34c"));
-    } finally {
-      setSwitchingFile(false);
-    }
-  }, [api, mutateStatus, mutate, __uiLocale]);
-
   const handleRowClick = useCallback((key: string) => {
     setExpandedRow(prev => prev === key ? null : key);
   }, []);
@@ -413,7 +406,7 @@ export default function HTTPPage() {
       });
       const downloadUrl = `${getBackendUrl()}/api/http/download-pcap?${params}`;
       
-      const response = await fetch(downloadUrl);
+      const response = await fetch(scopeCaptureURL(downloadUrl, rowCaptureId(http)));
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -438,14 +431,6 @@ export default function HTTPPage() {
     }
   }, [__uiLocale]);
 
-  const fileSelector = (
-    <FileSelectorHeader inputFiles={inputFiles || []}
-      status={status}
-      switchingFile={switchingFile}
-      onFileChange={handleFileChange}
-      learnHint={finalCopyMessage("ui:m_b66515a7437127928b61")} />
-  );
-
   // Calculate statistics
   const stats = useMemo(() => ({
     statusErrors: httpRecords.filter(h => h.statusCode >= 400).length,
@@ -467,20 +452,61 @@ export default function HTTPPage() {
 
   if (error) {
     return (
-      <Layout title={"HTTP"} headerAction={fileSelector}><Alert severity="error">{i18nRichText("ui:m_7eadb535f403cd92aaa7", { arg0: renderError(error) })}</Alert></Layout>
+      <Layout title={"HTTP"}><Alert severity="error">{i18nRichText("ui:m_7eadb535f403cd92aaa7", { arg0: renderError(error) })}</Alert></Layout>
     );
   }
 
+  const renderHTTPDetail = (http: HTTPSummary) => {
+    const ms = (ns: number) => `${i18nNumber(ns / 1e6, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })} ms`;
+    const contentTypes = [...new Set([http.contentType, http.resContentType, http.contentTypeDetected, http.resContentTypeDetected].filter(Boolean))];
+    const missingHeaders = http.statusCode > 0 ? ([['Strict-Transport-Security', http.strictTransportSecurity], ['Content-Security-Policy', http.contentSecurityPolicy], ['X-Content-Type-Options', http.xContentTypeOptions], ['X-Frame-Options', http.xFrameOptions], ['Referrer-Policy', http.referrerPolicy]] as const).filter(([, value]) => !value).map(([name]) => name) : [];
+    const server = http.server || http.serverName;
+    const headerList = (headers: Record<string, string>) => <Box sx={{ maxHeight: 300, overflow: 'auto' }}>{Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => <Typography key={key} variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all' }}><strong>{key}:</strong> {value}</Typography>)}</Box>;
+    return <RecordDetail chips={<><Chip label={http.method || '-'} size="small" color="primary" /><Chip label={http.statusCode || i18nText("ui:m_8dc598ebf1e055830140")} size="small" color={getStatusCodeColor(http.statusCode) as any} /><Typography variant="body2" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere', minWidth: 0 }}>{http.host}{http.url}</Typography><HTTPReassemblyNotice status={http.reassemblyStatus} timestampNs={http.timestampNs} /></>}
+      actions={<><Button variant="outlined" startIcon={<CableIcon />} size="small" onClick={(e) => {
+          e.stopPropagation();
+          // Use flow identifier for exact connection matching, fallback to IP:port combination
+          const searchTerm = http.flow || `${http.srcIP}:${http.srcPort}`;
+          router.push(`/connections?search=${encodeURIComponent(searchTerm)}`);
+        }}>{i18nText("ui:m_6e4460fb915c45550838")}</Button>{hasSecrets(http) && <Button variant="outlined" color="warning" startIcon={<VpnKeyIcon />} size="small" onClick={(e) => { e.stopPropagation(); router.push(`/secrets?search=${encodeURIComponent(http.communityId || http.srcIP)}`); }}>{i18nText("ui:m_adeca49d759ca345f2bf")}</Button>}<Button data-learn={i18nText("ui:m_c4995b0ee4ca054c906a")} variant="outlined" startIcon={<DownloadIcon />} size="small" onClick={(e) => { e.stopPropagation(); handleDownloadPCAP(http); }}>{i18nText("ui:m_866ab5d39a9b8045fa5c")}</Button></>}
+      fields={[
+        { label: i18nText("ui:m_b62418ba3d29bf760ea0"), value: formatTimestamp(http.timestamp, 'nanoseconds') },
+        { label: i18nText("ui:m_6e3eaaf519e2d29c1f65"), mono: true, value: `${endpointHost(http.srcIP)}:${http.srcPort} → ${endpointHost(http.dstIP)}:${http.dstPort}` },
+        { label: i18nText("ui:m_2d5b0d13af7edb332cfd"), value: http.proto },
+        { label: i18nText("ui:m_d04cb5a7fb210036535a"), value: contentTypes.join(', ') },
+        { label: i18nText("ui:m_1c25a54ae57d1671d84f"), value: formatBytes(http.reqContentLength) },
+        { label: i18nText("ui:m_28e4c1bf74872a9a1ece"), value: formatBytes(http.resContentLength) },
+        { label: i18nText("ui:m_7587ca5d778a40146c8e"), value: server },
+        { label: i18nText("ui:m_78d21b921f1ea755a507"), wide: true, value: missingHeaders.length > 0 && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{missingHeaders.map(name => <Chip key={name} label={name} size="small" color="warning" variant="outlined" />)}</Box> },
+        { label: rawCode('User-Agent'), wide: true, mono: true, value: http.userAgent },
+      ]}><MoreDetails><DetailGrid fields={[
+        { label: rawCode('URL'), wide: true, mono: true, value: http.url, copy: http.url || undefined },
+        { label: rawCode('Referer'), wide: true, mono: true, value: http.referer },
+        { label: i18nText("ui:m_6a4f0ce993868ad48999"), value: http.reqContentEncoding },
+        { label: i18nText("ui:m_578d77b5bd3b570a5c98"), value: http.resContentEncoding },
+        { label: rawCode('X-Powered-By'), value: http.xPoweredBy },
+        { label: i18nText("ui:m_7ab413f9626ee733a3ae"), value: http.authorizationType },
+        { label: rawCode('X-Forwarded-For'), mono: true, value: http.xForwardedFor },
+        { label: rawCode('X-Real-IP'), mono: true, value: http.xRealIP },
+        { label: rawCode('Server-Timing'), value: http.hasServerTiming && i18nText("ui:m_79757a8088b8716c886d") },
+        { label: rawCode('JA4H'), mono: true, value: http.ja4h && `${http.ja4h}${http.ja4hDescription ? ` · ${http.ja4hDescription}` : ''}`, copy: http.ja4h || undefined },
+        { label: i18nText("ui:m_05fb20693d84c7cd3199"), value: http.communityId && <CommunityIDChip communityId={http.communityId} mode="text" /> },
+        { label: i18nText("ui:m_aa565b4589a889a2e740"), value: http.doneAfter > 0 && ms(http.doneAfter) },
+        { label: i18nText("ui:m_f8800d148f88ac72b9da"), value: http.dnsDoneAfter > 0 && ms(http.dnsDoneAfter) },
+        { label: i18nText("ui:m_a3774429fb891aafc291"), value: http.tlsDoneAfter > 0 && ms(http.tlsDoneAfter) },
+        { label: i18nText("ui:m_3941b5e2001aff436b6d"), value: http.firstByteAfter > 0 && ms(http.firstByteAfter) },
+      ]} /></MoreDetails>{http.parameters && Object.keys(http.parameters).length > 0 && <DetailSection title={i18nText("ui:m_e4e73fe0aba8120ec080")} count={Object.keys(http.parameters).length}>{headerList(http.parameters)}</DetailSection>}{http.requestHeader && Object.keys(http.requestHeader).length > 0 && <DetailSection title={i18nText("ui:m_c5184facdf47b48f8600")} count={Object.keys(http.requestHeader).length}>{headerList(http.requestHeader)}</DetailSection>}{http.responseHeader && Object.keys(http.responseHeader).length > 0 && <DetailSection title={i18nText("ui:m_80e8dcf4b706ec3d2deb")} count={Object.keys(http.responseHeader).length}>{headerList(http.responseHeader)}</DetailSection>}</RecordDetail>;
+  };
+
   return (
-    <Layout title={"HTTP"} headerAction={fileSelector}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
+    <Layout title={"HTTP"}><Box sx={{ minWidth: 0 }}>{/* View Mode Toggle */}<Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}><ToggleButtonGroup value={viewMode}
             exclusive
             onChange={(_e, newValue) => {
               if (newValue !== null) {
                 setViewMode(newValue);
               }
             }}
-            size="small"
-            data-learn={i18nText("ui:m_4f46daf2537ea500313b")}><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
+            size="small"><ToggleButton value="table"><TableChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_b65e2110701259d5e7dc", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
             </ToggleButton><ToggleButton value="chart"><BarChartIcon sx={{ mr: { xs: 0, sm: 0.5 }, fontSize: 18 }} />
               {i18nRichText("ui:m_da105eec6af81877e667", { tag0: (chunks: import('react').ReactNode[]) => <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{chunks}</Box> })}
@@ -490,28 +516,27 @@ export default function HTTPPage() {
             value={totalCount}
             onClick={() => { setFilterType('all'); setPage(0); }}
             isActive={filterType === 'all'}
-            activeColor="primary"
-            learnHint={translate("ui:m_3603d68dadd01a7bd7ef")} /><StatBox icon={<ErrorIcon color="error" />}
+            activeColor="primary" /><StatBox icon={<ErrorIcon color="error" />}
             label={i18nText("ui:m_2d40589104e90eeba42e")}
             value={stats.statusErrors}
             onClick={() => { setFilterType('errors'); setPage(0); }}
             isActive={filterType === 'errors'}
             activeColor="error"
-            learnHint={translate("ui:m_9b8b016d042212e37195")} /><StatBox icon={<ShieldIcon color="warning" />}
+            learnHint={translate("ui:m_19220ecbb78291d11107")} /><StatBox icon={<ShieldIcon color="warning" />}
             label={i18nText("ui:m_54533e5e816000d4e290")}
             value={stats.missingSecurityHeaders}
             onClick={() => { setFilterType('missingSecurityHeaders'); setPage(0); }}
             isActive={filterType === 'missingSecurityHeaders'}
             activeColor="warning"
-            learnHint={translate("ui:m_d26c11a0940f9dbb367a")} /><StatBox icon={<LockIcon color="info" />}
+            learnHint={translate("ui:m_81bdd11c3514d715daa8")} /><StatBox icon={<LockIcon color="info" />}
             label={i18nText("ui:m_25d77f952ecc073bffe0")}
             value={stats.hasAuthCount}
             onClick={() => { setFilterType('hasAuth'); setPage(0); }}
             isActive={filterType === 'hasAuth'}
             activeColor="info"
-            learnHint={translate("ui:m_0e95c061718a66443b9d")} /></StatBoxGrid>
+            learnHint={translate("ui:m_93fdf86cf1d15fcbc9d5")} /></StatBoxGrid>
         )}{/* Visualization Charts - Only show in chart mode */}{viewMode === 'chart' && (
-        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_adfbb23273127fe61e8a")}
+        <Grid container spacing={2} sx={{ mb: 3 }}><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`top-hosts-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/top-hosts?showLegend=false`}
                   style={{
@@ -519,7 +544,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_64c1baac22f62147ad48")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_c204cf4d258567a0d78f")}
+                  title={i18nText("ui:m_64c1baac22f62147ad48")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`status-codes-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/status-codes?showLegend=false`}
                   style={{
@@ -527,7 +552,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_73205499ce6d2b6cfdfb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_e57a9af6dfbbd7c10b71")}
+                  title={i18nText("ui:m_73205499ce6d2b6cfdfb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`methods-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/methods?showLegend=false`}
                   style={{
@@ -535,7 +560,7 @@ export default function HTTPPage() {
                     height: '100%',
                     border: 'none',
                   }}
-                  title={i18nText("ui:m_efaa696fba884833bdcb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><ChartFrame data-learn={i18nText("ui:m_fd4a82208acb13e714f7")}
+                  title={i18nText("ui:m_efaa696fba884833bdcb")} /></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: { xs: 300, md: 'calc(50vh - 80px)' }, minHeight: 250, maxHeight: 500 }}><CardContent sx={{ height: '100%', p: 1 }}><DataChart
                   key={`content-types-${chartRefreshKey}`}
                   src={`${getBackendUrl()}/api/http/content-types?showLegend=false`}
                   style={{
@@ -551,7 +576,7 @@ export default function HTTPPage() {
               setPage(0);
             }}
             placeholder={i18nText("ui:m_5e75165203fb3943b6b7")}
-            learnHint={translate("ui:m_f575e1f6fa2abba00d5a")} /><Button data-learn={i18nText("ui:m_58efd325679666102ff4")}
+            learnHint={translate("ui:m_40e0a29f599f50ed7d88")} /><Button
             variant="outlined" 
             startIcon={<RefreshIcon />} 
             onClick={handleRefresh}
@@ -561,8 +586,8 @@ export default function HTTPPage() {
             <Typography variant="body2" color="text.secondary">
               {i18nRichText("ui:m_37869901e6712bf04af1", { arg0: filteredHTTP.length, arg1: totalCount })}
             </Typography>
-          ) : null}</Box>{/* Quick Filters for HTTP Threat Hunting */}<Box sx={{ mb: 2 }} data-learn={i18nText("ui:m_70dc7a715e784c626437")}><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-            {i18nText("ui:m_d1ed1037b4c89f1fda3a")}
+          ) : null}</Box>{/* Quick Filters for HTTP Threat Hunting */}<Box sx={{ mb: 2 }}><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+            {i18nText("ui:m_ad32448c432898226600")}
           </Typography><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><Chip label={i18nText("ui:m_5063013991b2a87d0f60")}
               size="small"
               color={searchQuery.includes('4') || searchQuery.includes('5') ? 'error' : 'default'}
@@ -654,6 +679,8 @@ export default function HTTPPage() {
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
             rowsPerPageOptions={[10, 25, 50, 100]}
+            onCardClick={(http) => handleRowClick(rowKeyFor(http, paginatedHTTP.indexOf(http)))}
+            renderCardDetail={(http, idx) => expandedRow === rowKeyFor(http, idx) ? renderHTTPDetail(http) : null}
             renderCard={(http) => {
               const totalSize = http.reqContentLength + http.resContentLength;
               return (
@@ -686,33 +713,33 @@ export default function HTTPPage() {
                       )}<Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', fontSize: '0.7rem' }}>{formatTimestamp(http.timestamp, 'nanoseconds')}</Typography></Box></CardContent></Card>
               );
             }}
-            desktopTable={<TableContainer component={Paper}><Table size="small" data-learn={i18nText("ui:m_3f2c3b4d96198fbd73f6")}><TableHead><TableRow><TableCell width={40}></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_f9c2fb3afd05c2da57ab")}
+            desktopTable={<TableContainer component={Paper}><Table size="small"><TableHead><TableRow><TableCell width={40}></TableCell><TableCell><TableSortLabel
                         active={sortField === 'timestamp'}
                         direction={sortField === 'timestamp' ? sortOrder : 'asc'}
                         onClick={() => handleSort('timestamp')}>
                         {i18nText("ui:m_b62418ba3d29bf760ea0")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_497ad32ef9ce1ad155c1")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
                         active={sortField === 'method'}
                         direction={sortField === 'method' ? sortOrder : 'asc'}
                         onClick={() => handleSort('method')}>
                         {i18nText("ui:m_883b3c5f63560e49dce6")}
-                      </TableSortLabel></TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_c3ce3a58a77e74ac1fba")}
+                      </TableSortLabel></TableCell><TableCell><TableSortLabel
                         active={sortField === 'host'}
                         direction={sortField === 'host' ? sortOrder : 'asc'}
                         onClick={() => handleSort('host')}>
                         {i18nText("ui:m_d36e3ee418e39309c3c7")}
-                      </TableSortLabel></TableCell><TableCell>URL</TableCell><TableCell><TableSortLabel data-learn={i18nText("ui:m_9cbe49ddf764fd730534")}
+                      </TableSortLabel></TableCell><TableCell>URL</TableCell><TableCell><TableSortLabel
                         active={sortField === 'statusCode'}
                         direction={sortField === 'statusCode' ? sortOrder : 'asc'}
                         onClick={() => handleSort('statusCode')}>
                         {i18nText("ui:m_cf025c2b66b1d8e97700")}
-                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel data-learn={i18nText("ui:m_1a9f667d3c8cb20d64b1")}
+                      </TableSortLabel></TableCell><TableCell align="right"><TableSortLabel
                         active={sortField === 'size'}
                         direction={sortField === 'size' ? sortOrder : 'asc'}
                         onClick={() => handleSort('size')}>
                         {i18nText("ui:m_9f40c21a49494ff4c88e")}
-                      </TableSortLabel></TableCell></TableRow></TableHead><TableBody>{paginatedHTTP.map((http, idx) => {
-                    const rowKey = `${http.srcIP}-${http.dstIP}-${http.timestamp}-${idx}`;
+                      </TableSortLabel></TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{paginatedHTTP.map((http, idx) => {
+                    const rowKey = rowKeyFor(http, idx);
                     const totalSize = http.reqContentLength + http.resContentLength;
                     return (
                       <><TableRow key={rowKey}
@@ -720,10 +747,10 @@ export default function HTTPPage() {
                           hover
                           onClick={() => handleRowClick(rowKey)}
                           sx={{ cursor: 'pointer', '& > *': { borderBottom: 'unset !important' } }}
-                          data-learn={i18nText("ui:m_b83c8f5916373e924477")}><TableCell><IconButton size="small" data-learn={i18nText("ui:m_48499055a9d9b0c4f732")}><ExpandMoreIcon sx={{
+                          data-learn={i18nText("ui:m_ddedeb75625057bff835")}><TableCell><IconButton size="small"><ExpandMoreIcon sx={{
                                   transform: expandedRow === rowKey ? 'rotate(180deg)' : 'rotate(0deg)',
                                   transition: 'transform 0.3s'
-                                }} /></IconButton></TableCell><TableCell><Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{formatTimestamp(http.timestamp, 'nanoseconds')}</Typography></TableCell><TableCell><Chip data-learn={i18nText("ui:m_117abfafe1485850dd0d")}
+                                }} /></IconButton></TableCell><TableCell><Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{formatTimestamp(http.timestamp, 'nanoseconds')}</Typography></TableCell><TableCell><Chip
                               label={http.method || i18nText("ui:m_8dc598ebf1e055830140")}
                               size="small"
                               color="primary"
@@ -735,8 +762,7 @@ export default function HTTPPage() {
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
-                              }}
-                              data-learn={i18nText("ui:m_4dfd1c669d1381649fe1")}>{http.host || i18nText("ui:m_8dc598ebf1e055830140")}</Typography></TableCell><TableCell><Typography variant="body2"
+                              }}>{http.host || i18nText("ui:m_8dc598ebf1e055830140")}</Typography></TableCell><TableCell><Typography variant="body2"
                               sx={{
                                 fontFamily: 'monospace',
                                 fontSize: '0.75rem',
@@ -744,232 +770,11 @@ export default function HTTPPage() {
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
-                              }}
-                              data-learn={i18nText("ui:m_26ad2040411f495259cb")}>{http.url || '/'}</Typography></TableCell><TableCell><Chip data-learn={i18nText("ui:m_e169e7a2352fd6a336a5")}
+                              }}>{http.url || '/'}</Typography></TableCell><TableCell><Chip
                               label={http.statusCode || i18nText("ui:m_8dc598ebf1e055830140")}
                               size="small"
                               color={getStatusCodeColor(http.statusCode) as any}
-                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(totalSize)}</Typography></TableCell></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }} data-learn={i18nText("ui:m_1393c83dead26d4ab804")}><HTTPReassemblyNotice status={http.reassemblyStatus} timestampNs={http.timestampNs} /><Grid container spacing={2}>{/* Basic Info */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_ce00c1aeda86ee459920")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_326c105794a7961e3fb4", { arg0: formatTimestamp(http.timestamp, 'nanoseconds') })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_403dc33196d2e4799a40", { arg0: http.method })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_a6650874cb35a85bf637", { arg0: http.proto })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_5ab53c2d1275d584df71", { arg0: http.host })}
-                                    </Typography><Typography variant="body2"
-                                      color="text.secondary"
-                                      sx={{
-                                        wordBreak: 'break-all',
-                                        maxWidth: '100%',
-                                      }}>
-                                      {i18nRichText("ui:m_74cef15c95249afb6367", { arg0: http.url })}
-                                    </Typography></Grid>{/* Response Details */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_f0e6a5e18a88e3178f4c")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_32263e3ecfe604ed5b84", { arg0: http.statusCode })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_48e7d2b79bc01f8e10af", { arg0: http.contentType || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                    </Typography>{http.resContentType && http.resContentType !== http.contentType && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_9fe38942d5f02548cdb7", { arg0: http.resContentType })}
-                                      </Typography>
-                                    )}{http.contentTypeDetected && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_cedf6b0afc2a74398eca", { arg0: http.contentTypeDetected })}
-                                      </Typography>
-                                    )}{http.resContentTypeDetected && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_5ac86fc43768e71415c7", { arg0: http.resContentTypeDetected })}
-                                      </Typography>
-                                    )}<Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_62168a4442e488be3a91", { arg0: http.serverName || i18nText("ui:m_8dc598ebf1e055830140") })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_5e74a9f2f3e3776185e0", { arg0: formatBytes(http.reqContentLength) })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_732dc32ee3661ccc18c2", { arg0: formatBytes(http.resContentLength) })}
-                                    </Typography></Grid>{/* Network Details */}<Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_39560df0eef37733648e")}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_396636cba40c741818f4", { arg0: http.srcIP })}
-                                    </Typography><Typography variant="body2" color="text.secondary">
-                                      {i18nRichText("ui:m_9c9522ee37013f51e0a2", { arg0: http.dstIP })}
-                                    </Typography>{http.reqContentEncoding && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_87164e9a56bdbe93ee1b", { arg0: http.reqContentEncoding })}
-                                      </Typography>
-                                    )}{http.resContentEncoding && (
-                                      <Typography variant="body2" color="text.secondary">
-                                        {i18nRichText("ui:m_1706b5b5bbc20096aac1", { arg0: http.resContentEncoding })}
-                                      </Typography>
-                                    )}{http.communityId && (
-                                      <Box sx={{ mt: 1 }}><Typography variant="body2" color="text.secondary" data-learn={i18nText("ui:m_6520556565357b546291")}>
-                                          {i18nText("ui:m_de7926fe05b8c414b9cc")}
-                                        </Typography><CommunityIDChip communityId={http.communityId} mode="text" /></Box>
-                                    )}</Grid>{/* Timing Information */}{(http.doneAfter > 0 || http.dnsDoneAfter > 0 || http.tlsDoneAfter > 0 || http.firstByteAfter > 0) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nText("ui:m_1909148409e789acb46d")}
-                                      </Typography>{http.doneAfter > 0 && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_7736a66f9e8b61068df8", { arg0: i18nNumber((http.doneAfter / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                        </Typography>
-                                      )}{http.dnsDoneAfter > 0 && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_100a444a1f595eecdac1", { arg0: i18nNumber((http.dnsDoneAfter / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                        </Typography>
-                                      )}{http.tlsDoneAfter > 0 && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_016826d6b095ddd35ae0", { arg0: i18nNumber((http.tlsDoneAfter / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                        </Typography>
-                                      )}{http.firstByteAfter > 0 && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_d2cb96f892c128657d2e", { arg0: i18nNumber((http.firstByteAfter / 1e6), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) })}
-                                        </Typography>
-                                      )}</Grid>
-                                  )}{/* Security Headers */}{(http.strictTransportSecurity || http.contentSecurityPolicy || http.xContentTypeOptions ||
-                                    http.xFrameOptions || http.xXSSProtection || http.referrerPolicy || http.accessControlAllowOrigin) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_1629af46bf61acd4269b")}>
-                                        {i18nText("ui:m_754df0b1d29785d2638c")}
-                                      </Typography><Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>{http.strictTransportSecurity && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_42ce288c4eb3ecc32f74")} size="small" color="success" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.strictTransportSecurity.substring(0, 50)}{http.strictTransportSecurity.length > 50 ? '...' : ''}</Typography></Box>
-                                        )}{http.contentSecurityPolicy && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_919cc988ba34735547f5")} size="small" color="success" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.contentSecurityPolicy.substring(0, 50)}{http.contentSecurityPolicy.length > 50 ? '...' : ''}</Typography></Box>
-                                        )}{http.xContentTypeOptions && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_5cf96407160d8e4c7b4d")} size="small" color="success" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.xContentTypeOptions}</Typography></Box>
-                                        )}{http.xFrameOptions && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_42510cc07e851d7e2ef7")} size="small" color="success" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.xFrameOptions}</Typography></Box>
-                                        )}{http.xXSSProtection && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_c0969621109f258a6e5d")} size="small" color="info" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.xXSSProtection}</Typography></Box>
-                                        )}{http.referrerPolicy && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_7adec49a22c3af8bbb98")} size="small" color="info" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.referrerPolicy}</Typography></Box>
-                                        )}{http.accessControlAllowOrigin && (
-                                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Chip label={i18nText("ui:m_c6a572573053eddc36fb")} size="small" color="warning" sx={{ fontSize: '0.65rem', height: 20 }} /><Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{http.accessControlAllowOrigin}</Typography></Box>
-                                        )}</Box></Grid>
-                                  )}{/* Server & Auth Info */}{(http.server || http.xPoweredBy || http.authorizationType || http.xForwardedFor || http.xRealIP || http.hasServerTiming) && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_ac7cbcbe3ec76d14c5aa")}>
-                                        {i18nText("ui:m_405a2e2b815e210a8125")}
-                                      </Typography>{http.server && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_62168a4442e488be3a91", { arg0: http.server })}
-                                        </Typography>
-                                      )}{http.xPoweredBy && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_8d5c2592f93bfd154a22", { arg0: http.xPoweredBy })}
-                                        </Typography>
-                                      )}{http.authorizationType && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}><Typography variant="body2" color="text.secondary">
-                                            {i18nText("ui:m_b6a7a4493a7831255c83")}
-                                          </Typography><Chip label={http.authorizationType}
-                                            size="small"
-                                            color="primary"
-                                            variant="outlined"
-                                            sx={{ fontSize: '0.7rem' }} /></Box>
-                                      )}{http.xForwardedFor && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_bc028eff0cf934e0dfa6", { arg0: http.xForwardedFor })}
-                                        </Typography>
-                                      )}{http.xRealIP && (
-                                        <Typography variant="body2" color="text.secondary">
-                                          {i18nRichText("ui:m_79ea3f50f18c5abcafd6", { arg0: http.xRealIP })}
-                                        </Typography>
-                                      )}{http.hasServerTiming && (
-                                        <Chip label={i18nText("ui:m_a86712c887438c8d93d5")}
-                                          size="small"
-                                          color="warning"
-                                          sx={{ fontSize: '0.7rem', mt: 0.5 }}
-                                          data-learn={i18nText("ui:m_76839b0a5850ad5f7e28")} />
-                                      )}</Grid>
-                                  )}{/* JA4H Fingerprinting */}{http.ja4h && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom data-learn={i18nText("ui:m_1507846a7dd54a007b80")}>
-                                        {i18nText("ui:m_9ea951ef0f817db5ff12")}
-                                      </Typography><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}><Chip label={http.ja4h}
-                                          size="small"
-                                          color="secondary"
-                                          sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} /></Box>{http.ja4hDescription && (
-                                        <Typography variant="body2" color="text.secondary">{http.ja4hDescription}</Typography>
-                                      )}</Grid>
-                                  )}{/* User Agent & Referer */}<Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                      {i18nText("ui:m_c1d6bc6d55e4baaea935")}
-                                    </Typography>{http.userAgent && (
-                                      <Typography variant="body2"
-                                        color="text.secondary"
-                                        sx={{ wordBreak: 'break-all', mb: 1 }}>
-                                        {i18nRichText("ui:m_eb1c6c4ed4449f684b8a", { arg0: http.userAgent })}
-                                      </Typography>
-                                    )}{http.referer && (
-                                      <Typography variant="body2"
-                                        color="text.secondary"
-                                        sx={{ wordBreak: 'break-all' }}>
-                                        {i18nRichText("ui:m_7d53b30a485462c7c5a7", { arg0: http.referer })}
-                                      </Typography>
-                                    )}</Grid>{/* URL Parameters */}{http.parameters && Object.keys(http.parameters).length > 0 && (
-                                    <Grid item xs={12}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nRichText("ui:m_7a1cd8b8360c70d4e3df", { arg0: Object.keys(http.parameters).length })}
-                                      </Typography><Box sx={{ maxHeight: 200, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>{Object.entries(http.parameters).map(([key, value]) => (
-                                          <Typography key={key}
-                                            variant="body2"
-                                            color="text.secondary"
-                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all' }}><strong>{key}:</strong>{value}</Typography>
-                                        ))}</Box></Grid>
-                                  )}{/* Request Headers */}{http.requestHeader && Object.keys(http.requestHeader).length > 0 && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nRichText("ui:m_85e6e6613cecb174e565", { arg0: Object.keys(http.requestHeader).length })}
-                                      </Typography><Box sx={{ maxHeight: 300, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>{Object.entries(http.requestHeader).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => (
-                                          <Typography key={key}
-                                            variant="body2"
-                                            color="text.secondary"
-                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all' }}><strong>{key}:</strong>{value}</Typography>
-                                        ))}</Box></Grid>
-                                  )}{/* Response Headers */}{http.responseHeader && Object.keys(http.responseHeader).length > 0 && (
-                                    <Grid item xs={12} md={6}><Typography variant="subtitle2" gutterBottom>
-                                        {i18nRichText("ui:m_5e4d9bd40bb216ff70a5", { arg0: Object.keys(http.responseHeader).length })}
-                                      </Typography><Box sx={{ maxHeight: 300, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>{Object.entries(http.responseHeader).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => (
-                                          <Typography key={key}
-                                            variant="body2"
-                                            color="text.secondary"
-                                            sx={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all' }}><strong>{key}:</strong>{value}</Typography>
-                                        ))}</Box></Grid>
-                                  )}{/* Action Buttons */}<Grid item xs={12}><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}><Button data-learn={i18nText("ui:m_a6ed1e302f6363859c3b")}
-                                        variant="outlined"
-                                        startIcon={<CableIcon />}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          // Use flow identifier for exact connection matching, fallback to IP:port combination
-                                          const searchTerm = http.flow || `${http.srcIP}:${http.srcPort}`;
-                                          router.push(`/connections?search=${encodeURIComponent(searchTerm)}`);
-                                        }}
-                                        size="small">
-                                        {i18nText("ui:m_6e4460fb915c45550838")}
-                                      </Button>{hasSecrets(http) && (
-                                        <Button data-learn={i18nText("ui:m_14829180aa81c29ee2c4")}
-                                          variant="outlined"
-                                          color="warning"
-                                          startIcon={<VpnKeyIcon />}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            // Navigate to credentials page filtered by community ID
-                                            if (http.communityId) {
-                                              router.push(`/secrets?search=${encodeURIComponent(http.communityId)}`);
-                                            } else {
-                                              // Fallback to searching by IP/host
-                                              router.push(`/secrets?search=${encodeURIComponent(http.srcIP)}`);
-                                            }
-                                          }}
-                                          size="small">
-                                          {i18nText("ui:m_adeca49d759ca345f2bf")}
-                                        </Button>
-                                      )}<Button data-learn={i18nText("ui:m_2363433387a6b291ae85")}
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleDownloadPCAP(http);
-                                        }}
-                                        size="small">
-                                        {i18nText("ui:m_866ab5d39a9b8045fa5c")}
-                                      </Button></Box></Grid></Grid></Box></Collapse></TableCell></TableRow></>
+                              sx={{ fontSize: '0.7rem' }} /></TableCell><TableCell align="right"><Typography variant="body2">{formatBytes(totalSize)}</Typography></TableCell><CaptureCell captures={http.captures} /></TableRow>{/* Expandable Row Details */}<TableRow><TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7 + captureColumns}><Collapse in={expandedRow === rowKey} timeout="auto" unmountOnExit><Box sx={{ py: 2 }}>{renderHTTPDetail(http)}</Box></Collapse></TableCell></TableRow></>
                     );
                   })}</TableBody></Table></TableContainer>} />
         )}</>
@@ -980,7 +785,8 @@ export default function HTTPPage() {
           srcPort="80"
           dstIP={selectedHTTP.dstIP}
           dstPort="80"
-          protocol="TCP" />
+          protocol="TCP"
+          captureId={rowCaptureId(selectedHTTP)} />
       )}</Layout>
   );
 }

@@ -31,12 +31,13 @@ it('forwards the global header slot, renders full live titles/hints/captions, an
   for (const locale of supportedLocales) {
     act(() => setLocale(locale));
     expect(heading).toHaveTextContent(translate('Investigation evidence'));
-    expect(screen.getByText(translate('Network traffic intelligence'))).toBeInTheDocument();
+    expect(screen.queryByText(translate('Network traffic intelligence'))).toBeNull();
     const hint = translate('Records: Explore detailed network traffic records organized by protocol type with advanced filtering.');
-    expect(container.querySelector('[data-learn]')?.getAttribute('data-learn')).toBe(translate('Dashboard: Overview of system status, processing statistics, and quick access to key metrics.'));
+    expect(container.querySelector('.MuiDrawer-root [data-learn]')?.getAttribute('data-learn')).toBe(translate('Dashboard: Overview of system status, processing statistics, and quick access to key metrics.'));
     expect(Array.from(container.querySelectorAll('[data-learn]')).some(node => node.getAttribute('data-learn') === hint)).toBe(true);
     expect(Array.from(container.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(paths);
     expect(editor).toHaveValue('still unsaved after presentation changes'); expect(editor).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Host controls' })).toBeInTheDocument();
+    expect(screen.getByTestId('capture-scope-selector')).toHaveAttribute('data-learn', translate('Capture Selector: Switch between different analyzed PCAP files.'));
   }
 }, 15_000);

@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
       - name: Install pinned upstream tools
         run: |
           python3 scripts/firewall_release_tools.py "$RUNNER_TEMP/tools"
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
       - run: |
           python3 scripts/firewall_release_tools.py "$RUNNER_TEMP/tools"
           GOBIN="$RUNNER_TEMP/tools" go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
@@ -166,7 +166,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
       - name: Authenticate candidate run origin and commit
         env:
           GH_TOKEN: ${{ github.token }}

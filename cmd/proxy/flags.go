@@ -29,6 +29,7 @@ import (
 var (
 	flagDebug               bool
 	flagTrace               bool
+	flagExchangeIDs         bool
 	flagDump                bool
 	flagDumpFormatted       bool
 	flagDialTimeout         int
@@ -111,6 +112,11 @@ func GetFlags() []cli.Flag {
 			Name:    "debug",
 			Usage:   "set debug mode",
 			Sources: cli.EnvVars("NC_DEBUG"),
+		},
+		&cli.BoolFlag{
+			Name:    "http-exchange-ids",
+			Usage:   "record inbound HTTP exchanges and each explicit upstream attempt",
+			Sources: cli.EnvVars("NC_HTTP_EXCHANGE_IDS"),
 		},
 		&cli.BoolFlag{
 			Name:    "trace",

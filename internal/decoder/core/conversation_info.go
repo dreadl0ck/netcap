@@ -19,7 +19,12 @@
 
 package core
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+
+	"github.com/dreadl0ck/netcap/types"
+)
 
 // ConversationInfo is wrapper structure for traffic sent over a Transport protocol
 // to allow Transport agnostic decoding of data streams.
@@ -40,9 +45,14 @@ type ConversationInfo struct {
 	ServerData DataFragments
 	Ident      string
 	// Immutable packetview scope shared by every packet in this conversation.
-	NetworkScope      string
-	FirstClientPacket time.Time
-	FirstServerPacket time.Time
+	NetworkScope        string
+	ParentObservationID string
+	// Transactions is shared by copies made after it is allocated.
+	Transactions          *atomic.Uint32 `json:"-"`
+	DatasetEvidence       bool
+	EvidencePacketOrdinal uint64
+	FirstClientPacket     time.Time
+	FirstServerPacket     time.Time
 
 	ClientIP   string
 	ServerIP   string
@@ -54,11 +64,39 @@ type ConversationInfo struct {
 	// True only when SYN, SYN-ACK and the acknowledging client ACK were observed.
 	TCPHandshakeComplete bool
 	// syn, syn-ack, service-port, or first-observed (roles unknown).
-	TCPRoleSource string
+	TCPRoleSource    string
+	TCPInitiatorIP   string
+	TCPInitiatorPort int32
 
 	// CommunityID is the Corelight Community ID v1 for this stream.
 	// This provides a standardized flow identifier compatible with
 	// Zeek, Suricata, and other network monitoring tools.
 	// See: https://github.com/corelight/community-id-spec
 	CommunityID string
+}
+
+func (c *ConversationInfo) ProtocolEvidence() *types.ProtocolEvidence {
+	if c == nil || !c.DatasetEvidence {
+		return nil
+	}
+	var transport uint32
+	switch c.Transport {
+	case TCP:
+		transport = 6
+	case UDP:
+		transport = 17
+	}
+	availability := "capture-final"
+	if c.EvidencePacketOrdinal != 0 {
+		availability = "stream-packet"
+	}
+	return &types.ProtocolEvidence{ParentObservationID: c.ParentObservationID, NetworkScope: c.NetworkScope, TransportProtocol: transport, Availability: availability, InputPacketOrdinal: c.EvidencePacketOrdinal}
+}
+
+// NextTransaction numbers the transactions observed on this conversation from 1.
+func (c *ConversationInfo) NextTransaction() uint32 {
+	if c.Transactions == nil {
+		c.Transactions = new(atomic.Uint32)
+	}
+	return c.Transactions.Add(1)
 }

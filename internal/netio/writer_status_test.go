@@ -142,3 +142,40 @@ func TestSharedObservedWriterRetainsFailureAfterRegistryRemoval(t *testing.T) {
 		t.Fatal("healthy replacement failed", WriterError(replacement))
 	}
 }
+
+func TestSharedWriterAccountsDroppedAndFailedWrites(t *testing.T) {
+	ResetWriterRegistry()
+	t.Cleanup(ResetWriterRegistry)
+	inner := &failingAccountingWriter{}
+	w := globalWriterRegistry.getOrCreateWriter("accounting-test", func() AuditRecordWriter { return inner })
+	observed := ObserveWriter(w, func(proto.Message) {})
+	if err := observed.Write(&types.Ethernet{}); err != nil {
+		t.Fatal(err)
+	}
+	inner.fail = true
+	if err := observed.Write(&types.Ethernet{}); err == nil {
+		t.Fatal("write failure lost")
+	}
+	w.Close(1)
+	_ = observed.Write(&types.Ethernet{})
+	got, ok := WriterAccounting(observed)
+	if want := (WriteAccounting{Attempted: 3, Accepted: 1, Failed: 1, Dropped: 1}); !ok || got != want {
+		t.Fatalf("accounting %+v %v", got, ok)
+	}
+	if _, ok := WriterAccounting(inner); ok {
+		t.Fatal("unwrapped writer claimed accounting")
+	}
+}
+
+type failingAccountingWriter struct {
+	AuditRecordWriter
+	fail bool
+}
+
+func (w *failingAccountingWriter) Write(proto.Message) error {
+	if w.fail {
+		return errors.New("disk full")
+	}
+	return nil
+}
+func (*failingAccountingWriter) Close(int64) (string, int64) { return "", 0 }

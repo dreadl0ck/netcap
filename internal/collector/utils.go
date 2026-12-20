@@ -121,7 +121,7 @@ func (c *Collector) decodeRawPacketData(data []byte, ci *gopacket.CaptureInfo) g
 // Returns 0 if the link type is not recognized.
 func linkTypeToLayerType(lt layers.LinkType) gopacket.LayerType {
 	switch lt {
-	case 3, 165, 187, 201, 209, 243, 252, 289, 300:
+	case 3, 165, 187, 201, 209, 243, 252, 289, 300, 106, 107, 109, 170, 171, 180, 202, 259, 279:
 		return linkaudit.LayerLinkFrame
 	case 192:
 		return layerPPI

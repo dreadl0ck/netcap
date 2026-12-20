@@ -227,6 +227,7 @@ func TestStorePrivateScratchCleanupAndFailureCancellation(t *testing.T) {
 	if err = s.conn.Close(); err != nil {
 		t.Fatal(err)
 	}
+	forceSpill(s) // an empty file answers misses without SQL
 	for range 2 {
 		if err = s.Do(func(tx *Tx) error { _, _, err := tx.Get("missing"); return err }); err == nil {
 			t.Fatal("failed storage was silently accepted")

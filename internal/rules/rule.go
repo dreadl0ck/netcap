@@ -83,9 +83,18 @@ type Rule struct {
 
 	// DedupeBy alerts once per distinct value of these fields, replacing the
 	// engine's default SrcIP/DstIP key; DedupeWindow (seconds of record time,
-	// 0 for the whole run) re-arms it. Only for rules without a threshold.
+	// 0 for the whole run) re-arms it. Grouped thresholds dedupe after a hit.
 	DedupeBy     []string `yaml:"dedupe_by,omitempty"`
 	DedupeWindow int      `yaml:"dedupe_window,omitempty"`
+	// DedupeOptional lists dedupe_by fields that may be empty: an empty value
+	// becomes part of the key instead of disabling deduplication, so HTTP
+	// requests without a Host header still group per client and server.
+	DedupeOptional []string `yaml:"dedupe_optional,omitempty"`
+
+	// CountSuppressed holds each dedupe_by alert during post-capture replay
+	// until its window closes and records the matches it suppressed in Count,
+	// FirstSeen and LastSeen; suppressed threshold groups become Examples.
+	CountSuppressed bool `yaml:"count_suppressed,omitempty"`
 
 	// Kind is "finding" or "inventory". Unset, info-severity rules are
 	// inventory. Alert views list findings unless asked for inventory.
@@ -358,14 +367,25 @@ func CompileRules(config *Config) error {
 			return fmt.Errorf("rule %s: kind must be %q or %q", rule.Name, KindFinding, KindInventory)
 		}
 		if len(rule.DedupeBy) > 0 {
-			if rule.Threshold > 1 || rule.Sequence != nil {
-				return fmt.Errorf("rule %s: dedupe_by requires a single-match or distinct-cardinality rule", rule.Name)
+			if rule.Threshold > 1 && len(rule.GroupBy) == 0 || rule.Sequence != nil {
+				return fmt.Errorf("rule %s: dedupe_by requires a single-match, distinct-cardinality or grouped threshold rule without a sequence", rule.Name)
 			}
 			if recordType != types.Type_NC_Secret || !slices.Equal(rule.DedupeBy, credentialEndpointKey) {
 				if err := validateGroupFields(rule.DedupeBy, recordType); err != nil {
 					return fmt.Errorf("rule %s: dedupe_by: %w", rule.Name, err)
 				}
 			}
+		}
+		for _, field := range rule.DedupeOptional {
+			if !slices.Contains(rule.DedupeBy, field) {
+				return fmt.Errorf("rule %s: dedupe_optional field %q is not in dedupe_by", rule.Name, field)
+			}
+		}
+		if len(rule.DedupeOptional) > 0 && len(rule.DedupeOptional) == len(rule.DedupeBy) {
+			return fmt.Errorf("rule %s: dedupe_optional must leave at least one required dedupe_by field", rule.Name)
+		}
+		if rule.CountSuppressed && len(rule.DedupeBy) == 0 {
+			return fmt.Errorf("rule %s: count_suppressed needs dedupe_by", rule.Name)
 		}
 		if rule.DedupeWindow < 0 || rule.DedupeWindow > maxSequenceWithinSeconds || rule.DedupeWindow > 0 && len(rule.DedupeBy) == 0 {
 			return fmt.Errorf("rule %s: dedupe_window needs dedupe_by and must be within 0..%d", rule.Name, maxSequenceWithinSeconds)
@@ -524,6 +544,7 @@ func createRuleAlert(rule *Rule, record types.AuditRecord, compiledDigest string
 	// Extract source and destination from record
 	alert.SrcIP = record.Src()
 	alert.DstIP = record.Dst()
+	fillAlertFlow(alert, record)
 
 	// Extraction paths belong to the capture output, not its alert evidence.
 	evidenceRecord := record
@@ -546,6 +567,27 @@ func createRuleAlert(rule *Rule, record types.AuditRecord, compiledDigest string
 	}
 
 	return alert, nil
+}
+
+// fillAlertFlow copies ports, protocol and Community ID from the matched
+// record. A zero port means the record carries none.
+func fillAlertFlow(alert *types.Alert, record types.AuditRecord) {
+	v := reflect.ValueOf(record)
+	port := func(name string) string {
+		if value := fieldPathValue(v, name); value != "0" {
+			return value
+		}
+		return ""
+	}
+	alert.SrcPort, alert.DstPort = port("SrcPort"), port("DstPort")
+	alert.CommunityID = fieldPathValue(v, "CommunityID")
+	for _, field := range []string{"TransportProto", "ProtocolName"} {
+		if value := fieldPathValue(v, field); value != "" {
+			alert.Protocol = value
+			return
+		}
+	}
+	alert.Protocol = strings.TrimPrefix(record.NetcapType().String(), "NC_")
 }
 
 // parseRecordType converts a type string (e.g., "TCP", "HTTP") to types.Type.

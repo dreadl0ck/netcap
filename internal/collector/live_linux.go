@@ -23,7 +23,6 @@ package collector
 
 import (
 	"context"
-	stdErrors "errors"
 	"fmt"
 	"io"
 	"time"
@@ -38,22 +37,25 @@ import (
 // optionally a BPF can be supplied.
 // this is the linux version that uses the pure go version from pcapgo to fetch packets live.
 func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resultErr error) {
-	c.captureKind, c.captureSource, c.Bpf = "live", i, bpf
-	c.captureLinkType = layers.LinkTypeEthernet
 	// Recover from any panics during processing
 	defer c.recoverFromPanic()
 	runCtx, finish, err := c.beginCapture()
 	if err != nil {
 		return err
 	}
+	c.captureKind, c.captureSource, c.Bpf = "live", i, bpf
+	c.captureLinkType = layers.LinkTypeEthernet
 	defer func() {
 		c.captureRunError = resultErr
 		finish()
 		c.cleanup(false)
-		resultErr = stdErrors.Join(resultErr, c.flowExportError, c.captureEvidenceError, c.artifactAnalysisError)
+		resultErr = c.liveCaptureResult(resultErr)
 	}()
+	if hooked, hookErr := c.replayLive(ctx); hooked {
+		return hookErr
+	}
 
-	// use raw socket to fetch packet on linux live mode
+	// use raw socket to fetch packet on linux live mode; LiveBufferBytes does not apply to it
 	handle, err := pcapgo.NewEthernetHandle(i)
 	if err != nil {
 		return err
@@ -73,9 +75,11 @@ func (c *Collector) CollectLive(i string, bpf string, ctx context.Context) (resu
 	defer interruptCapture(runCtx, ctx, func() { _ = handle.Close() })()
 
 	// initialize collector
-	if err := c.Init(); err != nil {
+	if err := c.initialize(true); err != nil {
 		return err
 	}
+	stopIdle := c.startConnectionScheduleIdleFlush()
+	defer close(stopIdle)
 
 	stopProgress := c.printProgressInterval()
 	stopPeriodicFlush := c.startPeriodicFlush()

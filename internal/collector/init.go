@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/encoder"
 	"github.com/dreadl0ck/netcap/internal/label/manager"
 
+	"github.com/gogo/protobuf/proto"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -20,6 +22,8 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder/stream"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/exploit"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/file"
+	httpstream "github.com/dreadl0ck/netcap/internal/decoder/stream/http"
+	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/service"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/software"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
@@ -29,6 +33,8 @@ import (
 	"github.com/dreadl0ck/netcap/internal/deviceprofile"
 	"github.com/dreadl0ck/netcap/internal/dnscontext"
 	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/exchange"
+	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/tlsdecrypt"
@@ -44,13 +50,38 @@ var (
 // Init sets up the collector and starts the configured number of workers
 // must be called prior to usage of the collector instance.
 func (c *Collector) Init() (err error) {
+	return c.initialize(false)
+}
+
+func (c *Collector) initialize(producer bool) (err error) {
 	c.lifecycleMu.Lock()
-	defer c.lifecycleMu.Unlock()
-	if c.lifecycleStopped {
-		return ErrStopped
+	if err := c.acquireLocked(); err != nil {
+		c.lifecycleMu.Unlock()
+		return err
 	}
+	defer func() {
+		rollback := err != nil && !c.producing
+		if rollback {
+			c.lifecycleStopped = true
+		}
+		c.lifecycleMu.Unlock()
+		// Producers must unregister before cleanup can join them.
+		if rollback {
+			c.cleanup(true)
+			err = errors.Join(err, c.captureEvidenceError, c.artifactAnalysisError)
+		}
+	}()
 	if c.initialized {
 		return nil
+	}
+	if c.producing && !producer {
+		return ErrCaptureActive
+	}
+	if err := c.validateConnectionSchedule(); err != nil {
+		return err
+	}
+	if err := c.validateObservationProfile(); err != nil {
+		return err
 	}
 	if _, err := decoderutils.SelectDecoders([]string(nil), c.config.DecoderConfig.IncludeDecoders, c.config.DecoderConfig.ExcludeDecoders, func(name string) string { return name }, packet.ErrInvalidDecoder); err != nil {
 		return fmt.Errorf("decoder selection: %w", err)
@@ -71,14 +102,22 @@ func (c *Collector) Init() (err error) {
 	if c.config.DecoderConfig.MaxAggregateStateBytes < 0 {
 		return fmt.Errorf("max-aggregate-state-bytes cannot be negative")
 	}
-	if c.config.DecoderConfig.LocalReassemblyPageLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedReassemblyBytes <= 0) {
-		return fmt.Errorf("local TCP page loss requires offline capture with a positive page budget and incremental HTTP disabled")
+	captured := c.captureKind == "file" || c.captureKind == "live"
+	if c.config.DecoderConfig.LocalReassemblyPageLoss && (!captured || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedReassemblyBytes <= 0) {
+		return fmt.Errorf("local TCP page loss requires offline or live capture with a positive page budget and incremental HTTP disabled")
 	}
-	if c.config.DecoderConfig.LocalRetainedPayloadLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPBytes <= 0) {
-		return fmt.Errorf("local TCP payload loss requires offline capture with a positive payload budget and incremental HTTP disabled")
+	if c.config.DecoderConfig.LocalRetainedPayloadLoss && (!captured || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPBytes <= 0) {
+		return fmt.Errorf("local TCP payload loss requires offline or live capture with a positive payload budget and incremental HTTP disabled")
 	}
 	if c.config.DecoderConfig.LocalCompletionStateLoss && (c.captureKind != "file" || c.config.DecoderConfig.IncrementalHTTP || c.config.DecoderConfig.MaxRetainedTCPStateBytes <= 0) {
 		return fmt.Errorf("local TCP completion state loss requires offline capture with a positive state budget and incremental HTTP disabled")
+	}
+	// Offline reads flush on every capture-time snapshot; bound the per-flush sync and
+	// commit marker replace by wall-clock time. Live capture keeps publishing every flush.
+	if c.captureKind == "file" {
+		netio.SetCommitInterval(time.Second)
+	} else {
+		netio.SetCommitInterval(0)
 	}
 	c.contextLocked()
 	c.streamStateBudget, err = core.NewStateBudget(c.config.DecoderConfig.MaxRetainedTCPStateBytes, c.runCancel)
@@ -88,7 +127,6 @@ func (c *Collector) Init() (err error) {
 	if !c.config.DecoderConfig.IncrementalHTTP && c.config.DecoderConfig.MaxRetainedTCPStateBytes == 0 {
 		c.streamStateBudget = nil
 	}
-	tcp.ConfigureIncrementalState(c.streamStateBudget, c.runCancel)
 	if c.config.DecoderConfig.LocalReassemblyPageLoss {
 		c.reassemblyPageBudget, err = reassembly.NewLocalPageBudget(c.config.DecoderConfig.MaxRetainedReassemblyBytes)
 	} else {
@@ -97,11 +135,9 @@ func (c *Collector) Init() (err error) {
 	if err != nil {
 		return err
 	}
-	if c.config.DecoderConfig.LocalRetainedPayloadLoss {
-		err = tcp.ConfigureLocalRetainedPayloadBudget(c.config.DecoderConfig.MaxRetainedTCPBytes)
-	} else {
-		err = tcp.ConfigureRetainedPayloadBudget(c.config.DecoderConfig.MaxRetainedTCPBytes, c.runCancel)
-	}
+	dc := c.config.DecoderConfig
+	options := reassembly.TCPSimpleFSMOptions{SupportMissingEstablishment: dc.AllowMissingInit}
+	c.tcpFactory, err = tcp.NewFactory(options, c.streamStateBudget, c.runCancel, dc.MaxRetainedTCPBytes, dc.LocalRetainedPayloadLoss)
 	if err != nil {
 		return err
 	}
@@ -110,8 +146,29 @@ func (c *Collector) Init() (err error) {
 		c.config.DecoderConfig.TLSSecrets = tlsdecrypt.NewSecrets()
 	}
 	c.config.DecoderConfig.PerfTracker = c.perfTracker
+	c.config.DecoderConfig.ExchangeRun = nil
+	if c.config.DecoderConfig.HTTPExchangeIDs {
+		c.config.DecoderConfig.ExchangeRun = exchange.New("capture-http")
+	}
+	// Snapshot schedules record capture chronology even without HTTP exchange IDs.
+	c.config.DecoderConfig.ConnectionRun = nil
+	if c.config.DecoderConfig.ExchangeRun == nil && (c.config.ConnectionSnapshotInterval > 0 || c.config.ConnectionSnapshotPackets > 0) {
+		c.config.DecoderConfig.ConnectionRun = exchange.New("capture-connection")
+	}
 	c.config.DecoderConfig.TorCertificates = new(torobserve.Index)
-	packet.SetConfig(c.config.DecoderConfig)
+	previousPacket := packet.SetConfig(dc)
+	previousEnricher, previousDNS, previousDebug := streamutils.DeviceEnricher, packet.LocalDNS, stream.Debug
+	decoderconfig.LockInstance()
+	previous := decoderconfig.Instance
+	decoderconfig.Instance = dc
+	decoderconfig.UnlockInstance()
+	c.restoreDecoders = func() {
+		decoderconfig.LockInstance()
+		decoderconfig.Instance = previous
+		decoderconfig.UnlockInstance()
+		packet.SetConfig(previousPacket)
+		streamutils.DeviceEnricher, packet.LocalDNS, stream.Debug = previousEnricher, previousDNS, previousDebug
+	}
 
 	// Wire up device enrichment callback for network discovery protocols
 	streamutils.DeviceEnricher = func(ip string, hostnames, deviceTypes, roles []string, os string) {
@@ -125,7 +182,6 @@ func (c *Collector) Init() (err error) {
 		}
 	}
 
-	decoderconfig.Instance = c.config.DecoderConfig
 	stream.Debug = c.config.DecoderConfig.Debug
 	if c.config.Labels != "" {
 		lm := manager.NewLabelManager(false, false, false, c.config.Scatter, c.config.ScatterDuration)
@@ -133,11 +189,6 @@ func (c *Collector) Init() (err error) {
 		lm.Debug = c.config.DecoderConfig.Debug
 		lm.Init(c.config.Labels)
 		c.config.DecoderConfig.LabelManager = lm
-	}
-
-	// create state machine options
-	tcp.StreamFactory.FSMOptions = reassembly.TCPSimpleFSMOptions{
-		SupportMissingEstablishment: c.config.DecoderConfig.AllowMissingInit,
 	}
 
 	// init logfile if necessary
@@ -163,15 +214,17 @@ func (c *Collector) Init() (err error) {
 
 	// Reset in-memory aggregates before choosing the new capture's storage backend.
 	c.config.DecoderConfig.AggregateStore = nil
-	packet.ResetConnections()
-	packet.ResetHosts()
-	packet.ResetDeviceProfiles()
-	service.ResetStore()
-	software.ResetCaches()
-	vulnerability.ResetVulnStore()
-	exploit.ResetExploitStore()
+	c.config.DecoderConfig.ProtocolRecordAccepted = nil
+	resetDecoderCaches()
+	var scratchDir string
+	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 || c.config.DecoderConfig.ProtocolEvidence {
+		scratchDir, err = aggregateScratchDirectory(c.config.DecoderConfig.AggregateScratchDir)
+		if err != nil {
+			return err
+		}
+	}
 	if c.config.DecoderConfig.MaxAggregateStateBytes > 0 {
-		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(c.config.DecoderConfig.Out, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
+		c.config.DecoderConfig.AggregateStore, err = aggregate.Open(scratchDir, c.config.DecoderConfig.MaxAggregateStateBytes, c.runCancel)
 		if err != nil {
 			return err
 		}
@@ -179,6 +232,20 @@ func (c *Collector) Init() (err error) {
 			if err != nil {
 				err = errors.Join(err, c.config.DecoderConfig.AggregateStore.Close())
 				c.config.DecoderConfig.AggregateStore = nil
+			}
+		}()
+	}
+	if c.config.DecoderConfig.ProtocolEvidence {
+		c.snapshots.protocolCounts, err = aggregate.Open(scratchDir, 8<<20, c.runCancel)
+		if err != nil {
+			return err
+		}
+		state := c.snapshots.protocolCounts
+		c.config.DecoderConfig.ProtocolRecordAccepted = func(m proto.Message) { countProtocolRecord(state, m) }
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, state.Close())
+				c.snapshots.protocolCounts = nil
 			}
 		}()
 	}
@@ -200,19 +267,19 @@ func (c *Collector) Init() (err error) {
 		c.printlnStdOut("loaded netcap databases from", resolvers.DataBaseFolderPath)
 	}
 
-	if c.config.ResolverConfig.LocalDNS {
-		packet.LocalDNS = true
-	}
+	packet.LocalDNS = c.config.ResolverConfig.LocalDNS
 
 	c.printStdOut("initializing decoders... ")
 	if err = c.initNetworkDetection(); err != nil {
 		return fmt.Errorf("network detection: %w", err)
 	}
-	if c.config.DNSResolutionContext {
+	numerical := c.config.DecoderConfig != nil && c.config.DecoderConfig.ObservationProfile == packet.ProfileNumerical
+	if c.config.DNSResolutionContext || numerical {
 		c.dnsContext = dnscontext.New()
 	} else {
 		c.dnsContext = nil
 	}
+	packet.SetDNSContextTracker(c.dnsContext)
 	c.netcapLog.Println("initializing decoders... ")
 
 	if c.config.DecoderConfig.ExportMetrics {
@@ -221,6 +288,7 @@ func (c *Collector) Init() (err error) {
 			if err != nil {
 				return fmt.Errorf("register decoder metrics %d: %w", i, err)
 			}
+			c.registeredMetrics = append(c.registeredMetrics, m)
 		}
 	}
 
@@ -235,6 +303,7 @@ func (c *Collector) Init() (err error) {
 		wg    sync.WaitGroup
 	)
 
+	c.config.DecoderConfig.InitFailures = &decoderconfig.DecoderInitFailures{}
 	wg.Add(4)
 	var initErrors [4]error
 	abstractReady := make(chan struct{})
@@ -289,6 +358,9 @@ func (c *Collector) Init() (err error) {
 	if err = errors.Join(append(initErrors[:], unknownErr, packetErrorsErr)...); err != nil {
 		return fmt.Errorf("initialize decoders: %w", err)
 	}
+	if err = c.bindConnectionSchedule(); err != nil {
+		return err
+	}
 	if err = c.persistServiceSignatures(); err != nil {
 		return fmt.Errorf("record service signature inventory: %w", err)
 	}
@@ -324,4 +396,53 @@ func (c *Collector) Init() (err error) {
 	}
 
 	return nil
+}
+
+func resetDecoderCaches() {
+	packet.ResetConnections()
+	packet.ResetHosts()
+	packet.ResetDeviceProfiles()
+	service.ResetStore()
+	service.ResetProbeEnums()
+	httpstream.ResetHTTPStore()
+	streamutils.ResetStats()
+	software.ResetCaches()
+	secret.ResetSecretStore()
+	vulnerability.ResetVulnStore()
+	exploit.ResetExploitStore()
+}
+
+func (c *Collector) releaseDecoders() {
+	for _, metric := range c.registeredMetrics {
+		prometheus.Unregister(metric)
+	}
+	c.registeredMetrics = nil
+	if c.restoreDecoders != nil {
+		defer c.restoreDecoders()
+		c.restoreDecoders = nil
+	}
+	if c.config.ReleaseCaches && c.initialized {
+		resetDecoderCaches()
+		if c.config.DPI && dpi.HasDPISupport() {
+			dpi.Reset(c.config.DPIModules)
+		}
+	}
+}
+
+// aggregateScratchDirectory returns the directory for private aggregate SQLite
+// files. An empty configured path selects the process temporary directory so
+// spill traffic stays off the capture output volume.
+func aggregateScratchDirectory(configured string) (string, error) {
+	dir := configured
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("aggregate scratch directory: %w", err)
+	}
+	if err = os.MkdirAll(absolute, 0o700); err != nil {
+		return "", fmt.Errorf("create aggregate scratch directory: %w", err)
+	}
+	return absolute, nil
 }

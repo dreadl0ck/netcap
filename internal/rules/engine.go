@@ -73,6 +73,10 @@ type Engine struct {
 	// dedupe holds dedupe_by keys per rule.
 	dedupe  map[string]*dedupeState
 	ordered *OrderedStream
+	// held keeps count_suppressed alerts during replay (holdSuppressed).
+	held           map[string]*heldAlert
+	heldSeq        uint64
+	holdSuppressed bool
 
 	// Performance tracking
 	perfTracker *performance.Tracker
@@ -154,6 +158,18 @@ func NewEngine(rulesPath string, alertWriter AlertWriter) (*Engine, error) {
 	if alertWriter == nil {
 		return nil, fmt.Errorf("alert writer cannot be nil")
 	}
+	config, err := LoadConfig(rulesPath)
+	if err != nil {
+		return nil, err
+	}
+	return NewEngineFromConfig(config, alertWriter)
+}
+
+// LoadConfig loads and migrates a saved rule pack, or selects the embedded pack.
+func LoadConfig(rulesPath string) (*Config, error) {
+	if rulesPath == "embedded" {
+		return LoadEmbeddedRules()
+	}
 
 	// Check if path is a directory or file
 	info, err := os.Stat(rulesPath)
@@ -182,7 +198,7 @@ func NewEngine(rulesPath string, alertWriter AlertWriter) (*Engine, error) {
 		}
 	}
 
-	return NewEngineFromConfig(config, alertWriter)
+	return config, nil
 }
 
 // NewEngineFromConfig creates a new rules engine from an existing configuration.
@@ -362,6 +378,8 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 		}
 		alertGenerated := false
 		var hit *thresholdHit
+		var dedupeKey string
+		var duplicate bool
 
 		// Ordered correlation gate. This runs for every record of the rule's
 		// type, not only matching ones: the earlier record of a sequence
@@ -402,8 +420,11 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				if len(rule.DedupeBy) > 0 && e.ruleDuplicate(rule, record) {
-					continue
+				if len(rule.DedupeBy) > 0 {
+					if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+						e.mergeHeld(rule, dedupeKey, record, hit)
+						continue
+					}
 				}
 			} else if rule.Threshold > 1 {
 				// Check threshold - if rule has threshold > 1, track matches
@@ -426,12 +447,18 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 					}
 					continue
 				}
-				// For threshold-based rules, skip deduplication since the threshold
-				// itself provides rate limiting. The threshold tracker already ensures
-				// we don't alert too frequently, and we want to alert each time the
-				// threshold is reached (not just once per dedup window).
+				if len(rule.DedupeBy) > 0 {
+					if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+						e.mergeHeld(rule, dedupeKey, record, hit)
+						if e.perfTracker != nil {
+							e.perfTracker.RecordRuleExecution(rule.Name, time.Since(ruleStart), true, false)
+						}
+						continue
+					}
+				}
 			} else if len(rule.DedupeBy) > 0 {
-				if e.ruleDuplicate(rule, record) {
+				if duplicate, dedupeKey = e.ruleDedupe(rule, record, scope); duplicate {
+					e.mergeHeld(rule, dedupeKey, record, hit)
 					matched = true
 					alertGenerated = false
 					if e.perfTracker != nil {
@@ -473,12 +500,20 @@ func (e *Engine) EvaluateScoped(scope string, record types.AuditRecord) (int, er
 			if len(contributors) > 0 {
 				alert.Notes = joinEvidence(scope, contributors)
 			}
-			err = e.alertWriter.WriteAlert(alert)
-			if err != nil {
-				return alertCount, fmt.Errorf("error writing alert: %w", err)
+			alert.Response = responseIntent(rule, record)
+			if e.holdSuppressed && rule.CountSuppressed && dedupeKey != "" {
+				written, err := e.hold(rule, dedupeKey, record, hit, alert)
+				alertCount += written
+				if err != nil {
+					return alertCount, fmt.Errorf("error writing alert: %w", err)
+				}
+			} else {
+				err = e.alertWriter.WriteAlert(alert)
+				if err != nil {
+					return alertCount, fmt.Errorf("error writing alert: %w", err)
+				}
+				alertCount++
 			}
-
-			alertCount++
 			alertGenerated = true
 
 			// Execute response actions
@@ -835,10 +870,15 @@ func (e *Engine) Close() error {
 // Finalize drains capture-time records before the owner publishes readiness.
 // It is idempotent and leaves the alert writer open for coordinated teardown.
 func (e *Engine) Finalize() (int, error) {
+	n := 0
 	if e.ordered != nil {
-		return e.ordered.Finish()
+		var err error
+		if n, err = e.ordered.Finish(); err != nil {
+			return n, err
+		}
 	}
-	return 0, nil
+	written, err := e.flushHeld()
+	return n + written, err
 }
 
 // CaptureTimeEnabled reports whether this engine owns a single scoped timeline.
@@ -848,6 +888,11 @@ func (e *Engine) CaptureTimeEnabled() bool { return e.ordered != nil }
 func (e *Engine) executeResponseActions(rule *Rule, record types.AuditRecord, alert *types.Alert) {
 	for _, action := range rule.Actions {
 		if !action.IsEnabled() {
+			continue
+		}
+
+		// Without a firewall manager the alert's Response records the intent.
+		if (action.Type == "iptables_block" || action.Type == "iptables_reject") && e.GetFirewallManager() == nil {
 			continue
 		}
 
@@ -895,36 +940,11 @@ func (e *Engine) executeIPTablesBlock(action *ResponseAction, record types.Audit
 		return fmt.Errorf("firewall manager not configured")
 	}
 
-	// Determine target IP
-	target := "source"
-	if t, ok := action.Config["target"].(string); ok {
-		target = t
-	}
-
-	var ip string
-	if target == "source" || target == "src" {
-		ip = record.Src()
-	} else {
-		ip = record.Dst()
-	}
-
+	target, ip := actionTarget(action, record)
 	if ip == "" {
 		return fmt.Errorf("could not determine IP to block from record")
 	}
-
-	// Get duration (handle string, int, and float64 from YAML parsing)
-	duration := 30 * time.Minute
-	if d, ok := action.Config["duration"].(string); ok {
-		if parsed, err := time.ParseDuration(d); err == nil {
-			duration = parsed
-		}
-	} else if d, ok := action.Config["duration"].(int); ok {
-		// Assume minutes if just an integer
-		duration = time.Duration(d) * time.Minute
-	} else if d, ok := action.Config["duration"].(float64); ok {
-		// YAML often parses numbers as float64
-		duration = time.Duration(d) * time.Minute
-	}
+	duration := actionDuration(action)
 
 	// Build block config
 	blockConfig := &firewall.BlockConfig{
@@ -947,6 +967,53 @@ func (e *Engine) executeIPTablesBlock(action *ResponseAction, record types.Audit
 	return nil
 }
 
+// actionTarget resolves the action's target (default source) and its IP.
+func actionTarget(action *ResponseAction, record types.AuditRecord) (string, string) {
+	target := "source"
+	if t, ok := action.Config["target"].(string); ok {
+		target = t
+	}
+	if target == "source" || target == "src" {
+		return target, record.Src()
+	}
+	return target, record.Dst()
+}
+
+// actionDuration reads a duration string, or a YAML number of minutes; default 30m.
+func actionDuration(action *ResponseAction) time.Duration {
+	switch d := action.Config["duration"].(type) {
+	case string:
+		if parsed, err := time.ParseDuration(d); err == nil {
+			return parsed
+		}
+	case int:
+		return time.Duration(d) * time.Minute
+	case float64:
+		return time.Duration(d) * time.Minute
+	}
+	return 30 * time.Minute
+}
+
+// responseIntent describes the first enabled block or reject action.
+func responseIntent(rule *Rule, record types.AuditRecord) *types.AlertResponse {
+	for _, action := range rule.Actions {
+		if !action.IsEnabled() || action.Type != "iptables_block" && action.Type != "iptables_reject" {
+			continue
+		}
+		target, ip := actionTarget(action, record)
+		side := "src"
+		if target != "source" && target != "src" {
+			side = "dst"
+		}
+		kind := "block"
+		if action.Type == "iptables_reject" {
+			kind = "reject"
+		}
+		return &types.AlertResponse{Kind: kind, Target: side, IP: ip, DurationSeconds: int64(actionDuration(action) / time.Second), Rule: rule.Name}
+	}
+	return nil
+}
+
 // executeIPTablesReject rejects traffic with an ICMP response.
 func (e *Engine) executeIPTablesReject(action *ResponseAction, record types.AuditRecord, alert *types.Alert) error {
 	// Get firewall manager with proper locking
@@ -955,34 +1022,11 @@ func (e *Engine) executeIPTablesReject(action *ResponseAction, record types.Audi
 		return fmt.Errorf("firewall manager not configured")
 	}
 
-	// Same as block but with REJECT action
-	target := "source"
-	if t, ok := action.Config["target"].(string); ok {
-		target = t
-	}
-
-	var ip string
-	if target == "source" || target == "src" {
-		ip = record.Src()
-	} else {
-		ip = record.Dst()
-	}
-
+	target, ip := actionTarget(action, record)
 	if ip == "" {
 		return fmt.Errorf("could not determine IP to reject from record")
 	}
-
-	// Get duration (handle string, int, and float64 from YAML parsing)
-	duration := 30 * time.Minute
-	if d, ok := action.Config["duration"].(string); ok {
-		if parsed, err := time.ParseDuration(d); err == nil {
-			duration = parsed
-		}
-	} else if d, ok := action.Config["duration"].(int); ok {
-		duration = time.Duration(d) * time.Minute
-	} else if d, ok := action.Config["duration"].(float64); ok {
-		duration = time.Duration(d) * time.Minute
-	}
+	duration := actionDuration(action)
 
 	blockConfig := &firewall.BlockConfig{
 		Target:   target,

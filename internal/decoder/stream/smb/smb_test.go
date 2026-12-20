@@ -22,6 +22,10 @@ package smb
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +83,24 @@ func TestGetSMB1CommandName(t *testing.T) {
 		{SMB1_COM_CLOSE, "CLOSE"},
 		{SMB1_COM_DELETE, "DELETE"},
 		{SMB1_COM_RENAME, "RENAME"},
+		// Seen unnamed on the smbtorture capture before the table was completed.
+		{0x81, "SEARCH"},
+		{0x22, "SET_INFORMATION2"},
+		{0x23, "QUERY_INFORMATION2"},
+		{0x82, "FIND"},
+		{0x83, "FIND_UNIQUE"},
+		{0x80, "QUERY_INFORMATION_DISK"},
+		{0x84, "FIND_CLOSE"},
+		{0xC2, "CLOSE_PRINT_FILE"},
+		// Codes MS-CIFS reserves or never assigned stay unnamed.
+		{0x15, "UNKNOWN(0x15)"},
+		{0x36, "UNKNOWN(0x36)"},
+		{0x60, "UNKNOWN(0x60)"},
+		{0x7F, "UNKNOWN(0x7F)"},
+		{0xA3, "UNKNOWN(0xA3)"},
+		{0xD0, "UNKNOWN(0xD0)"},
+		{0xD7, "UNKNOWN(0xD7)"},
+		{0xFE, "UNKNOWN(0xFE)"},
 		{0xFF, "UNKNOWN(0xFF)"},
 	}
 
@@ -89,6 +111,59 @@ func TestGetSMB1CommandName(t *testing.T) {
 				t.Errorf("Expected %s, got %s", tt.expected, result)
 			}
 		})
+	}
+}
+
+// Every SMB1_COM_* constant must resolve to its own name, so a code added to
+// the constant block cannot silently show up as UNKNOWN in the Command column.
+func TestEverySMB1CommandConstantIsNamed(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "smb_reader.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse smb_reader.go: %v", err)
+	}
+
+	checked := 0
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value := spec.(*ast.ValueSpec)
+			for i, name := range value.Names {
+				suffix, ok := strings.CutPrefix(name.Name, "SMB1_COM_")
+				if !ok {
+					continue
+				}
+				lit, ok := value.Values[i].(*ast.BasicLit)
+				if !ok {
+					t.Fatalf("%s: expected a literal, got %T", name.Name, value.Values[i])
+				}
+				code, err := strconv.ParseUint(lit.Value, 0, 8)
+				if err != nil {
+					t.Fatalf("%s: %v", name.Name, err)
+				}
+				if got := getSMB1CommandName(uint8(code)); got != suffix {
+					t.Errorf("%s (0x%02X) is named %q, want %q", name.Name, code, got, suffix)
+				}
+				checked++
+			}
+		}
+	}
+	if checked != 73 {
+		t.Fatalf("checked %d SMB1 command constants, want 73; update this count with the constant block", checked)
+	}
+}
+
+// The DoublePulsar and MS17-010 rules match on these names; they must not move.
+func TestSMB1CommandNamesUsedByRulesAreStable(t *testing.T) {
+	for cmd, want := range map[uint8]string{
+		SMB1_COM_TRANSACTION:  "TRANSACTION",
+		SMB1_COM_TRANSACTION2: "TRANSACTION2",
+	} {
+		if got := getSMB1CommandName(cmd); got != want {
+			t.Errorf("command 0x%02X is %q, want %q", cmd, got, want)
+		}
 	}
 }
 

@@ -72,7 +72,7 @@ export default function DashboardViewTabs({
     <Box sx={{
       border: '1px solid',
       borderColor: 'divider',
-      borderRadius: 2.5,
+      borderRadius: '10px',
       mb: 3,
       px: 1,
       backgroundColor: 'background.paper',

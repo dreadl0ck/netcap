@@ -131,11 +131,9 @@ export default function RuleSetsPage() {
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
-                    transition: 'all 0.2s',
+                    transition: 'background-color 150ms ease, border-color 150ms ease, color 150ms ease',
                     cursor: 'pointer',
                     '&:hover': {
-                      boxShadow: 4,
-                      transform: 'translateY(-2px)',
                     },
                     minHeight: '200px',
                   }}><CardContent sx={{ 

@@ -1,0 +1,46 @@
+{
+ "id": "multi-capture-correlation",
+ "name": "Correlate one server name across two captures",
+ "group": "advanced",
+ "goal": "In a new investigation named qa-updates, add the staged dns-retries.pcap and tls-hello.pcap. In each capture attach one note to the record or connection that shows updates.packetlab.test, using the two declared note titles, then filter the notebook by each capture in turn.",
+ "expected": "Both captures are listed in qa-updates. dns-retries.pcap resolved updates.packetlab.test to 203.0.113.20 in 12 ms with one transmission; tls-hello.pcap sent a ClientHello with SNI updates.packetlab.test and ALPN http/1.1 to 203.0.113.20:443. Filtering by dns-retries.pcap shows only 'DNS answer updates.packetlab.test 203.0.113.20'; by tls-hello.pcap only 'TLS SNI updates.packetlab.test 203.0.113.20'; all captures shows both (2 notes).",
+ "severity": "medium",
+ "platforms": [
+  "darwin",
+  "linux",
+  "windows"
+ ],
+ "runs": {
+  "darwin": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-updates",
+    "DNS answer updates.packetlab.test 203.0.113.20",
+    "TLS SNI updates.packetlab.test 203.0.113.20"
+   ]
+  },
+  "linux": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-updates",
+    "DNS answer updates.packetlab.test 203.0.113.20",
+    "TLS SNI updates.packetlab.test 203.0.113.20"
+   ]
+  },
+  "windows": {
+   "mode": "agent",
+   "state": "draft",
+   "environment": "offline_desktop",
+   "text_inputs": [
+    "qa-updates",
+    "DNS answer updates.packetlab.test 203.0.113.20",
+    "TLS SNI updates.packetlab.test 203.0.113.20"
+   ]
+  }
+ },
+ "prerequisites": "Staged synthetic offline test data only: arp, dhcp, dns-retries, http-file and tls-hello .pcap at the top level; detections/ beacon, scan, dga, cleartext and benign .pcap; case/helpdesk-ticket.md. Leave live interfaces, uploads, external lookups, enrichment, Wireshark handoff, packet injection and firewall off."
+}

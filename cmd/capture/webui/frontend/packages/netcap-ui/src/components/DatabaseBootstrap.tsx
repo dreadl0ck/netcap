@@ -117,8 +117,10 @@ export default function DatabaseBootstrap({ startupDelayMs = 1500 }: DatabaseBoo
   const refreshStatus = useCallback(async () => {
     try {
       const next = await api.getDatabaseStatus();
-      setStatus(next);
-      if (next) setDownload(next.download);
+      // A reply without the expected shape is treated like no endpoint.
+      const usable = next && typeof next.satisfied === 'boolean' && Array.isArray(next.missing) ? next : null;
+      setStatus(usable);
+      if (usable) setDownload(usable.download);
     } catch (err) {
       // A backend without this endpoint, or one still starting, is not an
       // error worth interrupting anyone over. The prompt simply stays hidden.

@@ -57,6 +57,7 @@ func (d *dnp3Reader) Decode() {
 	}
 
 	d.frameConversation(func(msg *types.DNP3) {
+		msg.Evidence = d.conversation.ProtocolEvidence()
 		if err := Decoder.Writer.Write(msg); err != nil {
 			dnp3Log.Error("failed to write DNP3 record", zap.Error(err))
 

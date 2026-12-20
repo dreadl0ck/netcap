@@ -106,7 +106,10 @@ export default function ChartConfigDialog({ open, initial, availableAuditTypes, 
 
   const sortedAuditTypes = useMemo(() => [...availableAuditTypes].sort((a, b) => a.localeCompare(b)), [availableAuditTypes]);
 
-  const canSubmit = title.trim() && auditType && field && chartType;
+  const hostChart = chartType === 'matrix' || chartType === 'chord';
+  const numeric = fields.find(f => f.name === field)?.type.startsWith('numeric');
+  const canSubmit = title.trim() && auditType && field && chartType &&
+    (!hostChart || auditType === 'Connection') && (!['beeswarm','jitter'].includes(chartType) || numeric);
 
   const handleSubmit = () => {
     if (!canSubmit) return;
@@ -136,23 +139,29 @@ export default function ChartConfigDialog({ open, initial, availableAuditTypes, 
             minRows={2}
             maxRows={4} /><FormControl fullWidth required><InputLabel>{i18nText("ui:m_8967f6bff900534033ae")}</InputLabel><Select value={auditType}
               label={i18nText("ui:m_8967f6bff900534033ae")}
-              onChange={(e: SelectChangeEvent) => setAuditType(e.target.value)}>{sortedAuditTypes.length === 0 && (
+              onChange={(e: SelectChangeEvent) => {setAuditType(e.target.value); if(hostChart)setChartType('line');}}>{sortedAuditTypes.length === 0 && (
                 <MenuItem value="" disabled>
                   {i18nText("ui:m_a6b64afbfd016bdbdc6a")}
                 </MenuItem>
               )}{sortedAuditTypes.map((t) => (
                 <MenuItem key={t} value={t}>{t}</MenuItem>
               ))}</Select></FormControl><FormControl fullWidth required disabled={!auditType || fieldsLoading}><InputLabel>{i18nText("ui:m_3f7b74092bb8729b554f")}</InputLabel><Select value={field}
-              label={i18nText("ui:m_3f7b74092bb8729b554f")}
+              disabled={hostChart || !auditType || fieldsLoading} label={i18nText("ui:m_3f7b74092bb8729b554f")}
               onChange={(e: SelectChangeEvent) => setField(e.target.value)}
               endAdornment={fieldsLoading ? <CircularProgress size={18} sx={{ mr: 4 }} /> : undefined}>{fields.map((f) => (
                 <MenuItem key={f.name} value={f.name}>{fieldLabel(f.name, auditType)}<Typography component="span" sx={{ ml: 1, color: 'text.secondary' }}>({metadataText(f, 'type')})</Typography></MenuItem>
               ))}</Select></FormControl>{i18nRenderText(fieldsError) && <Alert severity="warning">{i18nRenderText(fieldsError)}</Alert>}<FormControl fullWidth required><InputLabel>{i18nText("ui:m_79c0705a0b89e49733cb")}</InputLabel><Select value={chartType}
               label={i18nText("ui:m_79c0705a0b89e49733cb")}
-              onChange={(e: SelectChangeEvent) => setChartType(e.target.value)}>{CHART_TYPES.map((c) => (
-                <MenuItem key={c.value} value={c.value}>{translate(c.label)}</MenuItem>
+              onChange={(e: SelectChangeEvent) => {
+                setChartType(e.target.value);
+                if (['matrix','chord'].includes(e.target.value)) {
+                  setAuditType('Connection'); setField('SrcIP'); setIntervalStr('');
+                }
+              }}>{CHART_TYPES.map((c) => (
+                <MenuItem key={c.value} value={c.value} disabled={['beeswarm','jitter'].includes(c.value) && !numeric}>{translate(c.label)}</MenuItem>
               ))}</Select></FormControl><TextField label={i18nText("ui:m_2258d011a9eca19fd546")}
             value={interval}
+            disabled={hostChart}
             onChange={(e) => setIntervalStr(e.target.value)}
             fullWidth /><TextField label={i18nText("ui:m_eaccbfb766ad1bd6626e")}
             type="number"

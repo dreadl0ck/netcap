@@ -46,7 +46,7 @@ import {
   Typography,
   type SelectChangeEvent,
 } from '@mui/material';
-import { CheckCircle as CheckCircleIcon, Visibility as VisibilityIcon, HourglassEmpty as HourglassEmptyIcon, Error as ErrorIcon, Share as ShareIcon, Description as DescriptionIcon, BubbleChart as VisualizeIcon, Report as ReportIcon, BugReport as BugReportIcon, Download as DownloadIcon, Notifications as NotificationsIcon, Refresh as RefreshIcon, Close as CloseIcon } from '@mui/icons-material';
+import { CheckCircle as CheckCircleIcon, Visibility as VisibilityIcon, HourglassEmpty as HourglassEmptyIcon, Error as ErrorIcon, Share as ShareIcon, Description as DescriptionIcon, BubbleChart as VisualizeIcon, Report as ReportIcon, BugReport as BugReportIcon, Download as DownloadIcon, Notifications as NotificationsIcon, Refresh as RefreshIcon, Close as CloseIcon, FiberManualRecord as LiveIcon, Stop as StopIcon } from '@mui/icons-material';
 import { useNetcapRouter, useNetcapApi, useIsMobile } from '../hooks';
 import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
@@ -59,6 +59,8 @@ import { parseSearchQuery, matchesSingleValue } from '../lib/tableSearch';
 import ReportIssueDialog from '../components/ReportIssueDialog';
 import SearchInput from '../components/SearchInput';
 import ReproductionDownload from '../components/ReproductionDownload';
+import { setCaptureScope } from '../lib/captureSelection';
+import { LIVE_REFRESH_MS, captureLabel, formatPacketRate, liveCoverageText, livePartsByInput, liveStopId } from '../lib/liveCapture';
 import { translate as i18nText, renderText as i18nRenderText, richText as i18nRichText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
 import { translate, message, displayError } from "../lib/i18n";
@@ -85,17 +87,12 @@ interface ProgressEntry {
   errorMessage?: string;
 }
 
-/** Pulsing red halo marking the button that explains a failed analysis. */
+/** Marks the button that explains a failed analysis. */
 const errorGlowSx = {
-  animation: 'glow-red 2s ease-in-out infinite',
-  '@keyframes glow-red': {
-    '0%, 100%': {
-      boxShadow: '0 0 5px rgba(244, 67, 54, 0.5)',
-    },
-    '50%': {
-      boxShadow: '0 0 20px rgba(244, 67, 54, 1), 0 0 30px rgba(244, 67, 54, 0.8)',
-    },
-  },
+  color: 'error.main',
+  border: '1px solid',
+  borderColor: 'error.main',
+  borderRadius: '8px',
 } as const;
 
 export default function PCAPs() {
@@ -129,6 +126,42 @@ export default function PCAPs() {
   const [selectionStart, setSelectionStart] = useState('');
   const [selectionEnd, setSelectionEnd] = useState('');
   const [reanalysisError, setReanalysisError] = useState<UIMessageText>('');
+  const [stoppingLive, setStoppingLive] = useState<string | null>(null);
+  const hasLive = !!files?.some(f => f.live);
+  const { data: liveListing, mutate: mutateLive } = useSWR(hasLive ? 'liveCaptures' : null, () => api.getLiveCaptures(), { refreshInterval: LIVE_REFRESH_MS });
+  const liveParts = livePartsByInput(liveListing);
+
+  const handleStopLive = async (file: FileInfo) => {
+    setStoppingLive(file.path);
+    try {
+      await api.stopLiveCapture(liveStopId(file));
+      await Promise.all([mutate(), mutateLive()]);
+    } catch (err) {
+      setReanalysisError(translate("ui:m_2f80dbcc46c5ae289dfc", { arg0: err instanceof Error ? errorText(err) : String(err) }));
+    } finally {
+      setStoppingLive(null);
+    }
+  };
+
+  // Live parts: rate, drops and coverage beside the name; no progress bar.
+  const liveDetails = (file: FileInfo) => {
+    const part = liveParts.get(file.path);
+    const coverage = liveCoverageText(part);
+    return <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
+      <Chip size="small" color="error" variant="outlined" icon={<LiveIcon sx={{ fontSize: '0.7rem' }} />} label={i18nText("ui:m_4bc58e511a5e351cbb30")} sx={{ height: 20, fontSize: '0.7rem' }} />
+      {part && <Typography variant="caption" color="text.secondary">{formatPacketRate(part.pps)}</Typography>}
+      {part?.drops !== undefined && <Typography variant="caption" color={part.drops > 0 ? 'warning.main' : 'text.secondary'}>{i18nText("ui:m_b2dfada6dfcede7a3af8", { arg0: part.drops })}</Typography>}
+      {coverage && <Typography variant="caption" color="warning.main">{coverage}</Typography>}
+    </Box>;
+  };
+  const liveStopButton = (file: FileInfo) => {
+    const stopping = stoppingLive === file.path || !!liveParts.get(file.path)?.stopping;
+    return <Button size="small" color="error" variant="outlined" startIcon={stopping ? <CircularProgress size={14} /> : <StopIcon />}
+      aria-label={i18nText("ui:m_9e8945cd4afdbae59e15", { arg0: file.captureInterface || file.name })}
+      disabled={stopping} onClick={(event) => { event.stopPropagation(); void handleStopLive(file); }}>
+      {stopping ? i18nText("ui:m_b256de0bc8a97f44d7e8") : i18nText("ui:m_5a7c1c8ab45ed3015c50")}
+    </Button>;
+  };
   
   // Listen for directory changes and refresh input files
   useEffect(() => {
@@ -148,7 +181,7 @@ export default function PCAPs() {
     }
 
     // Find files that are being processed (not completed and no error)
-    const processingFiles = files.filter(f => !f.isCompleted && !f.error);
+    const processingFiles = files.filter(f => !f.isCompleted && !f.error && !f.live);
     
     if (processingFiles.length === 0) {
       return;
@@ -206,10 +239,14 @@ export default function PCAPs() {
     };
   }, [files, mutate]);
 
+  // Opening one capture from this list leaves an All/custom selection.
+  const focusSingleCapture = () => setCaptureScope({ mode: 'single', ids: [] }, { persistLocal: !status?.isServiceMode });
+
   const handleSelectFile = async (file: string) => {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -238,6 +275,7 @@ export default function PCAPs() {
     if (!parent) return;
     try {
       await api.setActiveDirectory(parent.path);
+      focusSingleCapture();
       await mutateStatus();
       window.dispatchEvent(new CustomEvent('directory-changed'));
     } catch (err) {
@@ -249,6 +287,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -269,6 +308,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -300,6 +340,7 @@ export default function PCAPs() {
     setActivating(file);
     try {
       const result = await api.setActiveDirectory(file);
+      focusSingleCapture();
       console.log('Directory changed to:', result.outputDir);
       await mutateStatus(); // Refresh status
       
@@ -531,16 +572,13 @@ export default function PCAPs() {
               setPage(0); // Reset to first page when search changes
             }}
             placeholder={i18nText("ui:m_4367aaf9784d294dffb8")}
-            learnHint={translate("ui:m_35a0e86cb2569ada8e20")}
+            learnHint={translate("ui:m_797541c9fcaea160befe")}
             sx={{ maxWidth: { xs: '100%', sm: 600 }, width: '100%' }} /></Box><Box display="flex" gap={{ xs: 1, sm: 2 }} alignItems="center" mb={2} flexWrap="wrap"><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_f321f4ba6e9740da7f60", { arg0: sortedFiles.length, arg1: files?.length || 0, arg2: searchQuery && i18nText("ui:m_13d214056478beb08303") })}
-          </Typography><Chip label={isMultiFile || status?.isServiceMode ? i18nText("ui:m_756494c0998a5b13f26b") : i18nText("ui:m_5a0e67cc698690f0f4e2")}
-            color="primary" 
-            size="small" 
-            variant="outlined" />{sortedFiles.length > 10 && (
+          </Typography>{sortedFiles.length > 10 && (
             <Box display="flex" alignItems="center" gap={1} ml="auto"><Typography variant="body2" color="text.secondary">
                 {i18nText("ui:m_95a1150c2dd17b35d3b2")}
-              </Typography><FormControl size="small" variant="outlined"><Select data-learn={i18nText("ui:m_b13f9f64981c29c84dfe")}
+              </Typography><FormControl size="small" variant="outlined"><Select
                   value={rowsPerPage}
                   onChange={handleChangeRowsPerPageSelect}
                   sx={{ minWidth: 80 }}><MenuItem value={10}>10</MenuItem><MenuItem value={25}>25</MenuItem><MenuItem value={50}>50</MenuItem><MenuItem value={100}>100</MenuItem><MenuItem value={sortedFiles.length}>{i18nText("ui:m_ed51cc5c39b7605ac39e")}</MenuItem></Select></FormControl></Box>
@@ -553,7 +591,7 @@ export default function PCAPs() {
             onRowsPerPageChange={handleChangeRowsPerPageTable}
             rowsPerPageOptions={[10, 25, 50, 100]}
             onCardClick={(file) => {
-              if ((isMultiFile || status?.isServiceMode) && file.isCompleted) {
+              if (file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) {
                 handleSelectFile(file.path);
               }
             }}
@@ -574,14 +612,17 @@ export default function PCAPs() {
                       <TableRow key={file.path}
                         sx={{
                           backgroundColor: isActive(file.path) ? 'action.selected' : 'inherit',
-                          opacity: file.isCompleted ? 1 : 0.6,
-                          '&:hover': ((isMultiFile || status?.isServiceMode) && file.isCompleted) ? { backgroundColor: 'action.hover', cursor: 'pointer' } : {}
+                          opacity: file.isCompleted || file.live ? 1 : 0.6,
+                          '&:hover': (file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) ? { backgroundColor: 'action.hover', cursor: 'pointer' } : {}
                         }}
-                        onClick={((isMultiFile || status?.isServiceMode) && file.isCompleted) ? event => {
+                        data-live={file.live ? 'true' : undefined}
+                        onClick={(file.live || ((isMultiFile || status?.isServiceMode) && file.isCompleted)) ? event => {
                           if (event.target instanceof Element && event.target.closest("button, a, [role=\"button\"]")) return;
                           handleSelectFile(file.path);
                         } : undefined}><TableCell><Box display="flex" alignItems="center" gap={1}>{file.error ? (
                             <Tooltip title={i18nText("ui:m_d47fa33706b87799ca0e", { arg0: file.error })}><ErrorIcon color="error" fontSize="small" /></Tooltip>
+                          ) : file.live ? (
+                            <LiveIcon color="error" fontSize="small" />
                           ) : isActive(file.path) && file.isCompleted ? (
                             <CheckCircleIcon color="success" fontSize="small" />
                           ) : !file.isCompleted ? (
@@ -592,7 +633,7 @@ export default function PCAPs() {
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap'
-                              }}>{file.name}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption" sx={{ overflowWrap: 'anywhere' }}>{selectionLabel(file)}</Typography>}{!file.isCompleted && !file.error && (
+                              }}>{captureLabel(file)}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption" sx={{ overflowWrap: 'anywhere' }}>{selectionLabel(file)}</Typography>}{!file.isCompleted && !file.error && !file.live && (
                                 <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>{progressData[file.path]?.percent > 0 ? `(${formatNumber(progressData[file.path].percent, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })}%)` : i18nText("ui:m_6f3d643cb3020fb47d7e")}</Typography>
                               )}{file.error && (
                                 <Typography component="span" variant="caption" color="error" sx={{ ml: 1 }}>
@@ -606,7 +647,7 @@ export default function PCAPs() {
                               * seconds, so a determinate bar pinned at 0 was
                               * the whole feedback a short capture ever gave,
                               * and it is indistinguishable from a stall.
-                              */}{!file.isCompleted && !file.error && (
+                              */}{file.live && liveDetails(file)}{!file.isCompleted && !file.error && !file.live && (
                               <Box sx={{ mt: 0.5, width: '100%', maxWidth: 300 }}><LinearProgress variant={progressData[file.path]?.percent > 0 ? 'determinate' : 'indeterminate'}
                                   value={progressData[file.path]?.percent ?? 0}
                                   sx={{ height: 4, borderRadius: 1 }} />{progressData[file.path]?.message && (
@@ -629,9 +670,10 @@ export default function PCAPs() {
                           ) : (
                             <Typography variant="body2" color="text.secondary">-
                             </Typography>
-                          )}</TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box display="flex" justifyContent="flex-end" gap={1}><Tooltip title={file.error ? i18nText("ui:m_175cd4d3d587257ef916") : !file.isCompleted ? i18nText("ui:m_0447e249f8b47ede30a7") : isActive(file.path) ? i18nText("ui:m_d8b333a7d09371ab7120") : i18nText("ui:m_15a0f28508ec275a3deb")}><span><IconButton size="small"
+                          )}</TableCell><TableCell align="right" onClick={(e) => e.stopPropagation()}><Box display="flex" justifyContent="flex-end" gap={1}>{file.live && liveStopButton(file)}<Tooltip title={file.live ? i18nText("ui:m_41778215f0fe2ad08aac") : file.error ? i18nText("ui:m_175cd4d3d587257ef916") : !file.isCompleted ? i18nText("ui:m_0447e249f8b47ede30a7") : isActive(file.path) ? i18nText("ui:m_d8b333a7d09371ab7120") : i18nText("ui:m_15a0f28508ec275a3deb")}><span><IconButton size="small"
+                                  aria-label={file.live ? i18nText("ui:m_41778215f0fe2ad08aac") : undefined}
                                   onClick={() => handleSelectFile(file.path)}
-                                  disabled={!file.isCompleted || activating === file.path || isActive(file.path) || !!file.error}
+                                  disabled={file.live ? activating === file.path : (!file.isCompleted || activating === file.path || isActive(file.path) || !!file.error)}
                                   color={isActive(file.path) ? "success" : file.error ? "error" : "default"}>{activating === file.path ? (
                                     <CircularProgress size={20} />
                                   ) : file.error ? (
@@ -722,19 +764,21 @@ export default function PCAPs() {
                       );
                     })}</TableBody></Table></TableContainer>}
             renderCard={(file) => (
-              <Card variant="outlined" sx={{ opacity: file.isCompleted ? 1 : 0.6 }}><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{file.error ? (
+              <Card variant="outlined" sx={{ opacity: file.isCompleted || file.live ? 1 : 0.6 }}><CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{file.error ? (
                       <ErrorIcon color="error" fontSize="small" />
+                    ) : file.live ? (
+                      <LiveIcon color="error" fontSize="small" />
                     ) : isActive(file.path) && file.isCompleted ? (
                       <CheckCircleIcon color="success" fontSize="small" />
                     ) : !file.isCompleted ? (
                       <HourglassEmptyIcon color="disabled" fontSize="small" />
-                    ) : null}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flex: 1 }}>{file.name}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption">{selectionLabel(file)}</Typography>}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography>{file.isCompleted && !file.error && (
+                    ) : null}<Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flex: 1 }}>{captureLabel(file)}{(file.parentSessionId || file.parentInputFile) && i18nText("ui:m_1a35cbe43d7d6e7c2d67")}{(file.parentSessionId || file.parentInputFile) && <Button size="small" onClick={() => handleSelectParent(file)} disabled={!parentFile(file)}>{i18nText("ui:m_b94110eda666cfa039d0")}</Button>}{selectionLabel(file) && <Typography component="span" display="block" variant="caption">{selectionLabel(file)}</Typography>}</Typography></Box><Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="caption" color="text.secondary">{formatBytes(file.size)}</Typography>{file.isCompleted && !file.error && (
                       <Chip label={i18nText("ui:m_73703ef405a907cfd2e4")} size="small" color="success" variant="outlined" sx={{ fontSize: '0.7rem' }} />
                     )}{file.error && (
                       <Chip label={i18nText("ui:m_f87e14c01921623b1b00")} size="small" color="error" variant="outlined" sx={{ fontSize: '0.7rem' }} />
-                    )}{!file.isCompleted && !file.error && (
+                    )}{!file.isCompleted && !file.error && !file.live && (
                       <Chip label={i18nText("ui:m_7f2a7d8bf9d246a87194")} size="small" color="warning" variant="outlined" sx={{ fontSize: '0.7rem' }} />
-                    )}</Box>{!file.isCompleted && !file.error && progressData[file.path]?.percent > 0 && (
+                    )}</Box>{file.live && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{liveDetails(file)}{liveStopButton(file)}</Box>}{!file.isCompleted && !file.error && !file.live && progressData[file.path]?.percent > 0 && (
                     <LinearProgress variant="determinate"
                       value={progressData[file.path].percent}
                       sx={{ mt: 0.5, height: 4, borderRadius: 1 }} />
@@ -797,21 +841,15 @@ export default function PCAPs() {
                     wordBreak: 'break-word',
                     color: 'inherit',
                   }}>{renderText(errorLogContent) || rawCode("No error log content available")}</pre></Paper>
-            )}</DialogContent><DialogActions><Button data-learn={i18nText("ui:m_009c8455105d1d26f623")} onClick={handleCloseErrorLog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Reanalyze Confirmation Dialog */}<Dialog open={reanalyzeFile !== null}
+            )}</DialogContent><DialogActions><Button onClick={handleCloseErrorLog}>{i18nText("ui:m_a695258f28d817037ea8")}</Button></DialogActions></Dialog>{/* Reanalyze Confirmation Dialog */}<Dialog open={reanalyzeFile !== null}
           onClose={() => { if (!reanalyzing) handleCloseReanalyzeDialog(); }}
           maxWidth="sm"
           fullWidth
           fullScreen={isMobile}><DialogTitle><Box display="flex" justifyContent="space-between" alignItems="center"><Box display="flex" alignItems="center" gap={1}><RefreshIcon color="secondary" /><Typography variant="h6">{i18nText("ui:m_8fbe48a3ce25e57c024b")}</Typography></Box>{isMobile && (
                 <IconButton onClick={handleCloseReanalyzeDialog} edge="end" disabled={Boolean(reanalyzing)}><CloseIcon /></IconButton>
-              )}</Box></DialogTitle><DialogContent><Typography variant="body1" paragraph>
-              {i18nText("ui:m_1df61ccfa1e3f799dc18")}
-            </Typography>{status?.childAnalysisVersion !== 1 && <Alert severity="warning">{i18nText("ui:m_2d215916eb512e6d0a7b")}</Alert>}{i18nRenderText(reanalysisError) && <Alert severity="error">{i18nRenderText(reanalysisError)}</Alert>}{reanalyzeFile && (
+              )}</Box></DialogTitle><DialogContent>{status?.childAnalysisVersion !== 1 && <Alert severity="warning">{i18nText("ui:m_2d215916eb512e6d0a7b")}</Alert>}{i18nRenderText(reanalysisError) && <Alert severity="error">{i18nRenderText(reanalysisError)}</Alert>}{reanalyzeFile && (
               <Paper sx={{ p: 2, bgcolor: 'background.default', mb: 2 }}><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{reanalyzeFile.name}</Typography></Paper>
-            )}<Typography variant="body2" paragraph>
-              {i18nText("ui:m_2b82d9a995fabe9128f4")}
-            </Typography><Typography variant="body2" color="text.secondary">
-              {i18nText("ui:m_7a67fb506fdb09965184")}
-            </Typography><TextField select label={i18nText("ui:m_48df810321c95f1bd645")} value={analysisScope} onChange={event => setAnalysisScope(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)}><MenuItem value="whole">{i18nText("ui:m_d44b571aa180fb43c1aa")}</MenuItem><MenuItem value="subset">{i18nText("ui:m_b3e85eab4acff471edaa")}</MenuItem></TextField>{analysisScope === 'subset' && <Box><TextField label={i18nText("ui:m_65ae9a83cea7f153bf7c")} value={selectionBPF} onChange={event => setSelectionBPF(event.target.value)} placeholder={rawCode("host 192.0.2.10 and tcp port 9243")} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_c592fa758234bd04c4b0")} value={selectionStart} onChange={event => setSelectionStart(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_e8c13deecbecd014e15e")} value={selectionEnd} onChange={event => setSelectionEnd(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><Typography variant="caption">{i18nText("ui:m_6381bfe3cacf17a4b662")}</Typography></Box>}</DialogContent><DialogActions><Button onClick={handleCloseReanalyzeDialog} disabled={Boolean(reanalyzing)}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button onClick={handleConfirmReanalyze}
+            )}<Typography variant="body2" color="text.secondary">{i18nText("ui:m_bb65d80a239012549000")}</Typography><TextField select label={i18nText("ui:m_48df810321c95f1bd645")} value={analysisScope} onChange={event => setAnalysisScope(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)}><MenuItem value="whole">{i18nText("ui:m_d44b571aa180fb43c1aa")}</MenuItem><MenuItem value="subset">{i18nText("ui:m_b3e85eab4acff471edaa")}</MenuItem></TextField>{analysisScope === 'subset' && <Box><TextField label={i18nText("ui:m_65ae9a83cea7f153bf7c")} value={selectionBPF} onChange={event => setSelectionBPF(event.target.value)} placeholder={rawCode("host 192.0.2.10 and tcp port 9243")} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_c592fa758234bd04c4b0")} value={selectionStart} onChange={event => setSelectionStart(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><TextField label={i18nText("ui:m_e8c13deecbecd014e15e")} value={selectionEnd} onChange={event => setSelectionEnd(event.target.value)} fullWidth margin="normal" disabled={Boolean(reanalyzing)} /><Typography variant="caption">{i18nText("ui:m_6381bfe3cacf17a4b662")}</Typography></Box>}</DialogContent><DialogActions><Button onClick={handleCloseReanalyzeDialog} disabled={Boolean(reanalyzing)}>{i18nText("ui:m_0095547326bed510a824")}</Button><Button onClick={handleConfirmReanalyze}
               variant="contained"
               color="secondary"
               startIcon={reanalyzing ? <CircularProgress size={16} /> : <RefreshIcon />}

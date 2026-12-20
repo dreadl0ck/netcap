@@ -23,9 +23,7 @@ func (c *Collector) CollectBPF(path, bpf string) error {
 	if err != nil {
 		return err
 	}
-	c.bpfFilter = bpf
-	defer func() { c.bpfFilter = "" }()
-	return c.collectCaptureInput(path, !isPcap)
+	return c.collectCaptureInput(path, !isPcap, bpf)
 }
 
 const bpfSnaplen = 262144

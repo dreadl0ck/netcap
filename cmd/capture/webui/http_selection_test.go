@@ -85,7 +85,7 @@ func TestPacketDownloadsPreserveBinaryHTTPFraming(t *testing.T) {
 	} {
 		mux.HandleFunc(path, handler)
 	}
-	ts := httptest.NewUnstartedServer(s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(s.captureSelectionMiddleware(chartCoverageMiddleware(mux))))))
+	ts := httptest.NewUnstartedServer(s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(s.captureSelectionMiddleware(mux)))))
 	s.addr = ts.Listener.Addr().String()
 	ts.Start()
 	defer ts.Close()

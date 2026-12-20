@@ -24,7 +24,24 @@ export {
   formatBytes,
   formatTimestamp,
   formatDuration,
+  apiForCapture,
+  SingleCaptureRequiredError,
+  isSingleCaptureRequired,
+  throwIfSingleCaptureRequired,
 } from './api';
+
+export {
+  getCaptureScope,
+  setCaptureScope,
+  subscribeCaptureScope,
+  captureScopeKey,
+  isMultiCaptureScope,
+  scopeCaptureURL,
+  rowCaptureId,
+  openCaptureSelector,
+  OPEN_CAPTURE_SELECTOR_EVENT,
+} from './captureSelection';
+export type { CaptureScope, CaptureScopeMode, CaptureRef } from './captureSelection';
 
 export type { NetcapApiClient } from './api';
 export type { OfflineSelection, OfflineRule, OfflinePack, OfflineValidation, OfflineReport, OfflineExecution, OfflineAlertMetadata } from './api';
@@ -158,3 +175,19 @@ export type { DNSTransactionSummary } from './dnsTransactions';
 export { parseRelatedEvidence, selectorForAlert, linkKindLabels } from './evidenceLinks';
 export type { EvidenceScope, EvidenceSelector, EvidenceRecord, EvidenceLink, EvidenceLinkKind, EvidenceSession, RelatedEvidence as RelatedEvidenceResult } from './evidenceLinks';
 export type { FeatureState, FeaturesResponse, RelatedEvidenceResponse } from './api';
+
+export {
+  LIVE_REFRESH_MS,
+  LIVE_FOLLOW_CAP,
+  LIVE_DATA_REFRESH_MS,
+  isLiveSource,
+  isSelectableCapture,
+  findCapture,
+  captureLabel,
+  formatPacketRate,
+  liveCoverageText,
+  livePartsByInput,
+  liveStopId,
+  prependCapped,
+} from './liveCapture';
+export type { LiveCounters, LiveCapturePart, LiveCaptureSession, LiveCaptureListing, AuditFollowOptions } from './api';

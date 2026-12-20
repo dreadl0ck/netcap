@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +19,54 @@ import (
 	"github.com/gogo/protobuf/proto"
 )
 
+func TestFinalizedConnectionScanAboveLegacyLimit(t *testing.T) {
+	const n = 200_000
+	dir := t.TempDir()
+	rows := make([]proto.Message, n)
+	padding := strings.Repeat("fixture", 60)
+	for i := range rows {
+		rows[i] = &types.Connection{TimestampFirst: int64(n - i), Sni: padding}
+	}
+	path := writeTimelineAuditFile(t, dir, "Connection", types.Type_NC_Connection, rows)
+	page := func(sort string, offset int) string {
+		w := httptest.NewRecorder()
+		q := fmt.Sprintf("/stream?full=true&fields=TimestampFirst&limit=2&offset=%d%s", offset, sort)
+		HandleAuditStream(w, httptest.NewRequest(http.MethodGet, q, nil).WithContext(t.Context()), path, "Connection")
+		return w.Body.String()
+	}
+	if got := page("", 0); !strings.Contains(got, "decoded audit scan exceeds 64 MiB") {
+		t.Fatalf("unsealed archive: %s", got)
+	}
+	capture, err := evidence.NewCapture(t.Context(), dir, evidence.CaptureConfig{Kind: "live", Source: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.Close("done", n, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "complete", Records: n, Files: []evidence.SealedAuditFile{{Name: filepath.Base(path)}}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.MarkAuditOutputReady(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		sort  string
+		first int
+	}{{"", 500}, {"&sort=asc", 199501}, {"&sort=desc", 500}, {"&sort=storage", 500}} {
+		got := page(tc.sort, 199500)
+		if !strings.Contains(got, fmt.Sprintf(`"TimestampFirst":%d}`, tc.first)) || strings.Count(got, "event: record\n") != 2 || !strings.Contains(got, "event: complete\n") {
+			t.Fatalf("%s: %s", tc.sort, got)
+		}
+	}
+	if err := os.Truncate(path, 8); err != nil {
+		t.Fatal(err)
+	}
+	if got := page("", 0); !strings.Contains(got, "verify finalized Connection audit") || strings.Contains(got, "event: complete") {
+		t.Fatalf("tampered archive: %s", got)
+	}
+}
+
 func partialAuditFixture(t *testing.T, service bool) (http.Handler, string, string, string) {
 	t.Helper()
 	directory := t.TempDir()
@@ -30,7 +79,7 @@ func partialAuditFixture(t *testing.T, service bool) (http.Handler, string, stri
 	if err := capture.Close("partial", 2, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Reason: "partial input", Records: 2, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}, {Type: "TCP", Stage: "packet", State: "sealed", Coverage: "partial"}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}); err != nil {
+	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Reason: "partial input", Records: 2, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}, {Type: "TCP", Stage: "packet", State: "sealed", Coverage: "partial"}, {Type: "HTTP", Stage: "application", State: "failed", Coverage: "partial", Reason: "parser pressure"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, snapshot, err := evidence.ReadAuditStage(directory, capture.RunID(), "Connection", "")
@@ -110,7 +159,7 @@ func TestPartialAuditRejectsMislabeledSealedFile(t *testing.T) {
 	if err := capture.Close("partial", 1, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Records: 1, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}}); err != nil {
+	if err := capture.SealAuditStages([]evidence.AuditStage{{Type: "Connection", Stage: "aggregate", State: "sealed", Coverage: "partial", Records: 1, Files: []evidence.SealedAuditFile{{Name: filepath.Base(file)}}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequest("GET", "/api/audit/Connection/stream?sessionId=owned&allowPartial=true", nil)

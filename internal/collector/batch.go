@@ -81,7 +81,7 @@ func (c *Collector) InitBatching(bpf string, in string) ([]BatchInfo, *pcap.Hand
 	}
 	decoderConfig.CSV, decoderConfig.JSON, decoderConfig.Null, decoderConfig.Elastic = false, false, false, false
 	c.config.DecoderConfig = decoderConfig
-	err = c.Init()
+	err = c.initialize(true)
 	if err != nil {
 		return chans, nil, err
 	}

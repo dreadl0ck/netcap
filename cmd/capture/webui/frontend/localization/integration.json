@@ -1,12 +1,12 @@
 {
   "checkpoint": "1.7.0-release-catalogs-ready; zero-whole-app-source-and-catalog-findings",
   "catalogStatus": {
-    "stagingMessages": 7307,
+    "stagingMessages": 7354,
     "seedMessagesPerLocale": 29,
     "namespaces": {
-      "ui": 5294,
+      "ui": 5505,
       "direct": 41,
-      "removed": 2001
+      "removed": 2022
     },
     "locales": [
       "en",
@@ -16,8 +16,8 @@
       "es",
       "zh-Hans"
     ],
-    "totalMessagesPerLocale": 7336,
-    "totalLocalizedMessages": 44016,
+    "totalMessagesPerLocale": 7568,
+    "totalLocalizedMessages": 45408,
     "allTargetTranslationsValidated": true,
     "wholeAppCatalogsComplete": true,
     "wholeAppIntegrationComplete": false
@@ -110,7 +110,11 @@
     "additionalStoreCaptureDescription": 1,
     "newKeysPerLocale": 7,
     "newTargetTranslations": 35,
-    "newNamespaceKeys": { "ui": 6, "direct": 0, "removed": 1 },
+    "newNamespaceKeys": {
+      "ui": 6,
+      "direct": 0,
+      "removed": 1
+    },
     "storeApplicability": "Appearance and six-language copy is shared. The App Store capture entry describes the native macOS chooser; the Windows/Linux drag-and-drop description stays in removed and is absent from ui.",
     "sourceIntegrity": "Current source refinements are retained; only release/catalog/localization data and scripts were edited. extract-metadata.go:30,106 excludes *_test.go, so new Go fixture tests do not introduce catalog metadata. Source audit, program bindings and staging ICU review all pass.",
     "parentVerification": "Parent reports 152 Pro tests and 2 presentation browser tests green, with native initial RGB aligned.",
@@ -120,7 +124,11 @@
     "netcapRevision": "7ff2a5aac1b6d1bf4ccf61640631b586ad4a1fd7",
     "netcapProRevision": "19c29488d8045bddb5be0fd19960d4b3b1c95e6a",
     "worktrees": "Both dirty with concurrent backend, theme, native-capture and host-integration changes; no commits, installs or package/lock edits by the localization pass.",
-    "runners": { "node": "22.14.0", "sharedVitest": "4.1.12", "proVitest": "5.1.1" },
+    "runners": {
+      "node": "22.14.0",
+      "sharedVitest": "4.1.12",
+      "proVitest": "5.1.1"
+    },
     "firstFailureResolved": "Rendered LicenseGate tests first failed because the key field had a placeholder but no accessible name. Adding the localized label fixed both cases; full Pro suite then passed 20 tests.",
     "cleanup": "No application server, native app, provider operation or background process launched; no process cleanup required."
   },
@@ -135,11 +143,31 @@
     "unhandledErrors": 0,
     "originalFailureLog": "/Users/pmieden/.local/share/opencode/tool-output/tool_2041b8ee80014pe4AzGafkSzR7",
     "diagnoses": [
-      { "file": "src/__tests__/database-bootstrap.test.tsx", "failedTests": 7, "fix": "Initialize packaged service direct/removed catalogs in beforeEach; all download, progress, failure and dismissal assertions retained." },
-      { "file": "src/__tests__/geoip-providers.test.tsx", "failedTests": 2, "fix": "Initialize source-runtime service catalogs in beforeEach; readiness, provider selection and failed-save retention assertions retained." },
-      { "file": "src/__tests__/service-signatures.test.tsx", "failedTests": 3, "fix": "Initialize source-runtime service catalogs; lazily reject only when the mocked request starts; assert exact GET paths and complete locale/session query entries." },
-      { "file": "packages/netcap-ui/src/__tests__/behavior.test.tsx", "failedTests": 1, "fix": "Assert the localized Acknowledge caption across six locales separately from raw acknowledge action, retained IDs/reason/version, and unchanged approval/suppression state." },
-      { "file": "packages/netcap-ui/src/lib/dnsTransactions.ts", "failedTests": 1, "fix": "Restore the documented three significant digits with Intl minimum/maximumSignificantDigits=3; add German decimal, rounding and unchanged RTT-sort assertions." }
+      {
+        "file": "src/__tests__/database-bootstrap.test.tsx",
+        "failedTests": 7,
+        "fix": "Initialize packaged service direct/removed catalogs in beforeEach; all download, progress, failure and dismissal assertions retained."
+      },
+      {
+        "file": "src/__tests__/geoip-providers.test.tsx",
+        "failedTests": 2,
+        "fix": "Initialize source-runtime service catalogs in beforeEach; readiness, provider selection and failed-save retention assertions retained."
+      },
+      {
+        "file": "src/__tests__/service-signatures.test.tsx",
+        "failedTests": 3,
+        "fix": "Initialize source-runtime service catalogs; lazily reject only when the mocked request starts; assert exact GET paths and complete locale/session query entries."
+      },
+      {
+        "file": "packages/netcap-ui/src/__tests__/behavior.test.tsx",
+        "failedTests": 1,
+        "fix": "Assert the localized Acknowledge caption across six locales separately from raw acknowledge action, retained IDs/reason/version, and unchanged approval/suppression state."
+      },
+      {
+        "file": "packages/netcap-ui/src/lib/dnsTransactions.ts",
+        "failedTests": 1,
+        "fix": "Restore the documented three significant digits with Intl minimum/maximumSignificantDigits=3; add German decimal, rounding and unchanged RTT-sort assertions."
+      }
     ],
     "originalUnhandledErrors": "7 DatabaseBootstrap render exceptions from an unregistered removed namespace, plus 1 prematurely rejected service-signature fixture promise; full suite now reports none.",
     "packaging": "Source fixes are ready for the parent's next pack. This pass runs no shared/service build, pack or install."
@@ -148,7 +176,9 @@
     "sourceIDs": "integration.json currentSourceCoverage contains current host, preference, connection, capture and licensing lookups; parent-messages.json retains reviewed shell IDs",
     "remainingSourceFindings": "localization/parent-findings.json is empty; whole-app gate is 0. localization/html-reviews.json records exact-hash bootstrap decisions with runtime title/description and prepaint-theme evidence.",
     "help": "localization/learn-bindings.json; 495 current bindings, 0 unresolved",
-    "requiredProviderProps": ["headerActions"],
+    "requiredProviderProps": [
+      "headerActions"
+    ],
     "requiredThemeExports": [
       "appearanceColor",
       "categoryAppearance",
@@ -210,7 +240,12 @@
       "translation.nl.json",
       "translation.zh-Hans.json"
     ],
-    "requiredForCurrentValidation": ["catalog-policy.json", "full-staging.json", "html-reviews.json", "integration.json"],
+    "requiredForCurrentValidation": [
+      "catalog-policy.json",
+      "full-staging.json",
+      "html-reviews.json",
+      "integration.json"
+    ],
     "regeneratedValidationInput": "decisions.json is required by check --complete; run audit-source.mjs first to regenerate it from current source, full-staging and html-reviews.",
     "inputRoles": {
       "assembly": "full-staging + catalog-policy + reviewed-translations + edition-classification + five translation caches + backend/pro-backend banks; current runtime JSON supplies the 29 original seed entries and source aliases.",
@@ -253,7 +288,12 @@
       "whitespace-corrected.json",
       "whitespace-old.json"
     ],
-    "disposableJSONL": ["presentation-review.jsonl", "review-prose.jsonl", "source-audit-unresolved.jsonl", "translation-review.jsonl"],
+    "disposableJSONL": [
+      "presentation-review.jsonl",
+      "review-prose.jsonl",
+      "source-audit-unresolved.jsonl",
+      "translation-review.jsonl"
+    ],
     "reproduce": [
       "node scripts/i18n/sync-release-highlights.mjs --version 1.7.0 --write",
       "node scripts/i18n/assemble-catalogs.mjs --prepare --write --preserve-existing",
@@ -262,7 +302,15 @@
       "node scripts/i18n/check-bindings.mjs",
       "node --test scripts/i18n/tooling.test.mjs"
     ],
-    "evidence": ["packages/netcap-ui/src/lib/i18n/runtime.ts:4-8", "packages/netcap-ui/src/lib/i18n/labels.ts:1", "scripts/i18n/assemble-catalogs.mjs:7-13,26,72-73", "scripts/i18n/audit-source.mjs:6-7", "scripts/i18n/check.mjs:33-45", "scripts/i18n/translate-all.mjs:22-29", "scripts/i18n/partition-editions.mjs:28"]
+    "evidence": [
+      "packages/netcap-ui/src/lib/i18n/runtime.ts:4-8",
+      "packages/netcap-ui/src/lib/i18n/labels.ts:1",
+      "scripts/i18n/assemble-catalogs.mjs:7-13,26,72-73",
+      "scripts/i18n/audit-source.mjs:6-7",
+      "scripts/i18n/check.mjs:33-45",
+      "scripts/i18n/translate-all.mjs:22-29",
+      "scripts/i18n/partition-editions.mjs:28"
+    ]
   },
   "currentSourceCoverage": {
     "captureChooser": {

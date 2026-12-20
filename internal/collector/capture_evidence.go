@@ -44,6 +44,14 @@ func (c *Collector) initCaptureEvidence() error {
 		MaxRetainedTCPStateBytes:   c.config.DecoderConfig.MaxRetainedTCPStateBytes,
 		MaxAggregateStateBytes:     c.config.DecoderConfig.MaxAggregateStateBytes,
 		CaptureTimeIdleExpiry:      c.config.DecoderConfig.CaptureTimeIdleExpiry,
+		ConnectionSnapshotNS:       int64(c.config.ConnectionSnapshotInterval),
+		ConnectionSnapshotPackets:  c.config.ConnectionSnapshotPackets,
+		ConnectionPrefixPackets:    c.config.DecoderConfig.ConnectionPrefixPackets,
+		ConnectionStatistics:       c.config.DecoderConfig.ConnectionStatistics,
+		ProtocolEvidence:           c.config.DecoderConfig.ProtocolEvidence,
+		DeviceProfileSnapshots:     c.config.DecoderConfig.DeviceProfileSnapshots,
+		ObservationProfile:         c.config.DecoderConfig.ObservationProfile,
+		HTTPExchangeIDs:            c.config.DecoderConfig.HTTPExchangeIDs,
 		DefragIPv4:                 c.config.DecoderConfig.DefragIPv4,
 		MergePCAPNGSections:        c.config.MergePCAPNGSections,
 		Enrichment:                 c.enrichmentSnapshot,
@@ -72,7 +80,9 @@ func (c *Collector) observeCaptureEvidence(packet gopacket.Packet) {
 			vlans = append(vlans, vlan.VLANIdentifier)
 		}
 	}
-	c.captureEvidence.ObserveScope(decoderpacket.CalcCommunityID(packet), packet.Metadata().CaptureInfo.InterfaceIndex, vlans)
+	if c.config.DecoderConfig.ObservationProfile != decoderpacket.ProfileNumerical {
+		c.captureEvidence.ObserveScope(decoderpacket.CalcCommunityID(packet), packet.Metadata().CaptureInfo.InterfaceIndex, vlans)
+	}
 	if err := c.captureEvidence.ObserveSource(packet.Data(), packet.Metadata().CaptureInfo, c.captureLinkType, inputPacketInfo(ci).Source); err != nil {
 		c.captureEvidenceError = err
 	}

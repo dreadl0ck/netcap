@@ -86,6 +86,10 @@ func TestModbusCSVAndEncode(t *testing.T) {
 		field := typ.Field(i)
 		if tag := field.Tag.Get("protobuf"); tag != "" {
 			number, err := strconv.Atoi(strings.Split(tag, ",")[1])
+			// Protocol evidence is protobuf/JSON only; capture rejects CSV for this mode.
+			if number == 195 && field.Name == "Evidence" && field.Type == reflect.TypeOf((*ProtocolEvidence)(nil)) {
+				continue
+			}
 			if err != nil || number > len(wantHeader) || wantHeader[number-1] != field.Name {
 				t.Fatalf("protobuf field missing/misaligned in output: %s (%s)", field.Name, tag)
 			}

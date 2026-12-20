@@ -46,7 +46,6 @@ import (
 	"github.com/dustin/go-humanize"
 	"go.uber.org/zap"
 
-	"github.com/dreadl0ck/netcap/internal/decoder/stream/tcp"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 )
 
@@ -54,6 +53,7 @@ import (
 func (c *Collector) cleanup(force bool) {
 	// Use sync.Once to ensure cleanup only runs once, preventing double-close of log files
 	c.cleanupOnce.Do(func() {
+		defer c.release()
 		defer func() {
 			if tx := c.outputReplacement; tx != nil {
 				var err error
@@ -72,6 +72,9 @@ func (c *Collector) cleanup(force bool) {
 			c.runCancel()
 		}
 		c.lifecycleMu.Unlock()
+		if activeCapture.Load() == &c.captureLifecycle {
+			defer c.releaseDecoders()
+		}
 		if c.artifactAnalysisStarted.Load() && (force || c.captureRunError != nil) {
 			file.CancelAnalysis()
 		}
@@ -107,7 +110,11 @@ func (c *Collector) cleanup(force bool) {
 				}
 			}
 		}
-		if c.log == nil {
+		if c.log == nil || (!c.initialized && !c.artifactAnalysisStarted.Load()) {
+			if c.netcapLogFile != nil {
+				c.closeErrorLogFile()
+				c.closeLogs()
+			}
 			c.finalizeRules()
 			c.finalizeCaptureEvidence()
 			return
@@ -119,6 +126,13 @@ func (c *Collector) cleanup(force bool) {
 			c.captureEvidenceError = errors.Join(c.captureEvidenceError, persistenceErr)
 			c.artifactAnalysisStarted.Store(false)
 		}
+		n := 0
+		if c.initialized && c.config.FinalizeAudit != nil {
+			var err error
+			n, err = c.config.FinalizeAudit(c.outputDir())
+			c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
+		}
+		c.recordFinalizedAlerts(n)
 		c.finalizeCaptureEvidence()
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, c.sealAuditStages())
 		// One barrier replaces per-file syncs; it precedes the ready marker.
@@ -155,18 +169,18 @@ func (c *Collector) doCleanup(force bool) {
 	if c.config.ReassembleConnections {
 		// Flushes every pool, then closes and joins the stream readers.
 		// Readers must finish before teardown() closes the log files.
-		tcp.CleanupReassembly(!force, c.assemblers)
+		c.tcpFactory.CleanupReassembly(c.assemblers)
 		for _, assembler := range c.assemblers {
 			c.captureEvidenceError = errors.Join(c.captureEvidenceError, assembler.ReleaseChecked())
 		}
-		if err := tcp.PayloadRetentionError(); err != nil {
+		if err := c.tcpFactory.PayloadRetentionError(); err != nil {
 			if c.config.DecoderConfig.LocalRetainedPayloadLoss {
 				c.recordLocalReassemblyLoss(err)
 			} else {
 				c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
 			}
 		}
-		c.captureEvidenceError = errors.Join(c.captureEvidenceError, tcp.IncrementalError())
+		c.captureEvidenceError = errors.Join(c.captureEvidenceError, c.tcpFactory.IncrementalError())
 	}
 	if c.industrial != nil {
 		for _, e := range c.industrial.expire(0, true) {
@@ -185,7 +199,7 @@ func (c *Collector) doCleanup(force bool) {
 			err = os.WriteFile(filepath.Join(c.config.DecoderConfig.Out, "TCPStreamStateBudget.json"), append(data, '\n'), 0600)
 		}
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
-		data, err = json.MarshalIndent(tcp.IncrementalHealthSnapshot(), "", "  ")
+		data, err = json.MarshalIndent(c.tcpFactory.IncrementalHealthSnapshot(), "", "  ")
 		if err == nil {
 			err = os.WriteFile(filepath.Join(c.config.DecoderConfig.Out, "TCPIncrementalHealth.json"), append(data, '\n'), 0600)
 		}
@@ -239,6 +253,10 @@ func (c *Collector) doCleanup(force bool) {
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, err)
 	}
 	c.teardown()
+	if state := c.snapshots.protocolCounts; state != nil {
+		c.captureEvidenceError = errors.Join(c.captureEvidenceError, state.Close())
+		c.snapshots.protocolCounts = nil
+	}
 	if state := c.config.DecoderConfig.AggregateStore; state != nil {
 		health := state.Health()
 		c.captureEvidenceError = errors.Join(c.captureEvidenceError, state.Close())
@@ -262,7 +280,7 @@ func (c *Collector) doCleanup(force bool) {
 	// cmd/capture/main.go.
 	udp.ResetStreams()
 	network.ResetStreams()
-	tcp.ResetStreamFactory()
+	c.tcpFactory = nil
 }
 
 // FlushAssemblers synchronously flushes connections, retaining live assemblers.
@@ -291,6 +309,15 @@ func (c *Collector) FlushAssemblers() {
 
 func (c *Collector) teardown() {
 	c.log.Info("teardown")
+	packet.SetDNSContextTracker(nil)
+	c.dnsContext = nil
+	if c.snapshots.decoder != nil {
+		reason := "stopped"
+		if c.captureComplete {
+			reason = "eof"
+		}
+		c.setConnectionCheckpoint(reason, c.snapshots.watermark, true, c.snapshots.ordinal)
+	}
 
 	var decoders []core.DecoderAPI
 	for _, group := range c.goPacketDecoders {
@@ -425,6 +452,11 @@ func (c *Collector) teardown() {
 	c.log.Info("decoder teardown complete, closing logfiles")
 
 	// Mark that log files are being closed to prevent double-close attempts
+	c.closeLogs()
+	c.finishEpoch()
+}
+
+func (c *Collector) closeLogs() {
 	if c.logFilesClosed.CompareAndSwap(false, true) {
 		// sync the logs
 		for _, l := range c.zapLoggers {
@@ -466,6 +498,9 @@ func (c *Collector) teardown() {
 		c.netcapLogFile = nil
 	}
 
+}
+
+func (c *Collector) finishEpoch() {
 	manager.Render(c.config.DecoderConfig.Out)
 
 	if c.Epochs > 0 && c.numEpochs < c.Epochs {

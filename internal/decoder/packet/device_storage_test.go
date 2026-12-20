@@ -112,8 +112,9 @@ func compareStoredDevices(t *testing.T, initDPI func()) {
 				t.Fatal("known MAC missing")
 			}
 			p.EnrichFromDiscovery([]string{"host-a", ""}, []string{"Router"}, []string{"Workstation", "Master Browser"}, "fixture OS")
-			if count := deviceProfileDecoder.FlushState(d); count != 101 {
-				t.Fatalf("devices=%d, want 101", count)
+			// The second pass leaves only the DHCP-only client unchanged.
+			if count, want := deviceProfileDecoder.FlushState(d), int64(101-pass); count != want {
+				t.Fatalf("devices=%d, want %d", count, want)
 			}
 		}
 		if err := deviceProfileDecoder.DeInit(d); err != nil {
@@ -166,7 +167,8 @@ func compareStoredDevices(t *testing.T, initDPI func()) {
 					t.Fatalf("device %d differs\ngot: %s\nwant: %s", i, got[i], want[i])
 				}
 			}
-			if h := store.Health(); h.PeakBytes > limit || h.DiskWrites == 0 {
+			// 1 MiB holds the fixture, so that store never touches its file.
+			if h := store.Health(); h.PeakBytes > limit || (limit < 1<<20) != (h.DiskWrites > 0) || limit >= 1<<20 && h.DiskReads > 0 {
 				t.Fatal(h)
 			}
 		})

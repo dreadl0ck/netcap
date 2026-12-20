@@ -38,7 +38,6 @@ import (
 type certificateEntry struct {
 	sync.Mutex
 	*types.TLSCertificate
-	decoder *decoder.StreamDecoder
 }
 
 // atomicCertMap contains all certificates and provides synchronized access
@@ -129,124 +128,42 @@ func certificateObservationKey(cert *types.TLSCertificate) string {
 	return cert.CommunityID + "\x00" + cert.SrcIP + "\x00" + cert.DstIP + "\x00" + fmt.Sprint(cert.SrcPort, "\x00", cert.DstPort)
 }
 
-// certificateProcessor handles parallel processing of certificate audit records
-// when the decoder is stopped and stored certificates are flushed
-type certificateProcessor struct {
-	sync.Mutex
-	workers    []chan *certificateEntry
-	numWorkers int
-	next       int
-	wg         sync.WaitGroup
-	numDone    int
-	numTotal   int
-	bufferSize int
-}
-
-// handleCertificate distributes certificates to worker goroutines in round-robin style
-func (cp *certificateProcessor) handleCertificate(cert *certificateEntry) {
-	cp.wg.Add(1)
-
-	// Send the certificate to the worker routine
-	cp.workers[cp.next] <- cert
-
-	// Increment or reset next
-	if cp.numWorkers == cp.next+1 {
-		cp.next = 0
-	} else {
-		cp.next++
-	}
-}
-
-// certificateWorker spawns a new worker goroutine
-// and returns a channel for receiving input certificates
-func (cp *certificateProcessor) certificateWorker(wg *sync.WaitGroup) chan *certificateEntry {
-	// Init channel to receive input certificates
-	chanInput := make(chan *certificateEntry, cp.bufferSize)
-
-	// Start worker
-	go func() {
-		for cert := range chanInput {
-			// nil cert is used to exit the loop
-			if cert == nil {
-				return
-			}
-
-			if cert.decoder != nil && cert.decoder.Writer != nil {
-				err := cert.decoder.Writer.Write(cert.TLSCertificate)
-				if err != nil {
-					tlsLog.Error("Failed to write certificate",
-						zap.String("fingerprint", cert.SHA256Fingerprint),
-						zap.Error(err),
-					)
-				} else {
-					atomic.AddInt64(&cert.decoder.NumRecordsWritten, 1)
-				}
-			}
-
-			cp.Lock()
-			cp.numDone++
-
-			if !decoderconfig.Instance.Quiet {
-				utils.ClearLine()
-				fmt.Print("processing remaining TLSCertificate audit records... ", "(", cp.numDone, "/", cp.numTotal, ")")
-			}
-
-			cp.Unlock()
-			wg.Done()
-		}
-	}()
-
-	return chanInput
-}
-
-// initWorkers spawns the configured number of workers
-func (cp *certificateProcessor) initWorkers(bufferSize int, numWorkers int) {
-	cp.bufferSize = bufferSize
-	cp.workers = make([]chan *certificateEntry, numWorkers)
-
-	for i := range cp.workers {
-		cp.workers[i] = cp.certificateWorker(&cp.wg)
-	}
-
-	cp.numWorkers = len(cp.workers)
-}
-
-// flushCertificates writes all cached certificates to disk
+// flushCertificates writes all cached certificates in fingerprint order. The
+// writer serializes records anyway, and the order stays the same between runs.
 func flushCertificates(d *decoder.StreamDecoder) {
 	tlsLog.Info("Flushing certificates", zap.Int("count", certificates.Size()))
 
-	cp := certificateProcessor{}
-	cp.initWorkers(decoderconfig.Instance.StreamBufferSize, decoderconfig.Instance.NumStreamWorkers)
-
 	certificates.Lock()
-	cp.numTotal = len(certificates.Items)
-
-	// stable output order: Items is a map
+	defer certificates.Unlock()
 	fingerprints := make([]string, 0, len(certificates.Items))
 	for fingerprint := range certificates.Items {
 		fingerprints = append(fingerprints, fingerprint)
 	}
 	sort.Strings(fingerprints)
 
+	written := 0
 	for _, fingerprint := range fingerprints {
 		cert := certificates.Items[fingerprint]
-		cert.decoder = d
-		cp.handleCertificate(cert)
-	}
-	certificates.Unlock()
-
-	cp.wg.Wait()
-
-	// CRITICAL: Stop all workers by sending nil, then close channels
-	for i, w := range cp.workers {
-		w <- nil            // Signal worker to exit
-		close(w)            // Close the channel
-		cp.workers[i] = nil // Nil out reference to help GC
+		if d != nil && d.Writer != nil {
+			if err := d.Writer.Write(cert.TLSCertificate); err != nil {
+				tlsLog.Error("Failed to write certificate",
+					zap.String("fingerprint", cert.SHA256Fingerprint),
+					zap.Error(err),
+				)
+			} else {
+				atomic.AddInt64(&d.NumRecordsWritten, 1)
+			}
+		}
+		written++
+		if !decoderconfig.Instance.Quiet {
+			utils.ClearLine()
+			fmt.Print("processing remaining TLSCertificate audit records... ", "(", written, "/", len(fingerprints), ")")
+		}
 	}
 
 	if !decoderconfig.Instance.Quiet {
 		utils.ClearLine()
-		fmt.Println("Flushed", cp.numDone, "TLSCertificate audit records")
+		fmt.Println("Flushed", written, "TLSCertificate audit records")
 	}
 }
 

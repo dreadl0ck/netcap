@@ -15,6 +15,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/secret"
 	"github.com/dreadl0ck/netcap/internal/identity"
 	"github.com/dreadl0ck/netcap/internal/networkdetect"
+	"github.com/dreadl0ck/netcap/internal/osrelease"
 	"github.com/dreadl0ck/netcap/internal/packetview"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gogo/protobuf/proto"
@@ -50,6 +51,12 @@ func (c *Collector) initRecordAnalysis() {
 	c.hostIdentity = identity.New()
 	c.recordScopes = map[string]recordScope{}
 	c.ipScopes = map[string]recordScope{}
+	c.osReleases = map[string]osrelease.Release{}
+	c.browserOSReleases = map[string]browserOSClaim{}
+	if c.removeOSObserver != nil {
+		c.removeOSObserver()
+	}
+	c.removeOSObserver = osrelease.SetObserver(c.observeOSRelease)
 	c.applicationRecords = nil
 	c.applicationQueuedBytes, c.applicationPeakBytes, c.applicationQueueDrops = 0, 0, 0
 	c.analysisOverflow = 0
@@ -76,10 +83,16 @@ func (c *Collector) detachRecordAnalysis() {
 	if c.recordObserverHandle != nil {
 		c.recordObserverHandle.Store(nil)
 	}
+	if c.removeOSObserver != nil {
+		c.removeOSObserver()
+		c.removeOSObserver = nil
+	}
 	c.analysisMu.Lock()
 	c.hostIdentity = nil
 	c.recordScopes = nil
 	c.ipScopes = nil
+	c.osReleases = nil
+	c.browserOSReleases = nil
 	c.applicationRecords = nil
 	c.applicationQueuedBytes = 0
 	c.applicationDetector = nil
@@ -125,6 +138,7 @@ func (c *Collector) observeRecordScope(p gopacket.Packet, scope networkdetect.Sc
 	}
 }
 func (c *Collector) observeDecodedRecord(m proto.Message) {
+	c.observeRecordOSRelease(m)
 	switch m.(type) {
 	case *types.HTTP, *types.File, *types.SMB, *types.Kerberos, *types.LDAP, *types.DCERPC, *types.DHCPv4, *types.NBNS:
 	case *types.Secret:
@@ -161,6 +175,9 @@ func (c *Collector) observeDecodedRecord(m proto.Message) {
 		c.analysisUnscoped++
 		return
 	}
+	if h, ok := m.(*types.HTTP); ok {
+		c.observeBrowserOSRelease(h, bound)
+	}
 	c.hostIdentity.Observe(bound.Key, m)
 	if c.config.NetworkDetection {
 		if o, yes := networkdetect.Observation(m); yes {
@@ -178,7 +195,7 @@ func (c *Collector) observeDecodedRecord(m proto.Message) {
 	}
 }
 func (c *Collector) finishHostIdentity() error {
-	if c.config.DecoderConfig.Null {
+	if c.config.DecoderConfig.Null || c.config.DecoderConfig.ObservationProfile != "" {
 		return nil
 	}
 	if c.hostIdentity == nil {
@@ -206,6 +223,7 @@ func (c *Collector) finishHostIdentity() error {
 	report.Overflow += c.analysisOverflow
 	report.UnscopedRecords = c.analysisUnscoped
 	c.analysisMu.Unlock()
+	c.applyOSReleases(report.Hosts)
 	for _, h := range report.Hosts {
 		if h.HostnameState != "observed" && h.HostnameState != "observed-with-unattributed-aliases" {
 			continue

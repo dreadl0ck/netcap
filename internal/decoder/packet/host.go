@@ -21,6 +21,7 @@ package packet
 
 import (
 	"log"
+	"net/netip"
 	"slices"
 	"sort"
 	"sync"
@@ -32,10 +33,10 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"github.com/dreadl0ck/netcap/internal/aggregate"
+	"github.com/dreadl0ck/netcap/internal/decoder/tlshello"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/devicecatalog"
 	"github.com/dreadl0ck/netcap/internal/dpi"
-	"github.com/dreadl0ck/netcap/internal/ja4"
 	"github.com/dreadl0ck/netcap/internal/ja4plusadapter"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/utils"
@@ -98,6 +99,9 @@ type hostEntry struct {
 	// buffer packets for deferred DPI analysis (keyed by stream)
 	// Uses bufferedPacket to store copied data, avoiding gopacket buffer reuse issues
 	streamPackets map[streamKey][]bufferedPacket
+
+	// flushedPackets is NumPackets at the last live flush; updateHost bumps NumPackets.
+	flushedPackets int64
 }
 
 type hostPortKey struct {
@@ -155,10 +159,10 @@ func updateHost(ipAddr string, i *decoderutils.PacketInfo, source bool) {
 	}
 
 	// Session Layer: TLS fingerprinting (lightweight, keep immediate)
-	handleTLSFingerprinting(p, i)
+	handleTLSFingerprinting(p, i, source)
 
 	// Application Layer: DHCP fingerprinting (lightweight, keep immediate)
-	handleDHCPFingerprinting(p, i)
+	handleDHCPFingerprinting(p, i, source)
 	if !dpi.IsEnabled() {
 		return
 	}
@@ -198,43 +202,25 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 	// Session Layer: TLS fingerprinting with JA4
 	var ja4Fingerprints, ja4sFingerprints []string
 
-	// JA4 Client Hello fingerprint
-	ch := tlsx.GetClientHello(i.Packet)
+	// JA4 Client Hello fingerprint, credited to the sender only
+	var ch *tlsx.ClientHello
+	if source {
+		ch = packetClientHello(i.Packet)
+	}
 	if ch != nil {
 		if ch.SNI != "" {
 			sniMap = make(map[string]int64)
 			sniMap[ch.SNI] = 1
 		}
-		ja4CipherSuites := make([]uint16, len(ch.CipherSuites))
-		for idx, cs := range ch.CipherSuites {
-			ja4CipherSuites[idx] = uint16(cs)
-		}
-		ja4SignatureAlgs := make([]uint16, len(ch.SignatureAlgs))
-		for idx, sa := range ch.SignatureAlgs {
-			ja4SignatureAlgs[idx] = uint16(sa)
-		}
-		var supportedVers uint16
-		for _, cs := range ch.CipherSuites {
-			if uint16(cs) >= 0x1301 && uint16(cs) <= 0x1305 {
-				supportedVers = 0x0304
-				break
-			}
-		}
-		ja4fp := ja4.ComputeJA4(&ja4.ClientHelloData{
-			Version:             uint16(ch.Version),
-			CipherSuites:        ja4CipherSuites,
-			Extensions:          ch.AllExtensions,
-			SNI:                 ch.SNI,
-			ALPNs:               ch.ALPNs,
-			SupportedVers:       supportedVers,
-			IsQUIC:              false,
-			SignatureAlgorithms: ja4SignatureAlgs,
-		})
+		ja4fp := tlshello.JA4(ch)
 		ja4Fingerprints = append(ja4Fingerprints, ja4fp)
 	}
 
 	// JA4S Server Hello fingerprint
-	sh := tlsx.GetServerHello(i.Packet)
+	var sh *tlsx.ServerHello
+	if source {
+		sh = tlsx.GetServerHello(i.Packet)
+	}
 	if sh != nil && ja4plusadapter.Enabled {
 		ja4sExtensions := make([]uint16, len(sh.Extensions))
 		for idx, ext := range sh.Extensions {
@@ -255,7 +241,7 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 
 	// Application Layer: DHCP fingerprinting
 	var devices []string
-	if dhcpFp := extractDHCPFingerprint(i.Packet); dhcpFp != "" {
+	if dhcpFp := dhcpFingerprintFor(i, source); dhcpFp != "" {
 		deviceName := resolvers.LookupDHCPFingerprintLocal(dhcpFp)
 		if deviceName != "" {
 			devices = append(devices, deviceName)
@@ -301,9 +287,14 @@ func createNewHost(ipAddr string, i *decoderutils.PacketInfo, source bool) *host
 }
 
 // handleTLSFingerprinting handles TLS fingerprinting for an IP profile
-func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
-	// Handle JA4 (TLS Client Hello) fingerprinting
-	ch := tlsx.GetClientHello(i.Packet)
+func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bool) {
+	// A hello describes the host that sent it, and updateHost also runs for the receiver.
+	if !source {
+		return
+	}
+	// Handle JA4 (TLS Client Hello) fingerprinting; Connection credits hellos
+	// split across segments (hostHelloCredit.apply).
+	ch := packetClientHello(i.Packet)
 	if ch != nil {
 		if ch.SNI != "" {
 			if p.SNIs == nil {
@@ -311,31 +302,7 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
 			}
 			p.SNIs[ch.SNI]++
 		}
-		ja4CipherSuites := make([]uint16, len(ch.CipherSuites))
-		for idx, cs := range ch.CipherSuites {
-			ja4CipherSuites[idx] = uint16(cs)
-		}
-		ja4SignatureAlgs := make([]uint16, len(ch.SignatureAlgs))
-		for idx, sa := range ch.SignatureAlgs {
-			ja4SignatureAlgs[idx] = uint16(sa)
-		}
-		var supportedVers uint16
-		for _, cs := range ch.CipherSuites {
-			if uint16(cs) >= 0x1301 && uint16(cs) <= 0x1305 {
-				supportedVers = 0x0304
-				break
-			}
-		}
-		ja4fp := ja4.ComputeJA4(&ja4.ClientHelloData{
-			Version:             uint16(ch.Version),
-			CipherSuites:        ja4CipherSuites,
-			Extensions:          ch.AllExtensions,
-			SNI:                 ch.SNI,
-			ALPNs:               ch.ALPNs,
-			SupportedVers:       supportedVers,
-			IsQUIC:              false,
-			SignatureAlgorithms: ja4SignatureAlgs,
-		})
+		ja4fp := tlshello.JA4(ch)
 		p.Ja4Fingerprints = addUniqueString(p.Ja4Fingerprints, ja4fp)
 	}
 
@@ -360,9 +327,53 @@ func handleTLSFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
 	}
 }
 
+// apply adds a hello the Connection decoder reassembled to the sender's Host.
+// Host saw the hello's first segment, so the sender exists whenever Host runs.
+func (c *hostHelloCredit) apply() {
+	if c == nil {
+		return
+	}
+	hosts.operations.RLock()
+	defer hosts.operations.RUnlock()
+	if conf != nil && conf.AggregateStore != nil {
+		_ = conf.AggregateStore.Do(func(tx *aggregate.Tx) error {
+			if _, found, err := tx.Get("host/base/" + c.addr); err != nil || !found {
+				return err
+			}
+			encoded := storageKey(c.addr)
+			delta := &types.Host{Ja4Fingerprints: []string{c.ja4}}
+			if c.sni != "" {
+				delta.SNIs = map[string]int64{c.sni: 1}
+			}
+			if err := putHostProperties(tx, "host/fields/"+encoded+"/", delta); err != nil {
+				return err
+			}
+			// A live flush rewrites the host although its packet count is unchanged.
+			return tx.DeleteKey("host/flushed/" + encoded)
+		})
+		return
+	}
+	hosts.Lock()
+	p := hosts.Items[c.addr]
+	hosts.Unlock()
+	if p == nil {
+		return
+	}
+	p.Lock()
+	defer p.Unlock()
+	if c.sni != "" {
+		if p.SNIs == nil {
+			p.SNIs = make(map[string]int64)
+		}
+		p.SNIs[c.sni]++
+	}
+	p.Ja4Fingerprints = addUniqueString(p.Ja4Fingerprints, c.ja4)
+	p.flushedPackets = -1
+}
+
 // handleDHCPFingerprinting handles DHCP fingerprinting for an IP profile
-func handleDHCPFingerprinting(p *hostEntry, i *decoderutils.PacketInfo) {
-	if dhcpFp := extractDHCPFingerprint(i.Packet); dhcpFp != "" {
+func handleDHCPFingerprinting(p *hostEntry, i *decoderutils.PacketInfo, source bool) {
+	if dhcpFp := dhcpFingerprintFor(i, source); dhcpFp != "" {
 		deviceName := resolvers.LookupDHCPFingerprintLocal(dhcpFp)
 		if deviceName != "" {
 			p.Devices = addUniqueString(p.Devices, deviceName)
@@ -378,13 +389,14 @@ func processHostDeferredDPI(p *hostEntry) {
 
 	// Process each stream's buffered packets
 	for _, packets := range p.streamPackets {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol, res := range dpiResults {
 				if prot, ok := p.Protocols[protocol]; ok {
 					prot.Packets++
@@ -396,6 +408,7 @@ func processHostDeferredDPI(p *hostEntry) {
 				}
 			}
 		}
+		replay.Close()
 	}
 
 	// Clear stream buffers after processing to free memory
@@ -411,13 +424,14 @@ func processHostDeferredDPIWithoutClear(p *hostEntry) {
 
 	// Process each stream's buffered packets
 	for _, packets := range p.streamPackets {
+		var replay dpi.Replay
 		// Run DPI on each buffered packet in the stream
 		for _, pkt := range packets {
 			if len(pkt.data) == 0 {
 				continue
 			}
 			packet := pkt.packet()
-			dpiResults := dpi.GetProtocols(packet)
+			dpiResults := replay.Protocols(packet)
 			for protocol, res := range dpiResults {
 				if prot, ok := p.Protocols[protocol]; ok {
 					prot.Packets++
@@ -429,6 +443,7 @@ func processHostDeferredDPIWithoutClear(p *hostEntry) {
 				}
 			}
 		}
+		replay.Close()
 	}
 	// Note: We do NOT clear stream buffers here to allow continued tracking
 }
@@ -510,13 +525,16 @@ var hostDecoder = newAccumulatingPacketDecoder(
 		}
 		hosts.Unlock()
 
-		// Write current state of each profile without clearing
+		// Write hosts changed since the previous flush without clearing
 		for _, item := range items {
 			item.Lock()
-			// Process any buffered DPI data before writing (without clearing buffers)
-			processHostDeferredDPIWithoutClear(item)
-			d.writeHost(item.Host)
-			numFlushed++
+			if item.NumPackets != item.flushedPackets {
+				// Process any buffered DPI data before writing (without clearing buffers)
+				processHostDeferredDPIWithoutClear(item)
+				d.writeHost(item.Host)
+				item.flushedPackets = item.NumPackets
+				numFlushed++
+			}
 			item.Unlock()
 		}
 
@@ -684,6 +702,25 @@ func addUniqueString(slice []string, item string) []string {
 		return slice
 	}
 	return append(slice, item)
+}
+
+// dhcpFingerprintFor returns the request fingerprint when the host being updated
+// sent the request. Its receiver is a server or broadcast, and a relay agent or an
+// unconfigured client (0.0.0.0) is not the device the fingerprint describes.
+func dhcpFingerprintFor(i *decoderutils.PacketInfo, source bool) string {
+	if !source {
+		return ""
+	}
+	sender, err := netip.ParseAddr(i.SrcIP)
+	if err != nil || sender.IsUnspecified() || sender.IsMulticast() || sender == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+		return ""
+	}
+	if dhcp, ok := i.Packet.Layer(layers.LayerTypeDHCPv4).(*layers.DHCPv4); ok {
+		if relay, ok := netip.AddrFromSlice(dhcp.RelayAgentIP); ok && relay.Unmap() == sender.Unmap() {
+			return ""
+		}
+	}
+	return extractDHCPFingerprint(i.Packet)
 }
 
 // extractDHCPFingerprint returns only DHCPv4's ordered option-55 request list.

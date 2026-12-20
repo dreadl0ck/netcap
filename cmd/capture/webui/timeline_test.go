@@ -1491,6 +1491,52 @@ func TestTimelineMetadataTruncationIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestTimelineLargeTrackSharesBudget(t *testing.T) {
+	dir := t.TempDir()
+	rows := make([]proto.Message, 300)
+	for i := range rows {
+		rows[i] = &types.UDP{Timestamp: int64(i + 1), SrcPort: 1000, DstPort: 2000}
+	}
+	writeTimelineAuditFilePlain(t, dir, "UDP", types.Type_NC_UDP, rows)
+	writeTimelineAuditFilePlain(t, dir, "DNS", types.Type_NC_DNS, []proto.Message{&types.DNS{Timestamp: 1}})
+	writeTimelineAuditFilePlain(t, dir, "TCP", types.Type_NC_TCP, []proto.Message{&types.TCP{Timestamp: 1}})
+	generation, files, err := timelineFingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := &timelineIndexEntry{finished: make(chan struct{}), state: timelineStateIndexing, eventBudget: 400}
+	buildTimelineIndex(entry, dir, generation, files)
+	if entry.state != timelineStateReady {
+		t.Fatalf("index: %s: %s", entry.state, entry.errMsg)
+	}
+	if entry.index.TotalEvents != 302 || entry.index.Truncated {
+		t.Fatalf("indexed %d events, truncated=%t; want all 302", entry.index.TotalEvents, entry.index.Truncated)
+	}
+}
+
+func TestTimelineUnfilteredQueriesReportTruncation(t *testing.T) {
+	dir := t.TempDir()
+	oversized := &types.HTTP{Timestamp: 100, RequestBody: make([]byte, timelineMaxAuditFrameBytes)}
+	writeTimelineAuditFilePlain(t, dir, "HTTP", types.Type_NC_HTTP, []proto.Message{oversized, &types.HTTP{Timestamp: 200}})
+	waitForTimelineIndex(t, dir)
+	s := newTimelineTestServer(dir)
+	for path, handler := range map[string]http.HandlerFunc{
+		"/api/timeline/events":  s.handleTimelineEvents,
+		"/api/timeline/buckets": s.handleTimelineBuckets,
+	} {
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest(http.MethodGet, path, nil))
+		var result struct {
+			Truncated   bool
+			Limitations []string
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || !result.Truncated ||
+			len(result.Limitations) != 1 || !strings.Contains(result.Limitations[0], "HTTP: only 1 of 2") {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+}
+
 func TestTimelineFilteredQueriesReportLimitations(t *testing.T) {
 	truncated := &tlTypeIndex{Name: "Connection", MetadataTruncated: true, MissingMetadata: 3}
 	complete := &tlTypeIndex{Name: "UDP"}

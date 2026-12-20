@@ -430,10 +430,7 @@ func collectFrontendDependenciesFrom(root, inventory string) ([]dependency, erro
 	}
 
 	deps := make(map[string]dependency)
-	for license, packages := range byLicense {
-		if !allowedFrontendLicenses[license] {
-			return nil, fmt.Errorf("frontend contains unreviewed license %q", license)
-		}
+	for reported, packages := range byLicense {
 		for _, pkg := range packages {
 			if len(pkg.Paths) == 0 {
 				return nil, fmt.Errorf("frontend package %s has no installed path", pkg.Name)
@@ -451,6 +448,14 @@ func collectFrontendDependenciesFrom(root, inventory string) ([]dependency, erro
 					return nil, fmt.Errorf("frontend package %s has no version", pkg.Name)
 				}
 				key := pkg.Name + "@" + manifest.Version
+				license := reported
+				// claygl omits the SPDX field; its bundled LICENSE is BSD-2-Clause.
+				if key == "claygl@1.3.0" && reported == "Unknown" {
+					license = "BSD-2-Clause"
+				}
+				if !allowedFrontendLicenses[license] {
+					return nil, fmt.Errorf("frontend package %s contains unreviewed license %q", key, license)
+				}
 				if _, exists := deps[key]; exists {
 					continue
 				}

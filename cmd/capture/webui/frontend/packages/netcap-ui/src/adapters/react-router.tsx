@@ -41,14 +41,14 @@
  * ```
  */
 
-import React, { ReactNode, useMemo } from 'react';
+import React, { ReactNode, useMemo, useSyncExternalStore } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link as RRLink } from 'react-router';
 import type { LinkProps as RRLinkProps } from 'react-router';
 import { NetcapProvider, NetcapConfig, LinkProps, NavigationItem, FullscreenAdapter } from '../providers/NetcapProvider.js';
 import { LearnModeProvider } from '../contexts/LearnModeContext.js';
 import { CommunityIDFilterProvider } from '../contexts/CommunityIDFilterContext.js';
 import { SWRConfig } from 'swr';
-import { captureNavigation } from '../lib/captureSelection.js';
+import { captureNavigation, captureScopeKey, subscribeCaptureScope } from '../lib/captureSelection.js';
 
 export interface ReactRouterNetcapProviderProps {
   children: ReactNode;
@@ -64,6 +64,12 @@ export interface ReactRouterNetcapProviderProps {
   /** Native window fullscreen (desktop shells) */
   fullscreen?: FullscreenAdapter;
   saveJSON?: NetcapConfig['saveJSON'];
+  settings?: NetcapConfig['settings'];
+  footerVersion?: NetcapConfig['footerVersion'];
+  dataNavigation?: NetcapConfig['dataNavigation'];
+  geoIPAttribution?: NetcapConfig['geoIPAttribution'];
+  hiddenRoutes?: NetcapConfig['hiddenRoutes'];
+  captureSelector?: NetcapConfig['captureSelector'];
 }
 
 /**
@@ -94,8 +100,16 @@ export function ReactRouterNetcapProvider({
   headerActions,
   fullscreen,
   saveJSON,
+  settings,
+  footerVersion,
+  dataNavigation,
+  geoIPAttribution,
+  hiddenRoutes,
+  captureSelector,
 }: ReactRouterNetcapProviderProps) {
   const navigate = useNavigate();
+  // A new capture selection starts from an empty cache, like a new session.
+  const scopeKey = useSyncExternalStore(subscribeCaptureScope, captureScopeKey, captureScopeKey);
   const location = useLocation();
   const [searchParams] = useSearchParams();
 
@@ -106,6 +120,12 @@ export function ReactRouterNetcapProvider({
     headerActions,
     fullscreen,
     saveJSON,
+    settings,
+    footerVersion,
+    dataNavigation,
+    geoIPAttribution,
+    hiddenRoutes,
+    captureSelector,
     router: {
       pathname: location.pathname,
       query: Object.fromEntries(searchParams),
@@ -114,7 +134,7 @@ export function ReactRouterNetcapProvider({
       replace: (path: string) => { navigate(captureNavigation(path), { replace: true }); },
     },
     Link: ReactRouterLinkAdapter,
-  }), [backendUrl, debug, navigationItems, headerActions, fullscreen, saveJSON, location.pathname, searchParams, navigate]);
+  }), [backendUrl, debug, navigationItems, headerActions, fullscreen, saveJSON, settings, footerVersion, dataNavigation, geoIPAttribution, hiddenRoutes, captureSelector, location.pathname, searchParams, navigate]);
 
   const content = includeLearnMode ? (
     <LearnModeProvider>
@@ -126,7 +146,7 @@ export function ReactRouterNetcapProvider({
 
   return (
     <NetcapProvider config={config}>
-      <SWRConfig key={JSON.stringify([searchParams.get('sessionId'), searchParams.get('runId')])} value={captureCache}>
+      <SWRConfig key={JSON.stringify([searchParams.get('sessionId'), searchParams.get('runId'), scopeKey])} value={captureCache}>
         {content}
       </SWRConfig>
     </NetcapProvider>

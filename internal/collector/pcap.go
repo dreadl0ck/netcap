@@ -355,7 +355,7 @@ func countPackets(path string) (count int64, err error) {
 
 // CollectPcap implements parallel decoding of incoming packets.
 func (c *Collector) CollectPcap(path string) (resultErr error) {
-	return c.collectCaptureInput(path, false)
+	return c.collectCaptureInput(path, false, "")
 }
 
 func (c *Collector) handleLinkType(lt layers.LinkType) error {

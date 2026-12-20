@@ -39,6 +39,10 @@ var Decoder = &decoder.StreamDecoder{
 	Name:        serviceSSH,
 	Description: "The Secure Shell Protocol allows controlling remote machines over an encrypted connection",
 	PostInit: func(d *decoder.StreamDecoder) error {
+		if decoderconfig.Instance.StreamProjection != nil {
+			sshLog = zap.NewNop()
+			return nil
+		}
 		var err error
 		sshLog, _, err = logging.InitZapLogger(
 			decoderconfig.Instance.Out,

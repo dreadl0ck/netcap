@@ -18,22 +18,41 @@ GoReleaser.
 | YARA-X 1.22.0 install | `export YARA_X_PREFIX="$PWD/.native/yara-x"`; build it with `PREFIX=... sh scripts/build-yara-x.sh` |
 | Docker can pull images | Docker Desktop uses a manual proxy on `127.0.0.1:1030`; start it |
 | Frontend licenses readable | `pnpm install --frozen-lockfile --force` in `cmd/capture/webui/frontend` |
+| Try browser gate passes against the embedded WebUI | `make try-webui` (local Chrome or `CHROME_PATH`; failure traces in the printed run directory) |
 | Windows signing credentials | `SSL_COM_ENV_FILE`, defaulting to `../products/.env` |
 | Native binary hygiene | Rust `llvm-tools` and Homebrew LLVM; Linux image receipt keys: `commit`, `builders` (`alpine`, `ubuntu`), `images` (`alpine`, `alpine-nodpi`, `ubuntu`, `ubuntu-nodpi`) |
 
-Regenerate `types/netcap.pb.go` (`zeus gen-proto-release`) in an ordinary commit
+Regenerate `types/netcap.pb.go` (`sh scripts/gen-proto.sh`) in an ordinary commit
 when `types/netcap.proto` changes; the release no longer does it.
+
+## Go toolchain bumps
+
+**A `toolchain` bump in `go.mod` must rebuild and re-pin the builder images in
+the same change**; Linux release binaries are compiled inside them. Update the
+four `docker/builders/*.Dockerfile`, publish with `BUILDER_VERSION=yara1.22.0-<rev8>-<YYYYMMDD>
+PUSH=true zeus/scripts/build-builder-images.sh`, run `scripts/qualify-native-builder.sh`
+in each, then set the digests and `"go"` in `images.lock.json` and the
+`NETCAP_BUILDER_IMAGE` defaults in the five `docker/*/Dockerfile`
+(`zeus/scripts/test_builder_images.py` checks they match).
+`TestBuilderImagesMatchGoToolchain` (also in `release-preflight`) fails when they differ.
+
+- 7a801181 bumped go.mod and the Dockerfiles but not the lock, so the pinned images still carried Go 1.27.1.
+- The publisher refuses an existing tag; pick a new date or `-candidateN` suffix.
+- On Apple Silicon the amd64 build runs emulated; the YARA-X Rust compile dominates.
+- DPI libraries in SDK-recipe builders (5e8c1dce) are proven by byte-equality with the `FROM …@sha256` SDK stage the builder's Dockerfile (at the lock's `recipe_revision`) copies them from; a library with no digest-pinned origin fails the audit. v0.16.18 was tagged before this and never published.
+- Changing how builders obtain a library requires updating `audit-linux-runtime.py` in the same change; `release-preflight` runs `test_native_supplier.py` against the current builder Dockerfiles.
+- Alpine musl COPYRIGHT is vendored from the verified upstream tarball in `zeus/scripts/runtime-notices/`, with a version-specific SHA-256 in `runtime_notices.py`. Update both when musl changes; missing or modified notices fail packaging. v0.16.19 was blocked by an upstream TLS timeout.
 
 ## Release
 
 1. Write the `RELEASE_NOTES.md` entry and set `VERSION` in `zeus/commands.yml`;
    commit and push both.
-2. Run the gates for the release: `make recheck-v01613` (or the newest
+2. Run the gates for the release: `make recheck-v01624` (or the newest
    `recheck-*` target) and `make try-parity`.
 3. Export `YARA_X_PREFIX`. Run `zeus release-preflight`, `zeus licenses`,
    `zeus remove-dist`, `zeus gen-version`, then `zeus version-bump`.
 4. Build the four Linux candidates from the pushed tag and record their digests
-   plus both YARA-X builder digests in `NETCAP_RELEASE_IMAGES`. Run
+   plus all four `builders` pins from `docker/builders/images.lock.json` (`images` there) in `NETCAP_RELEASE_IMAGES`. DPI and no-DPI YARA-X bytes differ. Run
    `zeus release-resume` with Homebrew LLVM on `PATH`.
 
 | Phase | Steps | On failure |
@@ -76,6 +95,8 @@ Keep the runtime caps on the Dokploy application: `cpuLimit=4000000000`
    older ones to their top-level `*.json`/`*.log`/`*.txt` receipts.
 4. QA: stage the 20 pinned inputs and run `make try-parity TRY_DPI=true
    TRY_BINARY=/path/to/net TRY_CHECK_FLAGS=--showcase` against the candidate.
+   On the candidate binary's platform, run `make try-webui TRY_DPI=true
+   TRY_BINARY=/path/to/net` against its embedded frontend before promotion.
    Also run the candidate image against an isolated copy of production data
    (loopback, `NC_GEO_PROVIDERS=dbip`). Start with fresh derived results.
    Archive legacy rule YAML outside the rules directory in the backed-up data
@@ -112,3 +133,6 @@ with remapped paths, and set `NETCAP_RELEASE_HYGIENE=1` for Try.
   so a timing harness waits forever.
 - GoReleaser names the release `vX.Y.Z`; `release-title` renames it from the
   first `RELEASE_NOTES.md` heading.
+- A `YARA_X_PREFIX` built before `build-yara-x.sh` remapped paths fails the
+  macOS bundle hygiene hook (`libyara_x_capi.dylib: embedded build paths:
+  /private/var/folders/`); rebuild the prefix with the script.

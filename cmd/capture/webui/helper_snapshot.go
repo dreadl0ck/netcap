@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/dreadl0ck/netcap/internal/artifactio"
+	"github.com/dreadl0ck/netcap/internal/dpi"
+	"github.com/dreadl0ck/netcap/internal/ja4plusadapter"
 	"github.com/dreadl0ck/netcap/internal/rules"
 )
 
@@ -22,6 +24,8 @@ type jobSettings struct {
 	Version          int               `json:"version"`
 	Runtime          RuntimeConfig     `json:"runtime"`
 	DPI              bool              `json:"dpi"`
+	DPISupported     *bool             `json:"dpiSupported,omitempty"` // nil in snapshots written before it was recorded
+	JA4PlusSupported *bool             `json:"ja4plusSupported,omitempty"`
 	Payload          bool              `json:"payload"`
 	NetworkDetection bool              `json:"networkDetection"`
 	DNSContext       bool              `json:"dnsResolutionContext"`
@@ -50,7 +54,10 @@ func (s *Server) snapshotJobSettingsContext(parent context.Context) (*jobSetting
 		return nil, err
 	}
 	s.mu.RLock()
-	snapshot := &jobSettings{Version: 1, Runtime: s.runtimeSnapshotLocked(), DPI: s.dpiConfigured, Payload: s.payloadCapture}
+	supported := dpi.HasDPISupport()
+	snapshot := &jobSettings{Version: 1, Runtime: s.runtimeSnapshotLocked(), DPI: s.dpiConfigured, DPISupported: &supported, Payload: s.payloadCapture}
+	ja4plus := ja4plusadapter.Enabled
+	snapshot.JA4PlusSupported = &ja4plus
 	s.mu.RUnlock()
 	config, err := s.loadRulesConfig()
 	if err != nil {

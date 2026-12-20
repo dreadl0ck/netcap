@@ -78,7 +78,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		ActiveInputFile:      s.activeInputFile,
 		IsMultiFile:          len(inputFiles) > 1,
 		IsServiceMode:        s.isServiceMode,
-		IsLiveMode:           s.isLiveMode,
+		IsLiveMode:           s.isLiveMode || s.liveActiveLocked(),
 		LogoSubText:          logoSubText,
 	}
 	if !response.IsServiceMode {
@@ -140,6 +140,9 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 		row["sessionId"] = session.SessionID
 		row["isCompleted"] = session.Status == StatusCompleted
 		row["status"] = session.Status
+		if session.Coverage != "" {
+			row["coverage"] = session.Coverage
+		}
 		if session.Status == StatusFailed {
 			row["error"] = session.ErrorMessage
 			row["errorLogPath"] = session.ErrorLogPath
@@ -147,6 +150,7 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.mu.RLock()
 		complete := s.completedFiles[selected.InputFile]
+		coverage := s.fileCoverage[selected.InputFile]
 		failure, failed := s.fileErrors[selected.InputFile]
 		_, child := s.childAnalyses[selected.InputFile]
 		_, live := s.liveInputs[selected.InputFile]
@@ -156,6 +160,9 @@ func (s *Server) handleInputReadiness(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row["isCompleted"] = complete
+		if coverage != "" {
+			row["coverage"] = coverage
+		}
 		if failed {
 			row["error"] = failure.Error
 			row["errorLogPath"] = failure.ErrorLogPath
@@ -302,7 +309,7 @@ func (s *Server) handleInputFiles(w http.ResponseWriter, r *http.Request) {
 		// Calculate file hash - use this as the file ID
 		hash := ""
 		if err == nil {
-			hash = calculateFileHash(path)
+			hash = s.cachedFileHash(path)
 		}
 		fileID := hash
 		if fileID == "" {
@@ -341,7 +348,13 @@ func (s *Server) handleInputFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		if isLive {
 			fileInfo.Name = "Live " + live.Interface
+			if live.Continuous {
+				fileInfo.Name += fmt.Sprintf(" · part %d", live.Part)
+				fileInfo.LiveSession, fileInfo.LivePart = live.LiveSession, live.Part
+			}
 			fileInfo.SourceKind = "live-retained-segments"
+			fileInfo.Live = !live.Completed
+			fileInfo.CaptureInterface = live.Interface
 		}
 		if upload, ok := uploads[path]; ok {
 			fileInfo.Name = upload.Filename
@@ -380,14 +393,15 @@ func (s *Server) handleAuditFiles(w http.ResponseWriter, r *http.Request) {
 		// Scoped variant: use shared resolver and union the union of audit
 		// files across all returned directories. Record counts sum across
 		// dirs, file size sums, modified time = max.
-		dirs, status, err := s.resolveChartScopeDirs(scope, r)
+		sources, err := s.chartScopeSources(scope, r)
 		if err != nil {
-			http.Error(w, err.Error(), status)
+			writeSelectionError(w, err)
 			return
 		}
+		multi := len(sources) > 1
 		merged := map[string]*AuditFileInfo{}
-		for _, dir := range dirs {
-			files, err := listAuditFiles(r.Context(), dir)
+		for _, src := range sources {
+			files, err := listAuditFiles(r.Context(), src.OutputDir)
 			if err != nil {
 				if errors.Is(err, errAuditInventoryLimit) {
 					http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
@@ -399,7 +413,11 @@ func (s *Server) handleAuditFiles(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			for _, f := range files {
+				if multi {
+					f.Captures = []captureRef{src.ref()}
+				}
 				if existing, ok := merged[f.Type]; ok {
+					existing.Captures = append(existing.Captures, f.Captures...)
 					existing.RecordCount += f.RecordCount
 					complete := existing.RecordCountComplete != nil && *existing.RecordCountComplete && f.RecordCountComplete != nil && *f.RecordCountComplete
 					existing.RecordCountComplete = &complete
@@ -438,8 +456,41 @@ func (s *Server) handleAuditFilesFiltered(w http.ResponseWriter, r *http.Request
 	HandleAuditFilesFiltered(selected.OutputDir)(w, r)
 }
 
-// handleLogFiles delegates to the shared handler
+// handleLogFiles supports the same dashboard scopes as handleAuditFiles.
 func (s *Server) handleLogFiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if scope := r.URL.Query().Get("scope"); scope != "" && scope != "current" {
+		sources, err := s.chartScopeSources(scope, r)
+		if err != nil {
+			writeSelectionError(w, err)
+			return
+		}
+		logs := []FileInfo{}
+		for _, src := range sources {
+			if r.Context().Err() != nil {
+				return
+			}
+			files, err := listLogFiles(src.OutputDir)
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) && scope == "all" {
+					continue
+				}
+				RespondJSON(w, http.StatusInternalServerError, map[string]string{"error": "Cannot read analysis log directory"})
+				return
+			}
+			for i := range files {
+				if len(sources) > 1 {
+					files[i].Captures = []captureRef{src.ref()}
+				}
+			}
+			logs = append(logs, files...)
+		}
+		RespondJSON(w, http.StatusOK, logs)
+		return
+	}
 	selected, ok := s.selectedCapture(w, r)
 	if !ok {
 		return
@@ -697,7 +748,8 @@ func (s *Server) handleSetDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if file is completed
-	if !s.completedFiles[req.InputFile] {
+	live := s.liveInputs[req.InputFile]
+	if !s.completedFiles[req.InputFile] && (live == nil || live.Completed || live.Error != "") {
 		http.Error(w, "File processing not yet complete", http.StatusBadRequest)
 		return
 	}
@@ -1207,7 +1259,8 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 						config[i].Value = value
 					}
 				}
-				response["admittedSettings"] = map[string]any{"dpi": admitted.DPI, "payload": admitted.Payload, "networkDetection": admitted.NetworkDetection, "dnsResolutionContext": admitted.DNSContext, "bpf": admitted.BPF, "includeDecoders": admitted.IncludeDecoders, "excludeDecoders": admitted.ExcludeDecoders, "schemaFiles": len(admitted.SchemaHashes)}
+				response["admittedSettings"] = map[string]any{"dpi": admitted.DPI, "dpiSupported": admitted.DPISupported, "payload": admitted.Payload, "networkDetection": admitted.NetworkDetection, "dnsResolutionContext": admitted.DNSContext, "bpf": admitted.BPF, "includeDecoders": admitted.IncludeDecoders, "excludeDecoders": admitted.ExcludeDecoders, "schemaFiles": len(admitted.SchemaHashes)}
+				response["admittedSettings"].(map[string]any)["ja4plusSupported"] = admitted.JA4PlusSupported
 				response["configurationOrigin"] = "admission snapshot for controlled options; other options are server runtime defaults; capture evidence records producer settings"
 			}
 			if data, err := artifactio.Read(r.Context(), selected.OutputDir, rulePackProvenanceFile, 4<<10); err == nil {
@@ -1926,21 +1979,29 @@ func (s *Server) handleStopCapture(w http.ResponseWriter, r *http.Request) {
 			requestedOutput = selected.OutputDir
 		}
 		s.mu.Lock()
-		if requestedOutput != "" && (s.ownedLive == nil || s.ownedLive.Completed || s.ownedLive.Output != requestedOutput) {
+		running := s.ownedLive
+		if running != nil && running.Completed {
+			running = nil
+		}
+		if requestedOutput != "" && (running == nil || running.Output != requestedOutput) {
 			s.mu.Unlock()
 			http.Error(w, "selector is not the running live capture", 409)
 			return
 		}
 
-		// Check if we're in live mode
-		if !s.isLiveMode {
+		// Owned captures stop themselves; otherwise the server-wide live mode.
+		if running == nil && !s.isLiveMode {
 			s.mu.Unlock()
 			http.Error(w, "Not in live capture mode", http.StatusBadRequest)
 			return
 		}
+		stop := s.stopCapture
+		if running != nil {
+			stop = running.Cancel
+		}
 
 		// Check if we have a stop function
-		if s.stopCapture == nil {
+		if stop == nil {
 			s.mu.Unlock()
 			http.Error(w, "Stop capture function not available", http.StatusInternalServerError)
 			return
@@ -1948,10 +2009,13 @@ func (s *Server) handleStopCapture(w http.ResponseWriter, r *http.Request) {
 
 		// Call the cancel function to stop the live capture
 		log.Println("[WebUI] Stop capture requested via web UI")
-		if s.ownedLive != nil && !s.ownedLive.Completed {
-			s.ownedLive.Stopping = true
+		if running != nil {
+			running.Stopping = true
+			if session := s.liveSessions[running.LiveSession]; session != nil {
+				session.Stopping = true
+			}
 		}
-		s.stopCapture()
+		stop()
 		s.mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")

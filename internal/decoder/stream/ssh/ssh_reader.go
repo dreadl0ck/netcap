@@ -55,6 +55,16 @@ type sshReader struct {
 
 const maxSSHPrefix = 64 << 10
 
+func (h *sshReader) writeSSH(record *types.SSH) error {
+	c := h.conversation
+	record.SrcIP, record.DstIP, record.SrcPort, record.DstPort = c.ClientIP, c.ServerIP, c.ClientPort, c.ServerPort
+	if !record.IsClient {
+		record.SrcIP, record.DstIP, record.SrcPort, record.DstPort = c.ServerIP, c.ClientIP, c.ServerPort, c.ClientPort
+	}
+	record.Evidence = c.ProtocolEvidence()
+	return Decoder.Writer.Write(record)
+}
+
 // New returns a new SSH reader.
 func (h *sshReader) New(conversation *core.ConversationInfo) core.StreamDecoderInterface {
 	reader := &sshReader{conversation: conversation}
@@ -159,7 +169,7 @@ func (h *sshReader) Decode() {
 	if h.clientKexInit == nil || h.serverKexInit == nil {
 		// Create audit records for ident-only connections (incomplete handshakes)
 		if h.clientIdent != "" && h.clientKexInit == nil {
-			err := Decoder.Writer.Write(&types.SSH{
+			err := h.writeSSH(&types.SSH{
 				Timestamp:         h.observedAt[0],
 				Ja4Ssh:            h.ja4sshFingerprint,
 				Flow:              h.conversation.Ident,
@@ -183,7 +193,7 @@ func (h *sshReader) Decode() {
 		}
 
 		if h.serverIdent != "" && h.serverKexInit == nil {
-			err := Decoder.Writer.Write(&types.SSH{
+			err := h.writeSSH(&types.SSH{
 				Timestamp:         h.observedAt[1],
 				Ja4Ssh:            h.ja4sshFingerprint,
 				Flow:              utils.ReverseFlowIdent(h.conversation.Ident),
@@ -343,7 +353,7 @@ func (h *sshReader) searchKexInit(r *bufio.Reader, dir reassembly.TCPFlowDirecti
 		index, flow = 1, utils.ReverseFlowIdent(flow)
 		ciphers, macs = init.CiphersServerClient, init.MACsServerClient
 	}
-	err = Decoder.Writer.Write(&types.SSH{
+	err = h.writeSSH(&types.SSH{
 		Timestamp:               h.observedAt[index],
 		Notes:                   h.notes(index, false),
 		Ja4Ssh:                  h.ja4sshFingerprint,

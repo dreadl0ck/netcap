@@ -38,5 +38,5 @@ func countPacketsNG(path string) (int64, error) {
 
 // CollectPcapNG shares the bounded count/process policy with CollectPcap.
 func (c *Collector) CollectPcapNG(path string) error {
-	return c.collectCaptureInput(path, true)
+	return c.collectCaptureInput(path, true, "")
 }

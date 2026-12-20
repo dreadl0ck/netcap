@@ -185,11 +185,21 @@ func TestConnectionConcurrentFlowsAndFlush(t *testing.T) {
 	if int64(len(w.records)) != flushed || atomic.LoadInt64(&d.NumRecordsWritten) != flushed {
 		t.Fatalf("flush accounting: records=%d callback=%d decoder=%d", len(w.records), flushed, d.NumRecordsWritten)
 	}
-	for i, c := range w.records {
+	latest := map[string]*types.Connection{}
+	for _, c := range w.records {
 		if c.NumPackets < 1 || c.NumPackets > 101 || c.TotalSize != c.NumPackets*int32(packets[0].Metadata().Length) ||
 			c.BytesClientToServer != int64(c.TotalSize) || c.BytesServerToClient != 0 || c.PacketsClientToServer != int64(c.NumPackets) ||
-			c.NumACKFlags != c.NumPackets || c.NumPSHFlags != c.NumPackets || (i >= len(w.records)-len(packets) && c.NumPackets != 101) {
+			c.NumACKFlags != c.NumPackets || c.NumPSHFlags != c.NumPackets {
 			t.Fatalf("inconsistent snapshot: %s", c)
+		}
+		latest[c.ObservationID] = c
+	}
+	if len(latest) != len(packets) {
+		t.Fatalf("flushed %d connections, want %d", len(latest), len(packets))
+	}
+	for _, c := range latest {
+		if c.NumPackets != 101 {
+			t.Fatalf("last snapshot is stale: %s", c)
 		}
 	}
 }

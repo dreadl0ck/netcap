@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,6 +28,54 @@ type sealedAuditQueryKey struct{}
 
 var sealedAuditVerificationSlots = make(chan struct{}, 2)
 
+func prepareFinalizedConnectionScan(ctx context.Context, path string) (*sealedAuditQuery, error) {
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	marker, err := artifactio.Read(ctx, dir, evidence.AuditReadyFile, 4096)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	var ready struct {
+		Version int    `json:"version"`
+		RunID   string `json:"runId"`
+	}
+	if err != nil || json.Unmarshal(marker, &ready) != nil || ready.Version != 1 || ready.RunID == "" {
+		return nil, nil
+	}
+	data, err := artifactio.Read(ctx, dir, evidence.AuditStagesFile, 1<<20)
+	var inventory evidence.AuditStages
+	if err != nil || json.Unmarshal(data, &inventory) != nil || inventory.RunID != ready.RunID || inventory.Generation == "" {
+		return nil, nil
+	}
+	eligible := false
+	for _, stage := range inventory.Stages {
+		if stage.Type == "Connection" && stage.State == "sealed" && stage.Coverage == "complete" && len(stage.Files) == 1 {
+			f := stage.Files[0]
+			eligible = f.Name == name && f.Size > 0 && f.Size <= maxSealedConnectionScanBytes
+			break
+		}
+	}
+	if !eligible {
+		return nil, nil
+	}
+	select {
+	case sealedAuditVerificationSlots <- struct{}{}:
+		defer func() { <-sealedAuditVerificationSlots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	stage, snapshot, file, err := evidence.OpenAuditStageContext(ctx, dir, ready.RunID, "Connection", inventory.Generation)
+	if err != nil {
+		return nil, fmt.Errorf("verify finalized Connection audit: %w", err)
+	}
+	if file == nil || filepath.Base(file.Name()) != name {
+		if file != nil {
+			file.Close()
+		}
+		return nil, fmt.Errorf("finalized Connection audit changed")
+	}
+	return &sealedAuditQuery{Stage: stage, RunID: snapshot.RunID, Generation: snapshot.Generation, Directory: dir, File: name, verifiedFile: file}, nil
+}
+
 func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAuditQuery, error) {
 	q := r.URL.Query()
 	values, present := q["allowPartial"]
@@ -49,7 +98,7 @@ func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAu
 	if selection.OutputDir == "" || (!q.Has("sessionId") && !q.Has("inputFile")) {
 		return nil, selectionError(400, "Partial admission requires an explicit capture")
 	}
-	for _, key := range []string{"stageGeneration", "queryGeneration", "offset", "filter", "fields", "full", "countOnly"} {
+	for _, key := range []string{"stageGeneration", "queryGeneration", "offset", "filter", "fields", "full", "countOnly", "sort"} {
 		if values, present := q[key]; present && (len(values) != 1 || values[0] == "" && strings.HasSuffix(key, "Generation")) {
 			return nil, selectionError(400, "Invalid "+key)
 		}
@@ -108,7 +157,7 @@ func preparePartialAudit(r *http.Request, selection captureSelection) (*sealedAu
 
 func partialQueryGeneration(run, stage, auditType string, q url.Values) string {
 	bound := url.Values{"run": {run}, "stage": {stage}, "type": {auditType}}
-	for _, key := range []string{"filter", "fields", "full", "countOnly", "communityId"} {
+	for _, key := range []string{"filter", "fields", "full", "countOnly", "communityId", "sort"} {
 		bound[key] = q[key]
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(bound.Encode())))
@@ -168,14 +217,14 @@ func withPartialAudit(r *http.Request, query *sealedAuditQuery) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), sealedAuditQueryKey{}, query))
 }
 
-func auditCompletion(w http.ResponseWriter, r *http.Request, total, scanned, count, offset int, elapsed int64, countOnly bool) {
+func auditCompletion(w http.ResponseWriter, r *http.Request, total, scanned, count, offset int, elapsed int64, countOnly bool, order string) {
 	hasMore := !countOnly && offset+count < total
 	sealed := partialAuditContext(r)
 	if sealed == nil {
-		_, _ = fmt.Fprintf(w, "event: complete\ndata: {\"total\": %d, \"scanned\": %d, \"count\": %d, \"executionTimeMs\": %d, \"nextOffset\": %d, \"hasMore\": %t}\n\n", total, scanned, count, elapsed, offset+count, hasMore)
+		_, _ = fmt.Fprintf(w, "event: complete\ndata: {\"total\": %d, \"scanned\": %d, \"count\": %d, \"executionTimeMs\": %d, \"nextOffset\": %d, \"hasMore\": %t, \"order\": %q}\n\n", total, scanned, count, elapsed, offset+count, hasMore, order)
 		return
 	}
-	result := map[string]any{"total": total, "scanned": scanned, "count": count, "executionTimeMs": elapsed, "nextOffset": offset + count, "hasMore": hasMore}
+	result := map[string]any{"total": total, "scanned": scanned, "count": count, "executionTimeMs": elapsed, "nextOffset": offset + count, "hasMore": hasMore, "order": order}
 	result["coverage"] = sealed.Stage.Coverage
 	result["coverageReason"] = sealed.Stage.Reason
 	result["stage"] = sealed.Stage.Stage

@@ -378,21 +378,13 @@ func TestJA4WithFoxIOPCAP(t *testing.T) {
 						signatureAlgs[i] = uint16(sa)
 					}
 
-					var supportedVers uint16
-					for _, cs := range ch.CipherSuites {
-						if uint16(cs) >= 0x1301 && uint16(cs) <= 0x1305 {
-							supportedVers = 0x0304
-							break
-						}
-					}
-
 					fp := ja4.ComputeJA4(&ja4.ClientHelloData{
-						Version:             uint16(ch.Version),
+						Version:             uint16(ch.HandshakeVersion),
 						CipherSuites:        cipherSuites,
 						Extensions:          ch.AllExtensions,
 						SNI:                 ch.SNI,
 						ALPNs:               ch.ALPNs,
-						SupportedVers:       supportedVers,
+						SupportedVers:       ja4.HighestSupportedVersion(ch.SupportedVersions),
 						IsQUIC:              false,
 						SignatureAlgorithms: signatureAlgs,
 					})

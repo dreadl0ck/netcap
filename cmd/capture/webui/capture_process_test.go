@@ -90,19 +90,22 @@ func TestCaptureProcessShutdownOwnsRunningHelper(t *testing.T) {
 		t.Cleanup(func() { _ = cmd.Process.Kill() })
 		return done
 	}
-	regular, auxiliary := start(captureOffline), start(captureAuxiliary)
+	// Live capture has its own lane beside offline analysis.
+	regular, auxiliary, live := start(captureOffline), start(captureAuxiliary), start(captureLive)
 	for _, lane := range []captureProcessLane{captureOffline, captureAuxiliary, captureLive} {
 		cmd := child()
 		if err := s.startCaptureProcess(cmd, lane); err == nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			t.Fatalf("admitted competing helper in lane %d", lane)
+		} else if lane == captureLive && !errors.Is(err, errLiveLaneBusy) {
+			t.Fatalf("busy live lane reported %v", err)
 		}
 	}
 	if err := s.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, done := range []<-chan error{regular, auxiliary} {
+	for _, done := range []<-chan error{regular, auxiliary, live} {
 		select {
 		case err := <-done:
 			if err == nil || ctx.Err() != nil {

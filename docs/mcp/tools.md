@@ -2510,7 +2510,7 @@ Export metadata-only reproduction evidence, including failed captures. No source
 
 ### `get_session_info`
 
-Return metadata for one analysis session: completion status, error message if any, input filename and size, per-record-type audit counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. Use this to poll ingest or child analysis.
+Return metadata for one analysis session: completion status, error message if any, input filename and size, per-record-type audit counts and capture_provenance (runId/inputSHA256) when available. Missing provenance has an explicit error field. dpi reports whether the analysis requested deep packet inspection, whether the build could run it, and so whether it ran. Use this to poll ingest or child analysis.
 
 **Hints:** read-only, idempotent
 
@@ -2628,7 +2628,7 @@ List retained stream manifests (up to 1000 streams, span bodies omitted), or get
 
 ### `get_timeline_buckets`
 
-Read bounded per-track timeline density buckets with generation. Filtered results listing limitations may undercount.
+Read bounded per-track timeline density buckets with generation. A truncated track can undercount even without filters; see limitations before interpreting empty buckets as inactivity.
 
 **Hints:** read-only
 
@@ -3291,7 +3291,7 @@ Interpret or compare retained directional TCP bytes (at most 16 MiB each) under 
 
 ### `list_alerts`
 
-Alerts raised in this session. Use group_id from a grouped result to page every member, with an independent alert-page generation.
+Alerts raised in this session. Use group_id to page every member of a group. Pages may return fewer rows than limit to stay within the response budget. Continue with next_offset and generation while has_more is true. Select fields to fit more rows per page.
 
 **Hints:** read-only, idempotent
 
@@ -3537,7 +3537,7 @@ All files carved out of the session's traffic by netcap's file decoder. Each ent
 
 ### `list_fingerprints`
 
-Cryptographic fingerprints (JA4/JA4S/JA4SSH) observed in the session.
+Observed DHCP and TLS fingerprints (JA3, JA3S, JA4). JA4S/JA4SSH and other JA4+ types require an opt-in licensed build; official builds exclude them. get_analysis_config.admittedSettings.ja4plusSupported records availability when known.
 
 **Hints:** read-only, idempotent
 
@@ -3875,7 +3875,7 @@ Validate a real agent/collector identity and trust configuration and produce exa
 
 Query one audit-record type from a session (works for ALL ~124 netcap record types, not just the ones with dedicated list_* tools). Use list_audit_records to discover what's available in the session, and get_audit_record_fields to enumerate the queryable fields of a type.
 
-Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). limit caps at 500 per call; paginate with offset.
+Supports the netcap filter-expression language in `filter` (an `expr`-style boolean over record fields). Records come oldest first by their own time, with equal times ordered by content, so the order does not depend on how capture workers interleaved their writes. sort=desc reverses that; sort=storage returns the order capture workers wrote the audit file, which is not chronological and differs between runs. summary.order reports the order applied. limit caps at 500 per call; continue with summary.nextOffset while summary.hasMore.
 
 **Hints:** read-only, idempotent
 
@@ -3884,7 +3884,7 @@ Supports the netcap filter-expression language in `filter` (an `expr`-style bool
 | name | type | required | description |
 | --- | --- | --- | --- |
 | `allow_partial` | boolean |  | Explicitly query an independently sealed audit stage even if overall analysis failed. The summary always identifies stage coverage, runId and stageGeneration. |
-| `count_only` | boolean |  | If true, return only the scanned/matched counts without record bodies. |
+| `count_only` | boolean |  | If true, return no record bodies. summary.total counts matches, summary.scanned counts records read, and summary.count counts rows returned (zero). |
 | `fields` | string |  | Optional comma-separated top-level fields or JSON Pointer paths, e.g. Method,RequestHeader or /RequestHeaders/0/Value. Full values are preserved; oversized records provide a complete JSON artifact readable with read_mcp_artifact. |
 | `filter` | string |  | Optional typed filter expression (Connection: "SrcPort == '443' && DstIP startsWith '10.'"; TCP/HTTP ports are numeric). Field names are CamelCase as in the proto schema; use get_audit_record_fields to enumerate. |
 | `limit` | number |  | Maximum records to return (default 100, max 500). |
@@ -3892,6 +3892,7 @@ Supports the netcap filter-expression language in `filter` (an `expr`-style bool
 | `query_generation` | string |  | Query generation returned in summary.queryGeneration; required for partial continuation pages. |
 | `run_id` | string |  | Expected capture run generation; required with allow_partial on continuation pages. |
 | `session_id` | string | yes | Session identifier. |
+| `sort` | string |  | Order of returned records: asc (default, by record time), desc, or storage (audit file order; not chronological, differs between runs). |
 | `stage_generation` | string |  | Stage generation returned by a partial query; required for partial continuation pages. |
 | `type` | string | yes | Audit record type without NC_, e.g. DNS, HTTP, Modbus, SMB. Case-insensitive; the canonical name is returned. |
 
@@ -4210,7 +4211,7 @@ Reconcile cumulative Connection snapshots before aggregation and ranking; return
 
 ### `query_timeline_events`
 
-Read a bounded timeline event page. Preserve exact timestamp strings and occurrence references; pass generation plus returned after/before cursor to continue. Filtered results listing limitations may omit events.
+Read a bounded timeline event page. Preserve exact timestamp strings and occurrence references; pass generation plus returned after/before cursor to continue. When truncated is true, the selected tracks omit unindexed records. See limitations for track details and filter coverage.
 
 **Hints:** read-only
 
@@ -7453,7 +7454,7 @@ Map a port to a loaded custom Protobuf message type. Paths/mappings/preferences 
 
 ### `start_live_capture`
 
-Start one owned bounded local-host capture. Requires an existing interface, durationSeconds 1..300, retentionMB 1..512. Returns session_id; poll get_live_capture_status and stop_live_capture with that ID. Promiscuous mode is disabled. Hosted service mode cannot mix host traffic into tenant captures.
+Start one owned local-host capture; at most one runs at a time and offline analysis may run beside it. Bounded mode requires an existing interface, durationSeconds 1..300 and retentionMB 1..512. continuous=true runs until stop_live_capture, rotating parts after partMinutes (default 15) or partMB (default 512) and deleting the oldest finished parts above totalMB (default 4096); each part is a capture input and the running part is the live source. Enabled rules evaluate during capture. Returns session_id; poll get_live_capture_status and stop_live_capture with that ID. Promiscuous mode is disabled. Hosted service mode cannot mix host traffic into tenant captures.
 
 **Arguments (JSON Schema):**
 
@@ -7465,10 +7466,14 @@ Start one owned bounded local-host capture. Requires an existing interface, dura
       "description": "Optional BPF.",
       "type": "string"
     },
+    "continuous": {
+      "description": "Run until stopped, rotating into parts.",
+      "type": "boolean"
+    },
     "durationSeconds": {
-      "description": "Maximum duration.",
+      "description": "Maximum duration of a bounded capture; ignored when continuous.",
       "maximum": 300,
-      "minimum": 1,
+      "minimum": 0,
       "multipleOf": 1,
       "type": "number"
     },
@@ -7476,18 +7481,37 @@ Start one owned bounded local-host capture. Requires an existing interface, dura
       "description": "Interface from list_network_interfaces.",
       "type": "string"
     },
+    "partMB": {
+      "description": "Continuous: MiB per part before rotation.",
+      "maximum": 65536,
+      "minimum": 16,
+      "multipleOf": 1,
+      "type": "number"
+    },
+    "partMinutes": {
+      "description": "Continuous: minutes per part.",
+      "maximum": 1440,
+      "minimum": 1,
+      "multipleOf": 1,
+      "type": "number"
+    },
     "retentionMB": {
-      "description": "Rotating packet disk budget in MiB; additional audit output has a maintenance-time guard.",
+      "description": "Rotating packet disk budget in MiB per capture or part; additional audit output has a maintenance-time guard. Optional when continuous.",
       "maximum": 512,
       "minimum": 1,
+      "multipleOf": 1,
+      "type": "number"
+    },
+    "totalMB": {
+      "description": "Continuous: MiB kept across finished parts; at least partMB.",
+      "maximum": 1048576,
+      "minimum": 16,
       "multipleOf": 1,
       "type": "number"
     }
   },
   "required": [
-    "interface",
-    "durationSeconds",
-    "retentionMB"
+    "interface"
   ],
   "type": "object"
 }

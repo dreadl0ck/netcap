@@ -75,6 +75,16 @@ func (c *Collector) flushAllDecoders() {
 	c.dispatchMu.Lock()
 	c.checkpointNetworkDetection()
 	if c.captureEvidence != nil {
+		// Live readers poll the checkpoint for kernel drop counters.
+		if c.liveKernelStats != nil {
+			c.liveKernelStats()
+		}
+		c.behaviorHealthMu.Lock()
+		stats := c.behaviorCaptureHealth
+		c.behaviorHealthMu.Unlock()
+		if stats.KernelReceived != nil || stats.KernelDrops != nil {
+			c.captureEvidence.Kernel(stats.KernelReceived, stats.KernelDrops, stats.StatsError)
+		}
 		if err := c.captureEvidence.Checkpoint(c.admittedPackets, c.behaviorQueueDrops); err != nil {
 			c.captureEvidenceError = err
 		}
@@ -99,6 +109,12 @@ func (c *Collector) flushAllDecoders() {
 	for _, dec := range c.packetDecoders {
 		numFlushed := dec.FlushCurrentState()
 		totalFlushed += numFlushed
+		if reporter, ok := dec.(interface{ FlushError() error }); ok && reporter.FlushError() != nil {
+			if c.runCancel != nil {
+				c.runCancel()
+			}
+			return
+		}
 	}
 
 	// Flush stream decoders

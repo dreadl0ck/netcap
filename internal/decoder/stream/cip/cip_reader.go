@@ -159,6 +159,7 @@ func (c *cipReader) writeCIPRecord(msg *types.CIP) {
 	msg.Timestamp = c.timestamp
 	msg.CommunityID = c.conversation.CommunityID
 
+	msg.Evidence = c.conversation.ProtocolEvidence()
 	err := Decoder.Writer.Write(msg)
 	if err != nil {
 		cipLog.Error("failed to write CIP record", zap.Error(err))

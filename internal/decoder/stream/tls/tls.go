@@ -48,6 +48,10 @@ var Decoder = &decoder.StreamDecoder{
 	Name:        serviceTLS,
 	Description: "Transport Layer Security certificates extracted from TLS handshakes",
 	PostInit: func(d *decoder.StreamDecoder) error {
+		if decoderconfig.Instance.StreamProjection != nil {
+			tlsLog = zap.NewNop()
+			return nil
+		}
 		var err error
 		tlsLog, _, err = logging.InitZapLogger(
 			decoderconfig.Instance.Out,

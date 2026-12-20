@@ -18,19 +18,31 @@
  */
 
 // Layout components
-export { default as Layout } from './Layout';
+export { default as Layout, findSettingsTab, showsCaptureSelector, SYSTEM_ROUTES } from './Layout';
 export type { LayoutProps } from './Layout';
 
 // Navigation components
 export { NetcapLink } from './NetcapLink';
+export { default as GeoIPAttribution } from './GeoIPAttribution';
 
 // File selector
 export { default as FileSelectorHeader } from './FileSelectorHeader';
 export type { FileSelectorHeaderProps } from './FileSelectorHeader';
 
+// Title bar capture selection and multi-capture rows
+export { default as CaptureScopeSelector, CaptureSetDialog } from './CaptureScopeSelector';
+export type { CaptureScopeSelectorProps, CaptureSetDialogProps } from './CaptureScopeSelector';
+export { default as CaptureChips, CaptureHeaderCell, CaptureCell, SingleCaptureAction, SingleCaptureAlert, useMultiCapture } from './CaptureChips';
+export type { CaptureChipsProps } from './CaptureChips';
+
 // Evidence
 export { default as RelatedEvidence } from './RelatedEvidence';
-export { default as FeatureToggles } from './FeatureToggles';
+export { default as FeatureToggles, FeatureTogglesPanel } from './FeatureToggles';
+export type { FeatureTogglesProps } from './FeatureToggles';
+
+// Settings
+export { default as SettingsSection } from './SettingsSection';
+export type { SettingsSectionProps } from './SettingsSection';
 
 // Learn mode components
 export { default as LearnModeToggle } from './LearnModeToggle';
@@ -70,3 +82,11 @@ export type { DatabaseBootstrapProps } from './DatabaseBootstrap';
 
 // First-visit notice for the hosted service-mode demo
 export { default as DemoNotice, DEMO_NOTICE_STORAGE_KEY } from './DemoNotice';
+
+// Live capture follow view
+export { default as LiveRecordFeed } from './LiveRecordFeed';
+export type { LiveRecordFeedProps } from './LiveRecordFeed';
+
+// Detail view layout
+export { default as RecordDetail, DetailGrid, DetailSection, MoreDetails, InfoTip, CopyButton, ChipList } from './RecordDetail';
+export type { DetailField, RecordDetailProps } from './RecordDetail';

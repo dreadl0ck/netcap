@@ -8,7 +8,7 @@ process.env.NETCAP_E2E_PORT = String(port);
 const runId = randomUUID();
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const worktreeStatus = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
-const diffSHA256 = createHash('sha256').update(execFileSync('git', ['diff', 'HEAD'])).digest('hex');
+const diffSHA256 = createHash('sha256').update(execFileSync('git', ['diff', 'HEAD'], {maxBuffer: 32 * 1024 * 1024})).digest('hex');
 
 // ui-mocked: built static frontend only; no backend or developer dotenv files.
 export default defineConfig({

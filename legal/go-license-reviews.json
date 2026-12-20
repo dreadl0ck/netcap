@@ -5,7 +5,7 @@
     "file": "LICENSE-3RD-PARTY.md",
     "sha256": "de2e7c240a45e22cd9f3e4e627cee0f64e23425dee2ab3adb89862f208deb83a",
     "licenses": ["BSD-3-Clause", "MIT"],
-    "reason": "Catalogue text is unchanged from v1.77.1 after whitespace normalization: Go (BSD), musl, go-netdb and nixpkgs (MIT). This catalogue review does not supersede the FOSSA 21407524/26/28/29/30 generated-header dispositions in THIRD_PARTY_NOTICES.txt; selected GCC headers use Runtime Library Exception 3.1. Re-review source headers and build selection when upgrading."
+    "reason": "Catalogue text is unchanged from v1.77.1 after whitespace normalization: Go (BSD), musl, go-netdb and nixpkgs (MIT). This catalogue review does not supersede the FOSSA 22179757/59/60/61/62 source-header dispositions in THIRD_PARTY_NOTICES.txt; selected GCC headers use Runtime Library Exception 3.1. Re-review source headers and build selection when upgrading."
   },
   {
     "module": "github.com/hashicorp/go-uuid",
@@ -29,7 +29,7 @@
     "file": "LICENSE-3RD-PARTY.md",
     "sha256": "d782121ab8bc21a30d401f333c3d769394651cd0d162f00a70b1655858378506",
     "licenses": ["BSD-3-Clause", "MIT", "public-domain", "Apache-2.0 (test tooling)", "MPL-2.0 (module-graph tooling)"],
-    "reason": "Reviewed v1.61.1 catalogue: component versions advance to SQLite 3.54.1/libc v1.79.0; license grants and runtime/test/tooling separation remain unchanged. MPL belongs to hashicorp/golang-lru/v2 v2.0.7 in section 3; Netcap's selected sqlite packages do not import it. Retain the entire catalogue without treating its licenses as alternatives. Generated-header review is separate in THIRD_PARTY_NOTICES.txt; the earlier FOSSA 21407527 disposition covered the earlier catalogue."
+    "reason": "Reviewed v1.61.1 catalogue: component versions advance to SQLite 3.54.1/libc v1.79.0; license grants and runtime/test/tooling separation remain unchanged. MPL belongs to hashicorp/golang-lru/v2 v2.0.7 in section 3; Netcap's selected sqlite packages do not import it. Retain the entire catalogue without treating its licenses as alternatives. FOSSA 23199572 (MPL-2.0) matches only this catalogue and the module's SBOM files. Generated-header review, including FOSSA 23199571, is separate in THIRD_PARTY_NOTICES.txt."
   },
   {
     "module": "modernc.org/memory",

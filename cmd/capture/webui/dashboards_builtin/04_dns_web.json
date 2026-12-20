@@ -12,7 +12,7 @@
       "description": "Most-queried hostnames in the capture. Random-looking subdomains, very long names, or repeated odd lookups suggest DGA-driven malware or DNS-tunneled exfiltration.",
       "auditType": "DNS",
       "field": "Questions.Name",
-      "chartType": "wordcloud",
+      "chartType": "treemap",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 0, "w": 6, "h": 4 }
@@ -23,7 +23,7 @@
       "description": "Distribution of DNS response codes. A high share of NXDOMAIN responses is a classic indicator of beaconing or DGA-based C2 looking for its rendezvous domain.",
       "auditType": "DNS",
       "field": "ResponseCodeName",
-      "chartType": "pie",
+      "chartType": "ring",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 0, "w": 6, "h": 4 }
@@ -31,10 +31,10 @@
     {
       "id": "dnsweb-entropy",
       "title": "DNS Query Name Entropy",
-      "description": "Shannon entropy of query names over time. Sustained high entropy points to encoded payloads carried inside DNS labels (tunneling, exfil).",
+      "description": "Each dot shows the Shannon entropy of one query name. Wider rows indicate more observations at that value.",
       "auditType": "DNS",
       "field": "QueryNameEntropy",
-      "chartType": "area",
+      "chartType": "beeswarm",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 4, "w": 6, "h": 4 }
@@ -45,7 +45,7 @@
       "description": "Most-contacted HTTP hosts. Unfamiliar or low-reputation hosts deserve a pivot into Connection / TLS detail and a check against threat-intel feeds.",
       "auditType": "HTTP",
       "field": "Host",
-      "chartType": "wordcloud",
+      "chartType": "rank",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 4, "w": 6, "h": 4 }
@@ -56,7 +56,7 @@
       "description": "Top User-Agent strings. Outliers like curl, wget, python-requests, Go-http-client or custom strings frequently indicate automation, scanners or malware.",
       "auditType": "HTTP",
       "field": "UserAgent",
-      "chartType": "wordcloud",
+      "chartType": "treemap",
       "showLegend": false,
       "maxDataPoints": 1000,
       "layout": { "x": 0, "y": 8, "w": 6, "h": 4 }
@@ -67,7 +67,7 @@
       "description": "HTTP status code distribution. A spike in 401/403/404 responses typically means credential probing, path enumeration or an actively-scanning attacker.",
       "auditType": "HTTP",
       "field": "StatusCode",
-      "chartType": "pie",
+      "chartType": "rank",
       "showLegend": true,
       "maxDataPoints": 1000,
       "layout": { "x": 6, "y": 8, "w": 6, "h": 4 }

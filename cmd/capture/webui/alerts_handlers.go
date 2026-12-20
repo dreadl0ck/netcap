@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"log"
 	"math"
@@ -49,6 +50,8 @@ type AlertResponse struct {
 	DeviceMAC           string   `json:"deviceMAC,omitempty"`
 	SrcPort             string   `json:"srcPort,omitempty"`
 	DstPort             string   `json:"dstPort,omitempty"`
+	Protocol            string   `json:"protocol,omitempty"`
+	CommunityID         string   `json:"communityId,omitempty"`
 	Domain              string   `json:"domain,omitempty"`
 	Timestamp           int64    `json:"timestamp"`
 	Name                string   `json:"name"`
@@ -84,6 +87,18 @@ type AlertResponse struct {
 	LastSeenNs   string   `json:"lastSeenNs,omitempty"`
 	AggregateKey string   `json:"aggregateKey,omitempty"`
 	Examples     []string `json:"examples,omitempty"`
+
+	// Response is a rule action's requested firewall response.
+	Response *AlertFirewallResponse `json:"response,omitempty"`
+}
+
+// AlertFirewallResponse is the JSON form of types.AlertResponse.
+type AlertFirewallResponse struct {
+	Kind            string `json:"kind"`
+	Target          string `json:"target"`
+	IP              string `json:"ip"`
+	DurationSeconds int64  `json:"durationSeconds"`
+	Rule            string `json:"rule"`
 }
 
 // GroupedAlert represents a deduplicated/grouped alert
@@ -305,7 +320,11 @@ func (s *Server) walkAlertAudit(ctx context.Context, filePath string, byteLimit,
 			return fmt.Errorf("%w: stored alert audit exceeds %d bytes", errAlertPageSourceLimit, byteLimit)
 		} else {
 			opened = info
-			reader, err = auditRecordReaderFromInput(file, io.NewSectionReader(file, 0, info.Size()), true, func(in io.Reader) io.Reader {
+			var input io.Reader = io.NewSectionReader(file, 0, info.Size())
+			if stats, ok := ctx.Value(alertScanStatsKey{}).(*alertScanStats); ok && stats.auditHash != nil {
+				input = io.TeeReader(input, stats.auditHash)
+			}
+			reader, err = auditRecordReaderFromInput(file, input, true, func(in io.Reader) io.Reader {
 				return auditContextReader{ctx: ctx, input: in}
 			})
 		}
@@ -655,6 +674,9 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 	}
 	acc := newAlertGroups(budget, uniqueLimit)
 	ctx, scanStats := withAlertScanStats(r.Context())
+	if mcpPage {
+		scanStats.auditHash = sha256.New()
+	}
 	_, err = s.scanFilteredAlertAudit(ctx, alertsFile, 0, alertStatsScanRows, alertStatsFrameBytes, kindMatch, func(alert AlertResponse) error {
 		return acc.add(alert, severityFilter, ruleNameFilter)
 	})
@@ -719,7 +741,11 @@ func (s *Server) handleGroupedAlerts(w http.ResponseWriter, r *http.Request) {
 			RespondJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		respondFilteredCollectionPage(w, r, rows, "groups", map[string]any{"totalCount": totalCount, "groupCount": groupCount, "skippedOversizedAlerts": scanStats.skippedOversized})
+		// A changed member can fall outside every retained address and sample.
+		respondFilteredCollectionPage(w, r, rows, "groups", map[string]any{
+			"totalCount": totalCount, "groupCount": groupCount, "skippedOversizedAlerts": scanStats.skippedOversized,
+			"auditSHA256": fmt.Sprintf("%x", scanStats.auditHash.Sum(nil)),
+		})
 		return
 	}
 	start := min(offset, groupCount)
@@ -744,8 +770,12 @@ func groupAlerts(alerts []AlertResponse, severityFilter, ruleNameFilter string) 
 
 type alertGroupKey struct{ ruleName, severity, src, dst string }
 
-func newAlertGroupKey(rule, severity, kind, src, dst string) alertGroupKey {
+func newAlertGroupKey(rule, severity, kind, src, dst, recordType string) alertGroupKey {
 	k := alertGroupKey{ruleName: rule, severity: severity}
+	if recordType == "NetworkDetection" && (rule == "network.scan" || rule == "smtp.fanout") {
+		k.src = src
+		return k
+	}
 	if kind != rules.KindInventory && src != "" && dst != "" {
 		k.src, k.dst = src, dst
 	}
@@ -753,7 +783,7 @@ func newAlertGroupKey(rule, severity, kind, src, dst string) alertGroupKey {
 }
 
 func recordAlertGroup(a *types.Alert) alertGroupKey {
-	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP)
+	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP, a.RecordType)
 }
 
 func (k alertGroupKey) legacyID() string { return k.ruleName + "-" + k.severity }
@@ -769,7 +799,11 @@ func (k alertGroupKey) id() string {
 
 func inAlertGroup(alert *types.Alert, id string) bool {
 	k := recordAlertGroup(alert)
-	return k.legacyID() == id || k.id() == id
+	return k.legacyID() == id || k.id() == id || oldEndpointGroup(alert).id() == id
+}
+
+func oldEndpointGroup(a *types.Alert) alertGroupKey {
+	return newAlertGroupKey(a.RuleName, a.Severity, alertKind(a), a.SrcIP, a.DstIP, "")
 }
 
 type alertGroups struct {
@@ -791,7 +825,7 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 		return nil
 	}
 
-	key := newAlertGroupKey(alert.RuleName, alert.Severity, alert.Kind, alert.SrcIP, alert.DstIP)
+	key := newAlertGroupKey(alert.RuleName, alert.Severity, alert.Kind, alert.SrcIP, alert.DstIP, alert.RecordType)
 
 	group, exists := a.groups[key]
 	srcPort, dstPort := groupedAlertPorts(alert)
@@ -862,8 +896,12 @@ func (a *alertGroups) add(alert AlertResponse, severityFilter, ruleNameFilter st
 	if alert.Timestamp < group.FirstSeen {
 		group.FirstSeen = alert.Timestamp
 	}
-	if alert.Timestamp > group.LastSeen {
-		group.LastSeen = alert.Timestamp
+	last := alert.Timestamp
+	if ns, err := strconv.ParseInt(alert.LastSeenNs, 10, 64); err == nil {
+		last = max(last, ns/1_000_000)
+	}
+	if last > group.LastSeen {
+		group.LastSeen = last
 	}
 
 	// Collect unique IPs and ports; a flood group can have one per alert.
@@ -960,7 +998,10 @@ func generateAlertID(alert AlertResponse) string {
 type alertScanStatsKey struct{}
 
 // alertScanStats counts what a bounded alert scan left out.
-type alertScanStats struct{ skippedOversized int }
+type alertScanStats struct {
+	skippedOversized int
+	auditHash        hash.Hash
+}
 
 func withAlertScanStats(ctx context.Context) (context.Context, *alertScanStats) {
 	stats := &alertScanStats{}

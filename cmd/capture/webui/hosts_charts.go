@@ -21,12 +21,9 @@ package webui
 
 import (
 	"net/http"
-
-	"github.com/go-echarts/go-echarts/v2/charts"
-	"github.com/go-echarts/go-echarts/v2/opts"
 )
 
-// handleHostsTopTalkers returns HTML for bar chart showing top hosts by traffic
+// handleHostsTopTalkers returns display data for bar chart showing top hosts by traffic
 func (s *Server) handleHostsTopTalkers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -45,17 +42,10 @@ func (s *Server) handleHostsTopTalkers(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr == "true"
 
 	chart := generateHostsTopTalkersChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleHostsTrafficDistribution returns HTML for pie chart showing internal vs external traffic
+// handleHostsTrafficDistribution returns display data for pie chart showing internal vs external traffic
 func (s *Server) handleHostsTrafficDistribution(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -74,17 +64,10 @@ func (s *Server) handleHostsTrafficDistribution(w http.ResponseWriter, r *http.R
 	showLegend := showLegendStr != "false"
 
 	chart := generateHostsTrafficDistributionChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleHostsApplications returns HTML for bar chart showing top applications
+// handleHostsApplications returns display data for bar chart showing top applications
 func (s *Server) handleHostsApplications(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -103,17 +86,10 @@ func (s *Server) handleHostsApplications(w http.ResponseWriter, r *http.Request)
 	showLegend := showLegendStr == "true"
 
 	chart := generateHostsApplicationsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
-// handleHostsProtocols returns HTML for sunburst chart showing protocol distribution
+// handleHostsProtocols returns display data for sunburst chart showing protocol distribution
 func (s *Server) handleHostsProtocols(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -132,18 +108,11 @@ func (s *Server) handleHostsProtocols(w http.ResponseWriter, r *http.Request) {
 	showLegend := showLegendStr != "false"
 
 	chart := generateHostsProtocolsChart(outDir, showLegend)
-	html, err := injectFullHeightCSSForRequest(chart.Render, r)
-	if err != nil {
-		http.Error(w, "Failed to generate chart", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write(html)
+	writeDisplay(w, r, chart)
 }
 
 // generateHostsTopTalkersChart creates a bar chart showing top hosts by traffic
-func generateHostsTopTalkersChart(outDir string, showLegend bool) *charts.Bar {
+func generateHostsTopTalkersChart(outDir string, showLegend bool) *displayChart {
 	hosts, err := readHosts(outDir)
 	if err != nil {
 		hosts = []HostSummary{}
@@ -155,66 +124,20 @@ func generateHostsTopTalkersChart(outDir string, showLegend bool) *charts.Bar {
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topHosts))
-	packetsData := make([]opts.BarData, 0, len(topHosts))
-	bytesData := make([]opts.BarData, 0, len(topHosts))
+	packetsData := make([]displayPoint, 0, len(topHosts))
+	bytesData := make([]displayPoint, 0, len(topHosts))
 
 	for _, host := range topHosts {
 		xAxis = append(xAxis, host.Addr)
-		packetsData = append(packetsData, opts.BarData{Value: host.NumPackets})
-		bytesData = append(bytesData, opts.BarData{Value: host.Bytes / 1024}) // Convert to KB
+		packetsData = append(packetsData, displayPoint{Value: host.NumPackets})
+		bytesData = append(bytesData, displayPoint{Value: host.Bytes / 1024}) // Convert to KB
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Hosts by Traffic",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			Top:  "8%",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "20%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Packets", packetsData).
-		AddSeries("Bytes (KB)", bytesData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Hosts by Traffic", ShowLegend: showLegend, Categories: xAxis, YName: "Count", Series: []displaySeries{{Name: "Packets", Data: packetsData}, {Name: "Bytes (KB)", Data: bytesData}}}
 }
 
 // generateHostsTrafficDistributionChart creates a pie chart showing internal vs external traffic
-func generateHostsTrafficDistributionChart(outDir string, showLegend bool) *charts.Pie {
+func generateHostsTrafficDistributionChart(outDir string, showLegend bool) *displayChart {
 	hosts, err := readHosts(outDir)
 	if err != nil {
 		hosts = []HostSummary{}
@@ -235,71 +158,33 @@ func generateHostsTrafficDistributionChart(outDir string, showLegend bool) *char
 	}
 
 	// Prepare data
-	pieData := make([]opts.PieData, 0, 4)
-	pieData = append(pieData, opts.PieData{
+	pieData := make([]displayPoint, 0, 4)
+	pieData = append(pieData, displayPoint{
 		Name:  "Internal Packets",
-		Label: chartOwnedLabel("Internal Packets"),
+		Label: ownedText("Internal Packets"),
 		Value: internalPackets,
 	})
-	pieData = append(pieData, opts.PieData{
+	pieData = append(pieData, displayPoint{
 		Name:  "External Packets",
-		Label: chartOwnedLabel("External Packets"),
+		Label: ownedText("External Packets"),
 		Value: externalPackets,
 	})
-	pieData = append(pieData, opts.PieData{
+	pieData = append(pieData, displayPoint{
 		Name:  "Internal Bytes",
-		Label: chartOwnedLabel("Internal Bytes"),
+		Label: ownedText("Internal Bytes"),
 		Value: internalBytes / 1024, // Convert to KB
 	})
-	pieData = append(pieData, opts.PieData{
+	pieData = append(pieData, displayPoint{
 		Name:  "External Bytes",
-		Label: chartOwnedLabel("External Bytes"),
+		Label: ownedText("External Bytes"),
 		Value: externalBytes / 1024, // Convert to KB
 	})
 
-	pie := charts.NewPie()
-	pie.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Traffic Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10%",
-			Top:    "center",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	pie.AddSeries("Traffic", pieData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:      opts.Bool(true),
-				Formatter: "{b}: {c} ({d}%)",
-				Color:     "#ffffff",
-			}),
-		)
-
-	return pie
+	return &displayChart{Kind: "pie", Title: "Traffic Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Traffic", Data: pieData}}}
 }
 
 // generateHostsApplicationsChart creates a bar chart showing top applications
-func generateHostsApplicationsChart(outDir string, showLegend bool) *charts.Bar {
+func generateHostsApplicationsChart(outDir string, showLegend bool) *displayChart {
 	hosts, err := readHosts(outDir)
 	if err != nil {
 		hosts = []HostSummary{}
@@ -340,62 +225,18 @@ func generateHostsApplicationsChart(outDir string, showLegend bool) *charts.Bar 
 
 	// Prepare data
 	xAxis := make([]string, 0, len(topApps))
-	barData := make([]opts.BarData, 0, len(topApps))
+	barData := make([]displayPoint, 0, len(topApps))
 
 	for _, app := range topApps {
 		xAxis = append(xAxis, app.name)
-		barData = append(barData, opts.BarData{Value: app.count})
+		barData = append(barData, displayPoint{Value: app.count})
 	}
 
-	bar := charts.NewBar()
-	bar.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Top Applications",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "axis",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show: opts.Bool(showLegend),
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithXAxisOpts(opts.XAxis{
-			AxisLabel: &opts.AxisLabel{
-				Rotate: 45,
-				Color:  "#ffffff",
-			},
-		}),
-		charts.WithYAxisOpts(opts.YAxis{
-			Name: "Host Count",
-			AxisLabel: &opts.AxisLabel{
-				Color: "#ffffff",
-			},
-		}),
-		charts.WithGridOpts(opts.Grid{
-			Bottom: "25%",
-		}),
-	)
-
-	bar.SetXAxis(xAxis).
-		AddSeries("Hosts", barData)
-
-	return bar
+	return &displayChart{Kind: "bar", Title: "Top Applications", ShowLegend: showLegend, Categories: xAxis, YName: "Host Count", Series: []displaySeries{{Name: "Hosts", Data: barData}}}
 }
 
 // generateHostsProtocolsChart creates a sunburst chart showing protocol distribution
-func generateHostsProtocolsChart(outDir string, showLegend bool) *charts.Sunburst {
+func generateHostsProtocolsChart(outDir string, showLegend bool) *displayChart {
 	hosts, err := readHosts(outDir)
 	if err != nil {
 		hosts = []HostSummary{}
@@ -417,12 +258,12 @@ func generateHostsProtocolsChart(outDir string, showLegend bool) *charts.Sunburs
 	}
 
 	// Build sunburst data
-	sunburstData := make([]opts.SunBurstData, 0)
+	sunburstData := make([]displayPoint, 0)
 
 	for category, protos := range categoryProtos {
-		children := make([]*opts.SunBurstData, 0)
+		children := make([]*displayPoint, 0)
 		for name, packets := range protos {
-			children = append(children, &opts.SunBurstData{
+			children = append(children, &displayPoint{
 				Name:  name,
 				Value: float64(packets),
 			})
@@ -434,7 +275,7 @@ func generateHostsProtocolsChart(outDir string, showLegend bool) *charts.Sunburs
 			categoryTotal += packets
 		}
 
-		sunburstData = append(sunburstData, opts.SunBurstData{
+		sunburstData = append(sunburstData, displayPoint{
 			Name:     category,
 			Label:    labels.label(category),
 			Value:    float64(categoryTotal),
@@ -442,42 +283,5 @@ func generateHostsProtocolsChart(outDir string, showLegend bool) *charts.Sunburs
 		})
 	}
 
-	sunburst := charts.NewSunburst()
-	sunburst.SetGlobalOptions(
-		charts.WithInitializationOpts(getDefaultChartInit()),
-		charts.WithTitleOpts(opts.Title{
-			Title:    "Protocol Distribution",
-			Subtitle: "",
-			Left:     "center",
-			TitleStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-			SubtitleStyle: &opts.TextStyle{
-				Color: "#cccccc",
-			},
-		}),
-		charts.WithTooltipOpts(opts.Tooltip{
-			Show:    opts.Bool(true),
-			Trigger: "item",
-		}),
-		charts.WithLegendOpts(opts.Legend{
-			Show:   opts.Bool(showLegend),
-			Orient: "vertical",
-			Right:  "10",
-			Top:    "middle",
-			TextStyle: &opts.TextStyle{
-				Color: "#ffffff",
-			},
-		}),
-	)
-
-	sunburst.AddSeries("Protocols", sunburstData).
-		SetSeriesOptions(
-			charts.WithLabelOpts(opts.Label{
-				Show:  opts.Bool(true),
-				Color: "#ffffff",
-			}),
-		)
-
-	return sunburst
+	return &displayChart{Kind: "sunburst", Title: "Protocol Distribution", ShowLegend: showLegend, Series: []displaySeries{{Name: "Protocols", Data: sunburstData}}}
 }

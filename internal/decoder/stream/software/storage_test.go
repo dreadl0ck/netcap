@@ -139,14 +139,14 @@ func TestStoredSoftwareConcurrentMembershipAndSnapshotIsolation(t *testing.T) {
 	}
 	wg.Wait()
 	var snapshot *types.Software
-	if err := walkStoredSoftware(func(s *types.Software) error { snapshot = s; return nil }); err != nil {
+	if err := walkStoredSoftware(func(s *types.Software, _ bool) error { snapshot = s; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(snapshot.Flows) != workers*perWorker || len(snapshot.CommunityIDs) != workers*perWorker || Store.Size() != 1 {
 		t.Fatal("concurrent memberships lost", len(snapshot.Flows), len(snapshot.CommunityIDs), Store.Size())
 	}
 	snapshot.Flows[0], snapshot.Product = "stale change", "stale product"
-	if err := walkStoredSoftware(func(s *types.Software) error {
+	if err := walkStoredSoftware(func(s *types.Software, _ bool) error {
 		if s.Flows[0] == "stale change" || s.Product != "concurrent" {
 			t.Fatal("snapshot mutation changed retained Software")
 		}
@@ -158,7 +158,7 @@ func TestStoredSoftwareConcurrentMembershipAndSnapshotIsolation(t *testing.T) {
 	if Store.Size() != 0 {
 		t.Fatal("reset retained Software count")
 	}
-	if err := walkStoredSoftware(func(*types.Software) error { t.Fatal("reset retained Software rows"); return nil }); err != nil {
+	if err := walkStoredSoftware(func(*types.Software, bool) error { t.Fatal("reset retained Software rows"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -195,46 +195,6 @@ func TestUserAgentCacheIsBoundedWithoutDroppingResults(t *testing.T) {
 	}
 }
 
-func TestStoredSoftwareLookupCanReenterBackingStore(t *testing.T) {
-	softwareStorageConfig(t)
-	state, err := aggregate.Open(t.TempDir(), 1, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer state.Close()
-	decoderconfig.Instance.AggregateStore = state
-	db.VulnerabilitiesIndex = snapshotIndex{}
-	oldWriter, oldCount := vulnerability.Decoder.Writer, vulnerability.Decoder.NumRecordsWritten
-	vulnerability.ResetVulnStore()
-	t.Cleanup(func() {
-		vulnerability.Decoder.Writer, vulnerability.Decoder.NumRecordsWritten = oldWriter, oldCount
-		vulnerability.ResetVulnStore()
-	})
-	called := false
-	vulnerability.Decoder.Writer = snapshotWriter{write: func(record *types.Vulnerability) {
-		called = true
-		for i := range 128 {
-			flow := fmt.Sprintf("later-%03d", i)
-			WriteHTTPSoftware([]*AtomicSoftware{{Software: &types.Software{Product: "snapshot", Version: "1", ObservedHost: "10.0.0.2", Flows: []string{flow}, CommunityIDs: []string{flow}}}}, flow, flow)
-		}
-		if len(record.Software.Flows) != 1 || record.Software.Flows[0] != "first" {
-			t.Fatal("lookup evidence aliases later updates")
-		}
-	}}
-	WriteSoftware([]*AtomicSoftware{{Software: &types.Software{Product: "snapshot", Version: "1", ObservedHost: "10.0.0.2", Flows: []string{"first"}}}}, nil)
-	if !called {
-		t.Fatal("fixture did not exercise lookup writer")
-	}
-	if err := walkStoredSoftware(func(s *types.Software) error {
-		if len(s.Flows) != 129 || !s.HasKnownVulnerabilities {
-			t.Fatal("lookup merge overwrote concurrent observations", s)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestStoredPassiveSoftwareDoesNotInvokeCVELookups(t *testing.T) {
 	softwareStorageConfig(t)
 	state, err := aggregate.Open(t.TempDir(), 1, nil)
@@ -252,8 +212,8 @@ func TestStoredPassiveSoftwareDoesNotInvokeCVELookups(t *testing.T) {
 		t.Fatal("passive software bypassed bounded aggregation")
 	}
 	item.Flows[0] = "caller mutation"
-	if err := walkStoredSoftware(func(s *types.Software) error {
-		if s.Version != strings.Repeat("1", 20) || s.Flows[0] != "initial" || s.VulnerabilityAssessment != "" {
+	if err := walkStoredSoftware(func(s *types.Software, lookup bool) error {
+		if lookup || s.Version != strings.Repeat("1", 20) || s.Flows[0] != "initial" || s.VulnerabilityAssessment != "" {
 			t.Fatal("passive observation changed", s)
 		}
 		return nil

@@ -35,7 +35,7 @@ cmd/capture/webui/frontend/
 ├── .env.local                    # Local env overrides (VITE_BACKEND_URL)
 ├── public/                       # Static assets (copied as-is to dist/)
 │   ├── logo.png
-│   └── static/echarts/           # ECharts map data and chart themes
+│   └── static/fonts/             # Bundled fonts, including chart labels
 ├── src/
 │   ├── main.tsx                  # App bootstrap (theme, providers, router, drop zone)
 │   ├── routes.tsx                # All 33 route definitions with React.lazy()
@@ -89,6 +89,7 @@ packages/netcap-ui/
 | `FilterExpressionHighlight` | Audit filter expression highlighting |
 | `RegexHighlight` | Regex pattern highlighting |
 | `OptimizedPieChart` | ECharts pie chart with lazy loading |
+| `DataChart` | Direct ECharts 6 renderer for capture-scoped display JSON |
 | `StatBox` / `StatBoxGrid` | Statistics display cards |
 | `ConversationModal` | TCP stream conversation viewer |
 | `NetcapLink` | Framework-agnostic navigation link |

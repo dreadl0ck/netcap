@@ -28,7 +28,6 @@ import {
   Alert,
   AlertTitle,
   Link as MuiLink,
-  Divider,
   Paper,
   Accordion,
   AccordionSummary,
@@ -41,22 +40,15 @@ import {
   TableRow,
   TextField,
   Switch,
-  FormControlLabel,
   Tooltip,
 } from '@mui/material';
-// MUI 7's Grid ignores item/xs; GridLegacy keeps the v5 API these pages use.
-import Grid from '@mui/material/GridLegacy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Layout from '../components/Layout';
 import ResponsiveDataView from '../components/ResponsiveDataView';
 import { useNetcapApi } from '../hooks';
 import { parseSearchQuery, matchesSingleValue } from '../lib/tableSearch';
 
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CancelIcon from '@mui/icons-material/Cancel';
-import InfoIcon from '@mui/icons-material/Info';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import SecurityIcon from '@mui/icons-material/Security';
 import SearchInput from '../components/SearchInput';
 import { translate as i18nText, richText as i18nRichText, useLocale as useUILocale } from "../lib/i18n";
 import { usePresentationSWR as useSWR } from "../lib/i18n";
@@ -69,7 +61,8 @@ import { rawCode } from "../lib/i18n";
 
 const LOCAL_STORAGE_KEY = 'netcap_dpi_enabled_modules';
 
-export default function DPIPage() {
+/** DPI status, library versions and per-module switches. */
+export function DpiPanel() {
   const __uiLocale = useUILocale();
   const api = useNetcapApi();
   const { data: dpiInfo, error, isLoading } = useSWR('dpi', () => api.getDPIInfo(), {
@@ -158,122 +151,34 @@ export default function DPIPage() {
   };
 
   if (isLoading) {
-    return (
-      <Layout title={i18nText("removed:m_8f86b33449b0b497cfbd")}><Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh"><CircularProgress /></Box></Layout>
-    );
+    return <Box display="flex" justifyContent="center" my={4}><CircularProgress /></Box>;
   }
 
   if (error) {
     return (
-      <Layout title={i18nText("removed:m_8f86b33449b0b497cfbd")}><Box><Alert severity="error"><AlertTitle>{i18nText("removed:m_1d3e2693cceb5b59e2bb")}</AlertTitle><Typography variant="body2">
-              {i18nText("removed:m_735f2b59675107cdd613")}
-            </Typography><Typography variant="body2" sx={{ mt: 1, fontFamily: 'monospace' }}>{error.toString()}</Typography></Alert></Box></Layout>
+      <Alert severity="error"><AlertTitle>{i18nText("removed:m_1d3e2693cceb5b59e2bb")}</AlertTitle><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{error.toString()}</Typography></Alert>
     );
   }
 
   if (!dpiInfo) {
-    return (
-      <Layout title={i18nText("removed:m_8f86b33449b0b497cfbd")}><Box><Alert severity="warning"><AlertTitle>{i18nText("removed:m_0ebcb5611b91830da53d")}</AlertTitle></Alert></Box></Layout>
-    );
+    return <Alert severity="warning">{i18nText("removed:m_0ebcb5611b91830da53d")}</Alert>;
   }
 
+  const versions = ([['nDPI', dpiInfo.ndpiVersion], ['libprotoident', dpiInfo.libprotoidentVersion], ['go-dpi', dpiInfo.goDpiVersion]] as const)
+    .map(([name, version]) => `${name} ${version || i18nText("removed:m_8dc598ebf1e055830140")}`).join(' · ');
+
   return (
-    <Layout title={i18nText("removed:m_8f86b33449b0b497cfbd")}><Box sx={{ minWidth: 0 }}>{/* DPI Support Status */}<Grid container spacing={3} mb={4}><Grid item xs={12} md={6}><Card sx={{ height: '100%' }}><CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}><Box display="flex" alignItems="center" gap={2} mb={2}>{dpiInfo.hasSupport ? (
-                    <CheckCircleIcon color="success" fontSize="large" />
-                  ) : (
-                    <CancelIcon color="error" fontSize="large" />
-                  )}<Box><Typography variant="h6">{i18nText("removed:m_fbfa4ecea3349220457f")}</Typography><Chip label={dpiInfo.hasSupport ? i18nText("removed:m_0a86bacb5725a0c1f0b2") : i18nText("removed:m_7a36b8bba38afa4d0f3d")}
-                      color={dpiInfo.hasSupport ? 'success' : 'error'}
-                      size="small" /></Box></Box></CardContent></Card></Grid><Grid item xs={12} md={6}><Card sx={{ height: '100%' }}><CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}><Box display="flex" alignItems="center" gap={2} mb={2}>{dpiInfo.enabled ? (
-                    <CheckCircleIcon color="success" fontSize="large" />
-                  ) : (
-                    <InfoIcon color="warning" fontSize="large" />
-                  )}<Box><Typography variant="h6">{i18nText("removed:m_fb0d9bfe51b50bd8cc66")}</Typography><Chip label={dpiInfo.enabled ? i18nText("removed:m_23052c4fec9eb3ac70e9") : i18nText("removed:m_5e51003ed903b62900ec")}
-                      color={dpiInfo.enabled ? 'success' : 'default'}
-                      size="small" /></Box></Box></CardContent></Card></Grid></Grid>{/* User DPI Preferences Summary */}{!status?.isServiceMode && (
-          <Card sx={{ mb: 4 }}><CardContent><Typography variant="h6" gutterBottom>
-                {i18nText("removed:m_f715477701eb7e61b801")}
-              </Typography><Divider sx={{ mb: 2 }} /><Box><Typography variant="body2" color="text.secondary" gutterBottom>
-                  {i18nText("removed:m_a2870cfd9250c7da6eb7")}
-                </Typography><Box display="flex" flexWrap="wrap" gap={1} mt={1} alignItems="center">{enabledModules.size > 0 ? (
-                    <>{Array.from(enabledModules).map((module) => (
-                        <Chip key={module}
-                          label={module}
-                          color="primary"
-                          variant="filled"
-                          size="medium"
-                          onDelete={() => handleModuleToggle(module)} />
-                      ))}{isSaving && (
-                        <Chip label={i18nText("removed:m_84d67cc7cab845a90ab6")}
-                          size="small"
-                          variant="outlined"
-                          sx={{ ml: 1 }} />
-                      )}</>
-                  ) : (
-                    <Alert severity="warning" sx={{ width: '100%' }}><Typography variant="body2">
-                        {i18nText("removed:m_18c5a7fcf891c86bab10")}
-                      </Typography></Alert>
-                  )}</Box><Alert severity="info" sx={{ mt: 2 }}><Typography variant="body2">
-                    {i18nText("removed:m_d42d8ce4d90a82b8f2fd")}
-                  </Typography></Alert></Box></CardContent></Card>
-        )}{/* Library Versions */}<Card sx={{ mb: 4 }}><CardContent><Typography variant="h6" gutterBottom>
-              {i18nText("removed:m_96574762d51772a76e31")}
-            </Typography><Divider sx={{ mb: 2 }} /><Grid container spacing={3}><Grid item xs={12} md={4}><Paper data-learn={i18nText("removed:m_07c6c81f7ea59e4f154e")}
-                  elevation={0} 
-                  sx={{ 
-                    p: 2, 
-                    bgcolor: 'background.default',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    '&:hover': {
-                      bgcolor: 'action.hover',
-                      transform: 'translateY(-2px)',
-                      boxShadow: 1,
-                    }
-                  }}
-                  onClick={() => window.open('https://github.com/ntop/nDPI', '_blank', 'noopener,noreferrer')}><Box display="flex" justifyContent="space-between" alignItems="start"><Box flex={1}><Typography variant="body2" color="text.secondary" gutterBottom>
-                        {i18nText("removed:m_494157c42e8d51ff6c1c")}
-                      </Typography><Typography variant="h6" sx={{ fontFamily: 'monospace' }}>{dpiInfo.ndpiVersion || i18nText("removed:m_8dc598ebf1e055830140")}</Typography><Typography variant="caption" color="text.secondary">
-                        {i18nText("removed:m_f7d1c7b7a6edaa1778dd")}
-                      </Typography></Box><OpenInNewIcon fontSize="small" sx={{ color: 'text.secondary', ml: 1 }} /></Box></Paper></Grid><Grid item xs={12} md={4}><Paper data-learn={i18nText("removed:m_31e14393722ebdacd3f8")}
-                  elevation={0} 
-                  sx={{ 
-                    p: 2, 
-                    bgcolor: 'background.default',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    '&:hover': {
-                      bgcolor: 'action.hover',
-                      transform: 'translateY(-2px)',
-                      boxShadow: 1,
-                    }
-                  }}
-                  onClick={() => window.open('https://github.com/wanduow/libprotoident', '_blank', 'noopener,noreferrer')}><Box display="flex" justifyContent="space-between" alignItems="start"><Box flex={1}><Typography variant="body2" color="text.secondary" gutterBottom>
-                        {i18nText("removed:m_c6e32fad4229f9e9bdea")}
-                      </Typography><Typography variant="h6" sx={{ fontFamily: 'monospace' }}>{dpiInfo.libprotoidentVersion || i18nText("removed:m_8dc598ebf1e055830140")}</Typography><Typography variant="caption" color="text.secondary">
-                        {i18nText("removed:m_bfe005ea50b7bac43eb2")}
-                      </Typography></Box><OpenInNewIcon fontSize="small" sx={{ color: 'text.secondary', ml: 1 }} /></Box></Paper></Grid><Grid item xs={12} md={4}><Paper data-learn={i18nText("removed:m_506c7d3bd491dcc8aa87")}
-                  elevation={0} 
-                  sx={{ 
-                    p: 2, 
-                    bgcolor: 'background.default',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    '&:hover': {
-                      bgcolor: 'action.hover',
-                      transform: 'translateY(-2px)',
-                      boxShadow: 1,
-                    }
-                  }}
-                  onClick={() => window.open('https://github.com/dreadl0ck/go-dpi', '_blank', 'noopener,noreferrer')}><Box display="flex" justifyContent="space-between" alignItems="start"><Box flex={1}><Typography variant="body2" color="text.secondary" gutterBottom>
-                        {i18nText("removed:m_1a5bd81199b50e59425a")}
-                      </Typography><Typography variant="h6" sx={{ fontFamily: 'monospace' }}>{dpiInfo.goDpiVersion || i18nText("removed:m_8dc598ebf1e055830140")}</Typography><Typography variant="caption" color="text.secondary">
-                        {i18nText("removed:m_2baea7a2685de392d91f")}
-                      </Typography></Box><OpenInNewIcon fontSize="small" sx={{ color: 'text.secondary', ml: 1 }} /></Box></Paper></Grid></Grid></CardContent></Card>{/* Active Modules */}<Card sx={{ mb: 4 }}><CardContent><Typography variant="h6" gutterBottom>
-              {i18nText("removed:m_a3e055f44fee93535499")}
-            </Typography><Divider sx={{ mb: 2 }} /><Grid container spacing={3}><Grid item xs={12}><Typography variant="subtitle2" gutterBottom sx={{ mb: 2 }}>
-                  {i18nText("removed:m_36dfaa4777627fc334ea")}
-                </Typography>{dpiInfo.availableModules.map((module) => {
+    <Box sx={{ minWidth: 0 }}><Box display="flex" alignItems="center" flexWrap="wrap" gap={1.5} mb={3}><Chip size="small"
+          label={!dpiInfo.hasSupport ? i18nText("removed:m_7a36b8bba38afa4d0f3d") : dpiInfo.enabled ? i18nText("removed:m_23052c4fec9eb3ac70e9") : i18nText("removed:m_5e51003ed903b62900ec")}
+          color={!dpiInfo.hasSupport ? 'error' : dpiInfo.enabled ? 'success' : 'default'} /><Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{versions}</Typography></Box><Typography variant="h6" component="h3">
+          {i18nText("removed:m_a3e055f44fee93535499")}
+        </Typography>{!status?.isServiceMode && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {i18nText("removed:m_d4bf0d2161c812500e66")}{isSaving && ` ${i18nText("removed:m_84d67cc7cab845a90ab6")}`}
+          </Typography>
+        )}{!status?.isServiceMode && enabledModules.size === 0 && (
+          <Alert severity="warning" sx={{ mb: 2 }}>{i18nText("removed:m_59ea7acf1abfe8ccc603")}</Alert>
+        )}{dpiInfo.availableModules.map((module) => {
                   const isActive = dpiInfo.activeModules.includes(module);
                   const isEnabledInSession = enabledModules.has(module);
                   const protocols = dpiInfo.moduleProtocols?.[module] || [];
@@ -293,26 +198,21 @@ export default function DPIPage() {
                         sx={{
                           bgcolor: isEnabledInSession ? 'action.selected' : 'background.default',
                           '&:hover': { bgcolor: 'action.hover' },
-                        }}><Box display="flex" alignItems="center" gap={2} width="100%"><Typography variant="h6" sx={{ fontFamily: 'monospace', flex: 1 }}>{module}</Typography><Box display="flex" alignItems="center" gap={1}><Chip label={isActive ? i18nText("removed:m_dfbe2b428afc27e67adf") : i18nText("removed:m_b6f62be183440dfdc4c4")}
-                              color={isActive ? 'success' : 'default'}
+                        }}><Box display="flex" alignItems="center" gap={2} width="100%"><Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="subtitle1" sx={{ fontFamily: 'monospace' }}>{module}</Typography><Typography variant="caption" color="text.secondary">{getModuleDescription(module)}</Typography></Box><Box display="flex" alignItems="center" gap={1}>{!isActive && <Chip label={i18nText("removed:m_b6f62be183440dfdc4c4")}
                               size="small"
-                              variant="outlined" /><Chip label={isEnabledInSession ? i18nText("removed:m_23052c4fec9eb3ac70e9") : i18nText("removed:m_5e51003ed903b62900ec")}
-                              color={isEnabledInSession ? 'success' : 'default'}
-                              size="small" />{protocols.length > 0 && (
+                              variant="outlined" />}{protocols.length > 0 && (
                               <Chip label={i18nText("removed:m_febbab2932bfc6ed2abe", { arg0: protocols.length })}
                                 size="small"
                                 variant="outlined" />
-                            )}<Tooltip title={isEnabledInSession ? i18nText("removed:m_c22665957b5c5ddbabc6", { arg0: module }) : i18nText("removed:m_71425c1fcfc3f949524c", { arg0: module })}><FormControlLabel data-learn={i18nText("removed:m_ad810656438ca0534cee")}
-                                control={<Switch checked={isEnabledInSession}
+                            )}<Tooltip title={isEnabledInSession ? i18nText("removed:m_c22665957b5c5ddbabc6", { arg0: module }) : i18nText("removed:m_71425c1fcfc3f949524c", { arg0: module })}><Switch checked={isEnabledInSession}
                                     onChange={(e) => {
                                       e.stopPropagation();
                                       handleModuleToggle(module);
                                     }}
                                     onClick={(e) => e.stopPropagation()}
+                                    slotProps={{ input: { 'aria-label': module } }}
                                     color="primary"
-                                    disabled={status?.isServiceMode} />}
-                                label={""}
-                                sx={{ m: 0 }} /></Tooltip></Box></Box></AccordionSummary><AccordionDetails><Typography variant="body2" color="text.secondary" paragraph>{getModuleDescription(module)}</Typography>{protocols.length > 0 ? (
+                                    disabled={status?.isServiceMode} /></Tooltip></Box></Box></AccordionSummary><AccordionDetails>{protocols.length > 0 ? (
                           <Box><Box sx={{ mb: 2 }}><SearchInput value={searchQueries[module] || ''}
                                 onChange={(value) => setSearchQueries({ ...searchQueries, [module]: value })}
                                 placeholder={i18nText("removed:m_80a54da632e66d1e7c87")}
@@ -375,50 +275,36 @@ export default function DPIPage() {
                                                   <OpenInNewIcon fontSize="small" /></MuiLink></TableCell></TableRow>
                                           ))}</TableBody></Table></TableContainer>} />
                                   ) : (
-                                    <Alert severity="info"><Typography variant="body2">
+                                    <Typography variant="body2" color="text.secondary">
                                         {i18nRichText("removed:m_8f6bf90e289e00b79bbc", { arg0: searchQueries[module] })}
-                                      </Typography></Alert>
+                                    </Typography>
                                   )}</>
                               );
                             })()}</Box>
                         ) : (
-                          <Alert severity="info" sx={{ mt: 2 }}><Typography variant="body2">
-                              {i18nRichText("removed:m_c82f5272b34aba19b72e", { arg0: !isActive && i18nText("removed:m_7f879f32044f1c3b98be") })}
-                            </Typography></Alert>
+                          <Typography variant="body2" color="text.secondary">
+                              {i18nText("removed:m_ea12d880a1352d90cb6e")}
+                          </Typography>
                         )}</AccordionDetails></Accordion>
                   );
-                })}</Grid></Grid></CardContent></Card>{/* Supported Protocols */}<Card><CardContent><Typography variant="h6" gutterBottom>
-              {i18nText("removed:m_7efcafbd42440b54f742")}
-            </Typography><Divider sx={{ mb: 2 }} /><Grid container spacing={3}><Grid item xs={12} md={6}><Paper elevation={0} sx={{ p: 3, bgcolor: 'background.default' }}><Box display="flex" alignItems="center" gap={2} mb={2}><SecurityIcon color="primary" /><Typography variant="h6">nDPI</Typography></Box><Typography variant="body2" color="text.secondary" paragraph>
-                    {i18nText("removed:m_18069bb0552abe1484bd")}
-                  </Typography><MuiLink data-learn={i18nText("removed:m_69246c35e5f81193bf3b")}
-                    href={dpiInfo.ndpiProtocolsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    {i18nText("removed:m_279cf062602af182b58f")}
-                    <OpenInNewIcon fontSize="small" /></MuiLink></Paper></Grid><Grid item xs={12} md={6}><Paper elevation={0} sx={{ p: 3, bgcolor: 'background.default' }}><Box display="flex" alignItems="center" gap={2} mb={2}><SecurityIcon color="primary" /><Typography variant="h6">{i18nText("removed:m_9a5d58cd4ac8be7a256f")}</Typography></Box><Typography variant="body2" color="text.secondary" paragraph>
-                    {i18nText("removed:m_cdbcb2c11927401b6720")}
-                  </Typography><MuiLink data-learn={i18nText("removed:m_394c5778ace2348ea7b3")}
-                    href={dpiInfo.libprotoidentProtocolsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    {i18nText("removed:m_279cf062602af182b58f")}
-                    <OpenInNewIcon fontSize="small" /></MuiLink></Paper></Grid><Grid item xs={12}><Alert severity="info"><Typography variant="body2">
-                    {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_f0313859baa87752a78d", { ...__codeValues, code0: rawCode("Applications", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag1: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag2: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag3: (chunks: import('react').ReactNode[]) => <strong>{chunks}</strong>, tag4: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
-                  </Typography></Alert></Grid></Grid></CardContent></Card></Box></Layout>
+                })}<Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_68410dbf6164f3fa5049", { ...__codeValues, code0: rawCode("Applications", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
+        </Typography></Box>
   );
+}
+
+export default function DPIPage() {
+  return <Layout title={i18nText("removed:m_729bcba9f549c56171db")}><DpiPanel /></Layout>;
 }
 
 function getModuleDescription(module: string): string {
   switch (module) {
     case 'ndpi':
-      return translate("removed:m_f1a29c9b0860909e0655");
+      return translate("removed:m_b65dc316dd85f18baf91");
     case 'lpi':
-      return translate("removed:m_fab159ae980e89ee717c");
+      return translate("removed:m_8a9aac5aa3402208b024");
     case 'go':
-      return translate("removed:m_5382a7c4645b83e1e1ca");
+      return translate("removed:m_fbe2cddd094423b3aafa");
     default:
       return translate("removed:m_a2e6429e413f55e38cc8");
   }

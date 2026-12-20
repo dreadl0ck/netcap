@@ -126,6 +126,7 @@ func (n *NTP) Inc() {
 
 // SetPacketContext sets the associated packet context for the audit record.
 func (n *NTP) SetPacketContext(ctx *PacketContext) {
+	n.CommunityID = ctx.CommunityID
 	n.SrcIP = ctx.SrcIP
 	n.DstIP = ctx.DstIP
 	n.SrcPort = ctx.SrcPort

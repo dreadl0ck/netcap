@@ -212,48 +212,6 @@ func TestReviewedReproductionRejectsChangedLog(t *testing.T) {
 	}
 }
 
-func TestHTMLCoverageAnnotationsPreserveDoctypeAndImageGraphics(t *testing.T) {
-	for _, path := range []string{"/api/charts/data", "/api/hosts/top-talkers", "/api/visualize/sankey"} {
-		handler := chartCoverageMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/html")
-			_, _ = w.Write([]byte("<!doctype html><html><body><div id='chart'>" + strings.Repeat("x", 200) + "</div></bo"))
-			_, _ = w.Write([]byte("dy></html>"))
-		}))
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		text := w.Body.String()
-		if !strings.HasPrefix(text, "<!doctype html>") || strings.Count(text, `data-netcap-coverage="v1"`) != 1 || !strings.Contains(text, "setOption({graphic:") || w.Header().Get("X-Netcap-Coverage") == "" {
-			t.Fatalf("coverage missing/corrupt %s", text)
-		}
-		if strings.Contains(path, "sankey") && !strings.Contains(text, "Schematic") {
-			t.Fatal("schematic diagram mislabelled")
-		}
-	}
-}
-
-func TestAnalystRenderedCoverageFixture(t *testing.T) {
-	path := os.Getenv("NETCAP_ANALYST_HTML_FIXTURE")
-	handler := chartCoverageMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte(`<!doctype html><html><head><script src="/static/echarts/echarts.min.js"></script></head><body><div id="svg" style="width:600px;height:300px"></div><div id="canvas" style="width:600px;height:300px"></div><script>['svg','canvas'].forEach(function(renderer){var chart=echarts.init(document.getElementById(renderer),null,{renderer:renderer});chart.setOption({animation:false,xAxis:{data:['one','two']},yAxis:{},series:[{type:'bar',data:[1,2]}]});});</script></body></html>`))
-	}))
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/hosts/top-talkers", nil))
-	if path == "" {
-		expected, err := os.ReadFile(filepath.Join("frontend", "e2e", "analyst-renderer.html"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(expected, w.Body.Bytes()) {
-			t.Fatal("rendered coverage fixture drift; regenerate with NETCAP_ANALYST_HTML_FIXTURE pointing at frontend/e2e/analyst-renderer.html")
-		}
-		return
-	}
-	if err := os.WriteFile(path, w.Body.Bytes(), 0600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestAnalystHTTPWorkspaceRestartAndSecondaryOwnerRevocation(t *testing.T) {
 	a, ab := boundFixture(t, "primary")
 	b, bb := boundFixture(t, "secondary")

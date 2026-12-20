@@ -97,6 +97,47 @@ func TestBackconnectHTTPAfterBinaryPreface(t *testing.T) {
 	}
 }
 
+func TestHTTPRecordsPreserveObservedTCPRole(t *testing.T) {
+	old, cfg, count := Decoder.Writer, config.Instance, Decoder.NumRecordsWritten
+	t.Cleanup(func() { Decoder.Writer, config.Instance, Decoder.NumRecordsWritten = old, cfg, count })
+	config.Instance = &config.Config{}
+	for _, reverse := range []bool{false, true} {
+		for _, observed := range []bool{false, true} {
+			w := &httpEvidenceWriter{}
+			Decoder.Writer = w
+			c := &core.ConversationInfo{ClientIP: "192.0.2.1", ServerIP: "192.0.2.2", ClientPort: 45000, ServerPort: 65500}
+			if observed {
+				c.TCPInitiatorIP, c.TCPInitiatorPort = c.ClientIP, c.ClientPort
+			}
+			request, response := reassembly.TCPDirClientToServer, reassembly.TCPDirServerToClient
+			if reverse {
+				request, response = response, request
+			}
+			c.Data = core.DataFragments{&core.StreamData{RawData: []byte("GET / HTTP/1.1\r\nHost: fixture.example\r\n\r\n"), Dir: request}, &core.StreamData{RawData: []byte("HTTP/1.1 204 No Content\r\n\r\n"), Dir: response}}
+			(&httpReader{conversation: c}).Decode()
+			want := ""
+			if observed {
+				want = "initiator"
+				if reverse {
+					want = "responder"
+				}
+			}
+			found := false
+			for _, r := range w.records {
+				if r.Method == "GET" {
+					found = true
+					if r.TCPRole != want {
+						t.Fatalf("reverse=%v observed=%v: %q, want %q", reverse, observed, r.TCPRole, want)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("HTTP request not emitted")
+			}
+		}
+	}
+}
+
 func TestHTTPDoubleSlashOriginTarget(t *testing.T) {
 	if !containsHTTPMethod([]byte("GET //MEIwQDA%2BMDww HTTP/1.1\r\n")) {
 		t.Fatal("valid double-slash path treated as URL authority")

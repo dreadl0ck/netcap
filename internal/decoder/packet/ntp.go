@@ -21,6 +21,7 @@ package packet
 
 import (
 	"encoding/binary"
+	"errors"
 	"strings"
 
 	"github.com/gogo/protobuf/proto"
@@ -29,6 +30,59 @@ import (
 
 	"github.com/dreadl0ck/netcap/types"
 )
+
+const ntpMinimumRecordSize = 48
+
+func init() {
+	// gopacket rejects NTP payloads shorter than 48 bytes and marks the packet
+	// truncated. Real scanners and NTP mode 6/7 probes send shorter complete
+	// datagrams; keep those as NTP evidence instead of a decode failure.
+	gopacket.OverrideLayerType(int(layers.LayerTypeNTP), gopacket.LayerTypeMetadata{
+		Name:    "NTP",
+		Decoder: gopacket.DecodeFunc(decodeNTPAllowShort),
+	})
+}
+
+func decodeNTPAllowShort(data []byte, p gopacket.PacketBuilder) error {
+	ntp := &layers.NTP{}
+	if len(data) >= ntpMinimumRecordSize {
+		if err := ntp.DecodeFromBytes(data, p); err != nil {
+			return err
+		}
+	} else if err := decodeShortNTP(ntp, data); err != nil {
+		return err
+	}
+	p.AddLayer(ntp)
+	p.SetApplicationLayer(ntp)
+	return nil
+}
+
+func decodeShortNTP(ntp *layers.NTP, data []byte) error {
+	if len(data) == 0 {
+		return errors.New("NTP packet too short")
+	}
+	ntp.BaseLayer = layers.BaseLayer{Contents: data}
+	first := data[0]
+	ntp.LeapIndicator = layers.NTPLeapIndicator((first & 0xC0) >> 6)
+	ntp.Version = layers.NTPVersion((first & 0x38) >> 3)
+	ntp.Mode = layers.NTPMode(first & 0x07)
+	if len(data) > 1 {
+		ntp.Stratum = layers.NTPStratum(data[1])
+	}
+	if len(data) > 2 {
+		ntp.Poll = layers.NTPLog2Seconds(data[2])
+	}
+	if len(data) > 3 {
+		ntp.Precision = layers.NTPLog2Seconds(data[3])
+	}
+	if len(data) >= 8 {
+		ntp.RootDelay = layers.NTPFixed16Seconds(binary.BigEndian.Uint32(data[4:8]))
+	}
+	if len(data) > 8 {
+		ntp.ExtensionBytes = append([]byte(nil), data[8:]...)
+	}
+	return nil
+}
 
 // ntpModeNames maps NTP mode values to names
 var ntpModeNames = map[layers.NTPMode]string{
