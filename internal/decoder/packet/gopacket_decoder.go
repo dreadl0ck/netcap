@@ -131,7 +131,7 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 
 			// hookup writer - use shared writer to handle the case where
 			// the same decoder type is also registered as a stream decoder
-			dec.writer = netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
+			dec.SetWriter(netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
 				UnixSocket: c.UnixSocket,
 				CSV:        c.CSV,
 				Encode:     c.Encode,
@@ -161,7 +161,7 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 				CompressionLevel:     c.CompressionLevel,
 				PerfTracker:          c.PerfTracker,
 				LabelManager:         c.LabelManager,
-			})
+			}))
 
 			// write netcap header
 			errInit := dec.writer.WriteHeader(dec.Type)
