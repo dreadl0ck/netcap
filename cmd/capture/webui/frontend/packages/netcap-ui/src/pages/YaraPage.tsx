@@ -155,9 +155,7 @@ export default function YaraPage() {
         )}<PageTabs value={tabIndex} onChange={(_, v) => setTabIndex(v)}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></PageTabs>{/* Rules Tab */}{tabIndex === 0 && (
           <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><Button variant="contained" startIcon={<CloudUploadIcon />} onClick={handleUpload} disabled={!available}>
                 {i18nText("removed:m_cf268743245199dd1b5b")}
-              </Button><Typography variant="body2" color="text.secondary">{status ? i18nText("removed:m_eb2678074f768dc416ca", { arg0: status.enabledRules, arg1: rules.length }) : ''}</Typography></Box>{rules.length === 0 ? (
-              <Alert severity="info">{i18nText("removed:m_349868b96fe334756a6d")}</Alert>
-            ) : (
+              </Button><Typography variant="body2" color="text.secondary">{status ? i18nText("removed:m_eb2678074f768dc416ca", { arg0: status.enabledRules, arg1: rules.length }) : ''}</Typography></Box>{hasRules && (
               <Grid container spacing={2}>{rules.map((rule) => (
                   <Grid item xs={12} sm={6} md={4} key={rule.filename}><Card sx={{ height: '100%' }}><CardContent><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}><Typography variant="subtitle1" fontWeight="bold" noWrap>{rule.name}</Typography><Switch size="small"
                             checked={rule.enabled}
