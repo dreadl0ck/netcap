@@ -28,7 +28,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -41,6 +40,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 import Layout from '../components/Layout';
+import PageTabs from '../components/PageTabs';
 import { SingleCaptureAction, SingleCaptureAlert } from '../components/CaptureChips';
 import { isSingleCaptureRequired, YaraRuleInfo, YaraScanResult } from '../lib/api';
 
@@ -148,11 +148,11 @@ export default function YaraPage() {
   const hasRules = rules.length > 0;
 
   return (
-    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ p: 3 }}><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} />{!available && (
+    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ minWidth: 0 }}><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} />{!available && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_48b14d0e9cbc3dcb961f", { ...__codeValues, code0: rawCode("noyara", __codeValues), code1: rawCode("libyara_x_capi", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
           </Alert>
-        )}<Tabs value={tabIndex} onChange={(_, v) => setTabIndex(v)} sx={{ mb: 2 }}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></Tabs>{/* Rules Tab */}{tabIndex === 0 && (
+        )}<PageTabs value={tabIndex} onChange={(_, v) => setTabIndex(v)}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></PageTabs>{/* Rules Tab */}{tabIndex === 0 && (
           <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><Button variant="contained" startIcon={<CloudUploadIcon />} onClick={handleUpload} disabled={!available}>
                 {i18nText("removed:m_cf268743245199dd1b5b")}
               </Button><Typography variant="body2" color="text.secondary">{status ? i18nText("removed:m_eb2678074f768dc416ca", { arg0: status.enabledRules, arg1: rules.length }) : ''}</Typography></Box>{rules.length === 0 ? (
