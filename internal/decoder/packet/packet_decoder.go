@@ -35,6 +35,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
+	"github.com/dreadl0ck/netcap/internal/mlfeatures"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/packetview"
 	"github.com/dreadl0ck/netcap/types"
@@ -221,6 +222,9 @@ func InitPacketDecoders(c *config.Config) (decoders []DecoderAPI, err error) {
 				PerfTracker:          c.PerfTracker,
 				LabelManager:         c.LabelManager,
 			})
+			if c.MLExporter != nil && dec.GetType() == types.Type_NC_Connection {
+				w = mlfeatures.WrapConnectionWriter(w, c.MLExporter)
+			}
 			dec.SetWriter(w)
 
 			// call postinit func if set

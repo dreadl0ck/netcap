@@ -703,6 +703,10 @@ func GetFlags() []cli.Flag {
 		&cli.IntFlag{Name: "connection-prefix", Usage: "record the first N packets (at most 64) of each Connection observation"},
 		&cli.BoolFlag{Name: "connection-statistics", Usage: "add bounded size, gap, burst and idle statistics to Connection records"},
 		&cli.BoolFlag{Name: "connection-v09-context", Usage: "attach causal L2/ARP, DNS lexical and peer-history summaries to Connection records", Sources: cli.EnvVars("NC_CONNECTION_V09_CONTEXT")},
+		&cli.BoolFlag{Name: "ml-features", Usage: "stream versioned Connection ML feature JSONL as records are written", Sources: cli.EnvVars("NC_ML_FEATURES")},
+		&cli.StringFlag{Name: "ml-schema", Value: "v0.8", Usage: "ML feature schema: v0.8 or v0.9", Sources: cli.EnvVars("NC_ML_SCHEMA")},
+		&cli.BoolFlag{Name: "ml-features-named", Usage: "include feature names and a name-to-value map in ML feature JSONL", Sources: cli.EnvVars("NC_ML_FEATURES_NAMED")},
+		&cli.StringFlag{Name: "ml-features-out", Usage: "ML feature JSONL path (default <out>/ml-features.jsonl; .gz compresses; - writes stdout)", Sources: cli.EnvVars("NC_ML_FEATURES_OUT")},
 		&cli.StringFlag{Name: "observation-profile", Usage: "numerical: write only allowlisted Connection fields with run-scoped pseudonyms"},
 		&cli.BoolFlag{Name: "capture-time-idle-expiry", Usage: "expire offline TCP state at monotonic packet-time watermarks (one-second capture-time maintenance); EOF flushes remaining state", Sources: cli.EnvVars("NC_CAPTURE_TIME_IDLE_EXPIRY")},
 		&cli.Int64Flag{

@@ -111,6 +111,9 @@ func (c *Collector) cleanup(force bool) {
 			}
 		}
 		if c.log == nil || (!c.initialized && !c.artifactAnalysisStarted.Load()) {
+			if err := c.closeMLFeatures(); err != nil {
+				c.captureEvidenceError = errors.Join(c.captureEvidenceError, fmt.Errorf("finalize ML features: %w", err))
+			}
 			if c.netcapLogFile != nil {
 				c.closeErrorLogFile()
 				c.closeLogs()
@@ -376,6 +379,9 @@ func (c *Collector) teardown() {
 		}()
 	}
 	closers.Wait()
+	if err := c.closeMLFeatures(); err != nil {
+		c.captureEvidenceError = errors.Join(c.captureEvidenceError, fmt.Errorf("finalize ML features: %w", err))
+	}
 	c.collectAuditStages(decoders, results, finalizerErrors)
 	for _, d := range decoders {
 		if err := netio.WriterError(d.GetWriter()); err != nil {
