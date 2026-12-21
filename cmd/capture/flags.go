@@ -702,6 +702,7 @@ func GetFlags() []cli.Flag {
 		&cli.Uint64Flag{Name: "connection-snapshot-packets", Usage: "flush changed offline connections after each N admitted packets instead of a time interval"},
 		&cli.IntFlag{Name: "connection-prefix", Usage: "record the first N packets (at most 64) of each Connection observation"},
 		&cli.BoolFlag{Name: "connection-statistics", Usage: "add bounded size, gap, burst and idle statistics to Connection records"},
+		&cli.BoolFlag{Name: "connection-v09-context", Usage: "attach causal L2/ARP, DNS lexical and peer-history summaries to Connection records", Sources: cli.EnvVars("NC_CONNECTION_V09_CONTEXT")},
 		&cli.StringFlag{Name: "observation-profile", Usage: "numerical: write only allowlisted Connection fields with run-scoped pseudonyms"},
 		&cli.BoolFlag{Name: "capture-time-idle-expiry", Usage: "expire offline TCP state at monotonic packet-time watermarks (one-second capture-time maintenance); EOF flushes remaining state", Sources: cli.EnvVars("NC_CAPTURE_TIME_IDLE_EXPIRY")},
 		&cli.Int64Flag{
