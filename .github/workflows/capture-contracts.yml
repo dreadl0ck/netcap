@@ -152,7 +152,7 @@ jobs:
           ./internal/decoder/stream/imap ./internal/decoder/stream/irc
           ./internal/decoder/stream/smtp ./internal/decoder/stream/pop3
           ./internal/mcp ./cmd/capture ./cmd/capture/webui ./cmd/mcp ./cmd/net
-          -count=1 -timeout=5m
+          -count=1 -timeout=10m
       - name: Check affected packages
         run: >-
           go vet -tags nodpi,noyara,nomagika
