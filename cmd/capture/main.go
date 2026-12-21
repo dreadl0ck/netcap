@@ -68,6 +68,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/packet"
 	"github.com/dreadl0ck/netcap/internal/metrics"
+	"github.com/dreadl0ck/netcap/internal/mlfeatures"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/reassembly"
 	"github.com/dreadl0ck/netcap/internal/rules"
@@ -430,6 +431,11 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 	localCompletionStateLoss := c.Bool("local-completion-state-loss")
 	if err := validateLocalLoss(localReassemblyPageLoss, localRetainedPayloadLoss, localCompletionStateLoss); err != nil {
 		return err
+	}
+	if flagMLFeatures {
+		if _, err := mlfeatures.NormalizeSchema(flagMLSchema); err != nil {
+			return err
+		}
 	}
 	if c.Bool("firewall-schema") {
 		return json.NewEncoder(c.Writer).Encode(firewallaudit.Discover())
@@ -1004,6 +1010,10 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 			ConnectionPrefixPackets:        flagConnectionPrefix,
 			ConnectionStatistics:           flagConnectionStatistics,
 			ConnectionV09Context:           flagConnectionV09Context,
+			MLFeatures:                     flagMLFeatures,
+			MLSchema:                       flagMLSchema,
+			MLFeaturesNamed:                flagMLFeaturesNamed,
+			MLFeaturesOut:                  flagMLFeaturesOut,
 			ObservationProfile:             flagObservationProfile,
 			IgnoreDecoderInitErrors:        flagIgnoreInitErrs,
 			DisableGenericVersionHarvester: flagDisableGenericVersionHarvester,
@@ -1386,6 +1396,10 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 					ConnectionPrefixPackets:        flagConnectionPrefix,
 					ConnectionStatistics:           flagConnectionStatistics,
 					ConnectionV09Context:           flagConnectionV09Context,
+					MLFeatures:                     flagMLFeatures,
+					MLSchema:                       flagMLSchema,
+					MLFeaturesNamed:                flagMLFeaturesNamed,
+					MLFeaturesOut:                  flagMLFeaturesOut,
 					ObservationProfile:             flagObservationProfile,
 					IgnoreDecoderInitErrors:        flagIgnoreInitErrs,
 					DisableGenericVersionHarvester: flagDisableGenericVersionHarvester,

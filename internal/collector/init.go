@@ -282,6 +282,9 @@ func (c *Collector) initialize(producer bool) (err error) {
 	packet.SetDNSContextTracker(c.dnsContext)
 	v09 := c.config.DecoderConfig != nil && c.config.DecoderConfig.ConnectionV09Context
 	packet.SetV09Context(v09)
+	if err = c.openMLFeatures(); err != nil {
+		return err
+	}
 	c.netcapLog.Println("initializing decoders... ")
 
 	if c.config.DecoderConfig.ExportMetrics {

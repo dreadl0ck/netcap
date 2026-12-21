@@ -37,6 +37,7 @@ import (
 	"github.com/dreadl0ck/netcap/internal/collector"
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/metrics"
+	"github.com/dreadl0ck/netcap/internal/mlfeatures"
 	"github.com/dreadl0ck/netcap/internal/netio"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/utils"
@@ -74,6 +75,10 @@ func RunWithContext(ctx context.Context, c *cli.Command) error {
 	if c.Bool("interfaces") {
 		utils.ListAllNetworkInterfaces()
 		return nil
+	}
+
+	if c.Bool("ml-features") {
+		return exportMLFeatures(c)
 	}
 
 	flagInput := c.String("read")
@@ -271,4 +276,19 @@ func RunWithContext(ctx context.Context, c *cli.Command) error {
 	// wait until the end of time
 	<-make(chan bool)
 	return nil
+}
+
+func exportMLFeatures(c *cli.Command) error {
+	schema, err := mlfeatures.NormalizeSchema(c.String("ml-schema"))
+	if err != nil {
+		return err
+	}
+	path := c.String("dir")
+	if path == "" {
+		path = c.String("read")
+	}
+	if path == "" {
+		return fmt.Errorf("ml-features requires -dir <capture> or -read Connection.ncap[.gz]")
+	}
+	return mlfeatures.Export(path, schema, c.Bool("ml-features-named"), c.String("ml-features-out"))
 }

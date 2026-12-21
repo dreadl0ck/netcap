@@ -74,6 +74,27 @@ func GetFlags() []cli.Flag {
 			Usage:   "path to directory with netcap audit records",
 			Sources: cli.EnvVars("NC_DIR"),
 		},
+		&cli.BoolFlag{
+			Name:    "ml-features",
+			Usage:   "export versioned Connection ML feature JSONL from a capture directory or Connection.ncap[.gz]",
+			Sources: cli.EnvVars("NC_ML_FEATURES"),
+		},
+		&cli.StringFlag{
+			Name:    "ml-schema",
+			Value:   "v0.8",
+			Usage:   "ML feature schema: v0.8 or v0.9",
+			Sources: cli.EnvVars("NC_ML_SCHEMA"),
+		},
+		&cli.BoolFlag{
+			Name:    "ml-features-named",
+			Usage:   "include feature names and a name-to-value map in ML feature JSONL",
+			Sources: cli.EnvVars("NC_ML_FEATURES_NAMED"),
+		},
+		&cli.StringFlag{
+			Name:    "ml-features-out",
+			Usage:   "ML feature JSONL path (default stdout; .gz compresses)",
+			Sources: cli.EnvVars("NC_ML_FEATURES_OUT"),
+		},
 		&cli.StringFlag{
 			Name:    "read",
 			Usage:   "read specified file, can either be a pcap or netcap audit record file",

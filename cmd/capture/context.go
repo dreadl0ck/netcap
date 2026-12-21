@@ -135,6 +135,10 @@ var (
 	flagConnectionPrefix               int
 	flagConnectionStatistics           bool
 	flagConnectionV09Context           bool
+	flagMLFeatures                     bool
+	flagMLSchema                       string
+	flagMLFeaturesNamed                bool
+	flagMLFeaturesOut                  string
 	flagObservationProfile             string
 	flagUseRE2                         bool
 	flagStopAfterHarvesterMatch        bool
@@ -298,6 +302,10 @@ func setFlagsFromContext(c *cli.Command) {
 	flagConnectionPrefix = c.Int("connection-prefix")
 	flagConnectionStatistics = c.Bool("connection-statistics")
 	flagConnectionV09Context = c.Bool("connection-v09-context")
+	flagMLFeatures = c.Bool("ml-features")
+	flagMLSchema = c.String("ml-schema")
+	flagMLFeaturesNamed = c.Bool("ml-features-named")
+	flagMLFeaturesOut = c.String("ml-features-out")
 	flagObservationProfile = c.String("observation-profile")
 	flagUseRE2 = c.Bool("re2")
 	flagStopAfterHarvesterMatch = c.Bool("stop-after-harvester-match")

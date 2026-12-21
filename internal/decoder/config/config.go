@@ -34,6 +34,7 @@ import (
 	"sync"
 
 	"github.com/dreadl0ck/netcap/internal/label/manager"
+	"github.com/dreadl0ck/netcap/internal/mlfeatures"
 	"github.com/dreadl0ck/netcap/internal/netio"
 )
 
@@ -129,6 +130,7 @@ type Config struct {
 	AggregateScratchDir    string
 	LinkProfilesPath       string
 	TLSSecrets             *tlsdecrypt.Secrets               `json:"-" yaml:"-"`
+	MLExporter             *mlfeatures.Exporter              `json:"-" yaml:"-"`
 	RecordObserver         func(proto.Message)               `json:"-" yaml:"-"`
 	ProtocolRecordAccepted func(proto.Message)               `json:"-" yaml:"-"`
 	StreamProjection       func(proto.Message) proto.Message `json:"-" yaml:"-"`
@@ -383,6 +385,12 @@ type Config struct {
 	// summaries to Connection snapshots. Off by default so v0.8 records stay unchanged.
 	ConnectionV09Context bool
 
+	// MLFeatures streams versioned Connection feature JSONL as records are written.
+	MLFeatures      bool
+	MLSchema        string
+	MLFeaturesNamed bool
+	MLFeaturesOut   string
+
 	// ObservationProfile "numerical" restricts output to allowlisted Connection
 	// fields with pseudonyms keyed by PseudonymKey, which is never written.
 	ObservationProfile string
@@ -433,6 +441,7 @@ func (c *Config) Clone() *Config {
 	dup.ProtoMessageTypes = slices.Clone(c.ProtoMessageTypes)
 	dup.AggregateStore = nil
 	dup.TorCertificates = nil
+	dup.MLExporter = nil
 
 	return &dup
 }
