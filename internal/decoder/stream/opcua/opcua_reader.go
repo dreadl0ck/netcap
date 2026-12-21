@@ -8,6 +8,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/internal/decoder/config"
 	"github.com/dreadl0ck/netcap/internal/decoder/core"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/otframe"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gopacket/gopacket"
@@ -157,6 +158,7 @@ func (o *opcuaReader) walk(emit func(*types.OPCUA)) {
 			return
 		}
 		if v == nil {
+			r.Decoded = otfields.Project("Chunk", &p)
 			r.RequestId, r.SequenceNumber = p.RequestID, p.SequenceNumber
 			r.Assembly.Status = "pending"
 			emit(r)
@@ -165,6 +167,7 @@ func (o *opcuaReader) walk(emit func(*types.OPCUA)) {
 		if v.Encrypted {
 			r.Assembly.Status = "opaque"
 		} else if v.ChunkType == layers.OPCUAChunkAbort {
+			r.Decoded = otfields.Project("Abort", v)
 			r.Timestamp, r.RequestId, r.SequenceNumber = series.at, v.RequestID, v.SequenceNumber
 			r.Assembly.Status = "aborted"
 			r.ErrorCode, r.ErrorReason = uint32(v.Error.Error), v.Error.Reason
@@ -180,6 +183,7 @@ func uaRecord(f otframe.Frame) *types.OPCUA {
 	return &types.OPCUA{Timestamp: f.At, SrcIP: f.Context.SrcIP, DstIP: f.Context.DstIP, SrcPort: f.Context.SrcPort, DstPort: f.Context.DstPort, CommunityID: f.Context.CommunityID, Assembly: &types.OTAssembly{Status: "complete", FirstTimestamp: f.At, Pieces: 1}}
 }
 func mapMessage(r *types.OPCUA, p *layers.OPCUA) {
+	r.Decoded = otfields.Project("OPCUA", p)
 	limits := p.Acknowledge
 	if p.MessageType == layers.OPCUAMessageHello {
 		limits = p.Hello.OPCUAConnectionLimits

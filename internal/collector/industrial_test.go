@@ -111,12 +111,29 @@ func TestIndustrialReplay(t *testing.T) {
 					}
 				}
 				var rows [][]byte
+				projected := false
 				for _, r := range records {
+					d := r.(interface{ GetDecoded() *types.OTDetails }).GetDecoded()
+					if d.GetTruncated() {
+						t.Fatalf("%s truncated at %s", tc.file, d.LimitPath)
+					}
+					if len(d.GetFields()) > 0 {
+						projected = true
+					}
+					if ua, ok := r.(*types.OPCUA); ok && ua.Assembly.GetStatus() == "opaque" && d != nil {
+						t.Fatal("opaque message exposed values")
+					}
+					if s, ok := r.(*types.S7Comm); ok && tc.match(s) && !slices.ContainsFunc(d.GetFields(), func(f *types.OTField) bool { return strings.HasPrefix(f.Path, "Body.Elements.Objects[0].") }) {
+						t.Fatal("missing joined CreateObject body")
+					}
 					wire, err := proto.Marshal(r)
 					if err != nil {
 						t.Fatal(err)
 					}
 					rows = append(rows, wire)
+				}
+				if !projected {
+					t.Fatalf("no decoded fields in %s", tc.file)
 				}
 				slices.SortFunc(rows, bytes.Compare)
 				if baseline != nil && !slices.EqualFunc(rows, baseline, bytes.Equal) {

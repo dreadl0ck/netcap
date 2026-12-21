@@ -62,6 +62,7 @@ func TestModbusCSVAndEncode(t *testing.T) {
 		"DeviceIDObjectID", "DeviceIDConformityLevel", "DeviceIDMoreFollows", "DeviceIDNextObjectID",
 		"HasMBAP", "HasChecksum", "ChecksumValid", "Broadcast", "LostBytes",
 		"FunctionName", "ExceptionName", "EventCount", "MessageCount", "StatusWord", "DeviceIdentity",
+		"Decoded",
 	}
 	wantCSV := []string{
 		formatTimestamp(a.Timestamp), "17", "2", "6", "4", "00abff", "true", "3",
@@ -73,6 +74,7 @@ func TestModbusCSVAndEncode(t *testing.T) {
 		"65535", "32768", "matched", formatTimestamp(a.RequestTimestamp), "456789", "5", "131", "true", "6",
 		"true", "true", "true", "true", "400",
 		"Read Holding Registers", "Illegal Data Address", "8", "11", "65535", `[{"ID":2,"Value":"djE="}]`,
+		"null",
 	}
 	if got := a.CSVHeader(); !reflect.DeepEqual(got, wantHeader) {
 		t.Fatalf("header = %v, want %v", got, wantHeader)
@@ -88,6 +90,9 @@ func TestModbusCSVAndEncode(t *testing.T) {
 			number, err := strconv.Atoi(strings.Split(tag, ",")[1])
 			// Protocol evidence is protobuf/JSON only; capture rejects CSV for this mode.
 			if number == 195 && field.Name == "Evidence" && field.Type == reflect.TypeOf((*ProtocolEvidence)(nil)) {
+				continue
+			}
+			if number == 200 && field.Name == "Decoded" && field.Type == reflect.TypeFor[*OTDetails]() {
 				continue
 			}
 			if err != nil || number > len(wantHeader) || wantHeader[number-1] != field.Name {
@@ -146,6 +151,9 @@ func TestModbusCSVAndEncode(t *testing.T) {
 			number = float64(crc32.ChecksumIEEE(a.Payload) & 0xffff)
 		case "DiagnosticData":
 			number = float64(crc32.ChecksumIEEE(a.DiagnosticData) & 0xffff)
+		case "Decoded":
+			wantEncoded[i] = "0"
+			continue
 		case "CommunityID", "Transport", "MessageRole", "ParseStatus", "ParseError", "Bank", "CorrelationStatus", "Values", "WriteValues", "DeviceIDObjects", "FileRecords", "DeviceIdentity":
 			number = float64(crc32.ChecksumIEEE([]byte(wantCSV[i])) & 0xffff)
 		default:

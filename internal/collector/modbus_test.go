@@ -284,6 +284,18 @@ func checkModbusHuntRecords(t *testing.T, got, want []types.Modbus) {
 			t.Errorf("record %d: missing CommunityID", i)
 		}
 		got[i].CommunityID = ""
+		if want[i].ParseStatus == "valid" && want[i].MessageRole != "unknown" {
+			found := false
+			for _, f := range got[i].Decoded.GetFields() {
+				if f.Path == "Modbus.Function" && f.Unsigned == uint64(want[i].FunctionCode)&127 {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("record %d: missing decoded function %d", i, want[i].FunctionCode)
+			}
+			got[i].Decoded = nil
+		}
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("record %d:\n got %+v\nwant %+v", i, got[i], want[i])
 		}

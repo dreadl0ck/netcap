@@ -1,0 +1,3518 @@
+{
+  "layers.ACSE": {
+    "AbortDiagnostic": "int64",
+    "AbortSource": "int64",
+    "ApplicationContext": "string",
+    "Authentication": "[]uint8 (payload setting)",
+    "AuthenticationKind": "layers.ACSEAuthenticationKind",
+    "AuthenticationValue": "[]uint8 (redacted)",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Called": "layers.ACSEAETitle",
+    "CalledInfo": "layers.ACSEAEInfo",
+    "Calling": "layers.ACSEAETitle",
+    "CallingInfo": "layers.ACSEAEInfo",
+    "ContextNames": "[]string",
+    "Diagnostic": "int64",
+    "DiagnosticSource": "layers.ACSEDiagnosticSource",
+    "HasProtocolVersion": "bool",
+    "HasReason": "bool",
+    "HasRequirements": "bool",
+    "Implementation": "string",
+    "MechanismName": "string",
+    "ProtocolVersion": "uint8",
+    "Reason": "int64",
+    "Requirements": "layers.ACSERequirements",
+    "Responding": "layers.ACSEAETitle",
+    "RespondingInfo": "layers.ACSEAEInfo",
+    "Result": "layers.ACSEResult",
+    "Type": "layers.ACSEAPDUType",
+    "UserInformation": "[]layers.ISOPresentationPDV"
+  },
+  "layers.ACSEAEInfo": {
+    "AEInvocationID": "int64",
+    "AEQualifierName": "[]layers.ACSEAttribute",
+    "APInvocationID": "int64",
+    "APTitleName": "[]layers.ACSEAttribute",
+    "HasAEInvocationID": "bool",
+    "HasAPInvocationID": "bool"
+  },
+  "layers.ACSEAETitle": {
+    "AEQualifier": "int64",
+    "APTitle": "string",
+    "APTitleRaw": "[]uint8 (payload setting)",
+    "HasAEQualifier": "bool"
+  },
+  "layers.ACSEAttribute": {
+    "RDN": "int",
+    "Type": "string",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.BACnetAPDU": {
+    "AbortReason": "layers.BACnetAbortReason",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "ConfirmedService": "layers.BACnetConfirmedService",
+    "Error": "layers.BACnetError",
+    "InvokeID": "uint8",
+    "MaxAPDU": "layers.BACnetMaxAPDU",
+    "MaxSegments": "layers.BACnetMaxSegments",
+    "MoreFollows": "bool",
+    "NegativeACK": "bool",
+    "PDUType": "layers.BACnetPDUType",
+    "Parameters": "[]uint8 (payload setting)",
+    "RejectReason": "layers.BACnetRejectReason",
+    "Segmented": "bool",
+    "SegmentedResponseAccepted": "bool",
+    "SequenceNumber": "uint8",
+    "Server": "bool",
+    "ServiceData": "layers.BACnetServiceData",
+    "Tags": "[]layers.BACnetTag",
+    "UnconfirmedService": "layers.BACnetUnconfirmedService",
+    "WindowSize": "uint8"
+  },
+  "layers.BACnetError": {
+    "Class": "layers.BACnetErrorClass",
+    "Code": "layers.BACnetErrorCode"
+  },
+  "layers.BACnetIPAddress": {
+    "IP": "net.IP (payload setting)",
+    "Port": "uint16"
+  },
+  "layers.BACnetMSTP": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Data": "[]uint8 (payload setting)",
+    "DataCRC": "uint32",
+    "DataCRCValid": "bool",
+    "Destination": "uint8",
+    "FrameType": "layers.BACnetMSTPFrameType",
+    "HeaderCRC": "uint8",
+    "HeaderCRCValid": "bool",
+    "Length": "uint16",
+    "Source": "uint8",
+    "VendorID": "uint16"
+  },
+  "layers.BACnetNPDU": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Body": "[]uint8 (payload setting)",
+    "Control": "layers.BACnetNPDUControl",
+    "DADR": "[]uint8 (payload setting)",
+    "DNET": "uint16",
+    "HopCount": "uint8",
+    "MessageType": "layers.BACnetNetworkMessageType",
+    "NetworkNumberStatus": "layers.BACnetNetworkNumberStatus",
+    "Networks": "[]uint16",
+    "PerformanceIndex": "uint8",
+    "RejectReason": "layers.BACnetNetworkRejectReason",
+    "RoutingTable": "[]layers.BACnetRoutingEntry",
+    "SADR": "[]uint8 (payload setting)",
+    "SNET": "uint16",
+    "Security": "*layers.BACnetSecurityWrapper",
+    "TerminationTime": "uint8",
+    "VendorID": "uint16",
+    "Version": "uint8"
+  },
+  "layers.BACnetRoutingEntry": {
+    "DNET": "uint16",
+    "PortID": "uint8",
+    "PortInfo": "[]uint8 (payload setting)"
+  },
+  "layers.BACnetSC": {
+    "AcceptsConnections": "bool",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "ConnectVMAC": "layers.BACnetSCVMAC",
+    "Control": "layers.BACnetSCControl",
+    "DataOptions": "[]layers.BACnetSCOption",
+    "DestinationOptions": "[]layers.BACnetSCOption",
+    "DestinationVMAC": "layers.BACnetSCVMAC",
+    "DeviceUUID": "[16]uint8",
+    "Error": "layers.BACnetError",
+    "ErrorDetails": "string",
+    "ErrorMarker": "uint8",
+    "Function": "layers.BACnetSCFunction",
+    "HubConnection": "layers.BACnetSCHubConnection",
+    "MaxBVLCLength": "uint16",
+    "MaxNPDULength": "uint16",
+    "MessageID": "uint16",
+    "OriginVMAC": "layers.BACnetSCVMAC",
+    "ProprietaryData": "[]uint8 (payload setting)",
+    "ProprietaryFunction": "uint8",
+    "ResultCode": "layers.BACnetSCResultCode",
+    "ResultFunction": "layers.BACnetSCFunction",
+    "URIs": "string",
+    "VendorID": "uint16"
+  },
+  "layers.BACnetSCOption": {
+    "Data": "[]uint8 (payload setting)",
+    "MustUnderstand": "bool",
+    "ProprietaryData": "[]uint8 (payload setting)",
+    "ProprietaryType": "uint8",
+    "Type": "layers.BACnetSCOptionType",
+    "VendorID": "uint16"
+  },
+  "layers.BACnetSecurityWrapper": {
+    "AuthenticationData": "[]uint8 (payload setting)",
+    "AuthenticationMechanism": "uint8",
+    "AuthenticationVendorID": "uint16",
+    "Control": "layers.BACnetSecurityControl",
+    "DADR": "[]uint8 (payload setting)",
+    "DNET": "uint16",
+    "DestinationDevice": "uint32",
+    "KeyIdentifier": "uint16",
+    "KeyRevision": "uint8",
+    "Message": "layers.BACnetSecurityMessage",
+    "MessageID": "uint32",
+    "SADR": "[]uint8 (payload setting)",
+    "SNET": "uint16",
+    "ServiceData": "[]uint8 (payload setting)",
+    "Signature": "[]uint8 (payload setting)",
+    "SourceDevice": "uint32",
+    "Timestamp": "uint32",
+    "UserID": "uint16",
+    "UserRole": "uint8"
+  },
+  "layers.BACnetTag": {
+    "Class": "layers.BACnetTagClass",
+    "Data": "[]uint8 (payload setting)",
+    "Depth": "uint8",
+    "Kind": "layers.BACnetTagKind",
+    "Length": "uint32",
+    "Number": "uint8"
+  },
+  "layers.BACnetValue": {
+    "Fields": "[]layers.BACnetValue",
+    "List": "bool",
+    "Name": "string",
+    "Tags": "[]layers.BACnetTag",
+    "Type": "layers.BACnetDataType",
+    "Value": "interface {}"
+  },
+  "layers.BVLC": {
+    "Address": "layers.BACnetIPAddress",
+    "BDT": "[]layers.BVLCBDTEntry",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "FDT": "[]layers.BVLCFDTEntry",
+    "Function": "layers.BVLCFunction",
+    "Length": "uint16",
+    "ResultCode": "layers.BVLCResultCode",
+    "Secured": "[]uint8 (payload setting)",
+    "Security": "*layers.BACnetSecurityWrapper",
+    "TTL": "uint16",
+    "Type": "uint8"
+  },
+  "layers.BVLC6": {
+    "Address": "layers.BACnetIPAddress",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "DestinationVMAC": "layers.BACnetVMAC",
+    "Function": "layers.BVLC6Function",
+    "Length": "uint16",
+    "ResultCode": "layers.BVLC6ResultCode",
+    "Secured": "[]uint8 (payload setting)",
+    "Security": "*layers.BACnetSecurityWrapper",
+    "SourceVMAC": "layers.BACnetVMAC",
+    "TTL": "uint16",
+    "Type": "uint8"
+  },
+  "layers.BVLCBDTEntry": {
+    "Address": "layers.BACnetIPAddress",
+    "Mask": "net.IPMask (payload setting)"
+  },
+  "layers.BVLCFDTEntry": {
+    "Address": "layers.BACnetIPAddress",
+    "Remaining": "uint16",
+    "TTL": "uint16"
+  },
+  "layers.COTP": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Class": "uint8",
+    "Credit": "uint8",
+    "DstRef": "uint16",
+    "EOT": "bool",
+    "ExtTPDUNumber": "uint32",
+    "Extended": "bool",
+    "Length": "uint8",
+    "Options": "uint8",
+    "Parameters": "[]layers.COTPParameter",
+    "Reason": "uint8",
+    "SrcRef": "uint16",
+    "TPDUNumber": "uint8",
+    "Type": "layers.COTPType"
+  },
+  "layers.COTPParameter": {
+    "Code": "layers.COTPParamCode",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.DNP3": {
+    "Application": "*layers.DNP3Application",
+    "BadBlocks": "int",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "HeaderCRCOK": "bool",
+    "Link": "layers.DNP3Link",
+    "LinkIssues": "layers.DNP3LinkIssue",
+    "Transport": "layers.DNP3Transport",
+    "UserData": "[]uint8 (payload setting)"
+  },
+  "layers.DNP3AppControl": {
+    "CON": "bool",
+    "FIN": "bool",
+    "FIR": "bool",
+    "Seq": "uint8",
+    "UNS": "bool"
+  },
+  "layers.DNP3Application": {
+    "Control": "layers.DNP3AppControl",
+    "Function": "layers.DNP3AppFunc",
+    "IIN": "layers.DNP3IIN",
+    "Objects": "[]layers.DNP3ObjectHeader",
+    "Unparsed": "[]uint8 (payload setting)"
+  },
+  "layers.DNP3Fragment": {
+    "Application": "*layers.DNP3Application",
+    "Data": "[]uint8 (payload setting)",
+    "Destination": "uint16",
+    "Dir": "bool",
+    "Err": "error",
+    "Message": "[]*layers.DNP3Application",
+    "Segments": "int",
+    "Source": "uint16"
+  },
+  "layers.DNP3Link": {
+    "CRC": "uint16",
+    "Control": "uint8",
+    "DFC": "bool",
+    "Destination": "uint16",
+    "Dir": "bool",
+    "FCB": "bool",
+    "FCV": "bool",
+    "Function": "layers.DNP3LinkFunc",
+    "Length": "uint8",
+    "Primary": "bool",
+    "Source": "uint16"
+  },
+  "layers.DNP3Object": {
+    "Data": "[]uint8 (payload setting)",
+    "Index": "uint32"
+  },
+  "layers.DNP3ObjectHeader": {
+    "BitsPerObject": "uint8",
+    "Count": "uint64",
+    "Data": "[]uint8 (payload setting)",
+    "Group": "layers.DNP3Group",
+    "Objects": "[]layers.DNP3Object",
+    "Prefix": "layers.DNP3PrefixCode",
+    "Qualifier": "uint8",
+    "Range": "layers.DNP3RangeCode",
+    "Start": "uint32",
+    "State": "layers.DNP3HeaderState",
+    "Stop": "uint32",
+    "Variation": "uint8"
+  },
+  "layers.DNP3Transport": {
+    "FIN": "bool",
+    "FIR": "bool",
+    "Seq": "uint8"
+  },
+  "layers.EtherCAT": {
+    "ADS": "*layers.EtherCATAMS",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Datagrams": "[]layers.EtherCATDatagram",
+    "Length": "uint16",
+    "Mailbox": "*layers.EtherCATMailbox",
+    "NV": "*layers.EtherCATNV",
+    "RawIO": "*layers.EtherCATRawIO",
+    "Reserved": "uint8",
+    "Type": "layers.EtherCATFrameType"
+  },
+  "layers.EtherCATADS": {
+    "ADSState": "layers.EtherCATADSState",
+    "Build": "uint16",
+    "CycleTime": "uint32",
+    "Data": "[]uint8 (payload setting)",
+    "DeviceName": "[]uint8 (payload setting)",
+    "DeviceState": "uint16",
+    "Handle": "uint32",
+    "IndexGroup": "layers.EtherCATADSGroup",
+    "IndexOffset": "uint32",
+    "Length": "uint32",
+    "MajorVersion": "uint8",
+    "MaxDelay": "uint32",
+    "MinorVersion": "uint8",
+    "Result": "layers.EtherCATADSError",
+    "StampCount": "uint32",
+    "Stamps": "[]layers.EtherCATADSStamp",
+    "SumUp": "[]layers.EtherCATADSSumItem",
+    "TransmissionMode": "layers.EtherCATADSTransMode",
+    "WriteLength": "uint32"
+  },
+  "layers.EtherCATADSSample": {
+    "Data": "[]uint8 (payload setting)",
+    "Handle": "uint32"
+  },
+  "layers.EtherCATADSStamp": {
+    "Samples": "[]layers.EtherCATADSSample",
+    "Timestamp": "uint64"
+  },
+  "layers.EtherCATADSSumItem": {
+    "Data": "[]uint8 (payload setting)",
+    "IndexGroup": "layers.EtherCATADSGroup",
+    "IndexOffset": "uint32",
+    "Length": "uint32",
+    "WriteLength": "uint32"
+  },
+  "layers.EtherCATAMS": {
+    "ADS": "*layers.EtherCATADS",
+    "Command": "layers.EtherCATADSCommand",
+    "Data": "[]uint8 (payload setting)",
+    "ErrorCode": "layers.EtherCATADSError",
+    "Flags": "layers.EtherCATAMSFlags",
+    "InvokeID": "uint32",
+    "Length": "uint32",
+    "SourceNetID": "layers.EtherCATAMSNetID",
+    "SourcePort": "layers.EtherCATAMSPort",
+    "TargetNetID": "layers.EtherCATAMSNetID",
+    "TargetPort": "layers.EtherCATAMSPort"
+  },
+  "layers.EtherCATAMSTCP": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "PDUs": "[]layers.EtherCATAMSTCPPDU"
+  },
+  "layers.EtherCATAMSTCPPDU": {
+    "AMS": "*layers.EtherCATAMS",
+    "Command": "layers.EtherCATAMSTCPCommand",
+    "Data": "[]uint8 (payload setting)",
+    "Length": "uint32",
+    "Truncated": "bool"
+  },
+  "layers.EtherCATCoE": {
+    "Data": "[]uint8 (payload setting)",
+    "Emergency": "*layers.EtherCATEmergency",
+    "Number": "uint16",
+    "SDO": "*layers.EtherCATSDO",
+    "SDOInfo": "*layers.EtherCATSDOInfo",
+    "Service": "layers.EtherCATCoEService"
+  },
+  "layers.EtherCATDatagram": {
+    "Address": "uint32",
+    "Circulating": "bool",
+    "Command": "layers.EtherCATCommand",
+    "Data": "[]uint8 (payload setting)",
+    "IRQ": "uint16",
+    "Index": "uint8",
+    "Length": "uint16",
+    "Mailbox": "*layers.EtherCATMailbox",
+    "More": "bool",
+    "WorkingCounter": "uint16"
+  },
+  "layers.EtherCATEmergency": {
+    "Data": "[]uint8 (payload setting)",
+    "ErrorCode": "uint16",
+    "ErrorRegister": "uint8"
+  },
+  "layers.EtherCATEoE": {
+    "Data": "[]uint8 (payload setting)",
+    "FragmentNo": "uint8",
+    "FrameNo": "uint8",
+    "HasTimestamp": "bool",
+    "LastFragment": "bool",
+    "MACFilter": "*layers.EtherCATEoEMACFilter",
+    "Offset": "uint16",
+    "Port": "uint8",
+    "Result": "layers.EtherCATEoEResult",
+    "SetIP": "*layers.EtherCATEoESetIP",
+    "TimeAppended": "bool",
+    "TimeRequested": "bool",
+    "Timestamp": "uint32",
+    "Type": "layers.EtherCATEoEType"
+  },
+  "layers.EtherCATEoEMACFilter": {
+    "Filters": "[]net.HardwareAddr",
+    "Masks": "[]net.HardwareAddr",
+    "NoBroadcasts": "bool"
+  },
+  "layers.EtherCATEoESetIP": {
+    "DNSName": "[]uint8 (payload setting)",
+    "DNSServer": "net.IP (payload setting)",
+    "Flags": "layers.EtherCATEoEIPFlags",
+    "Gateway": "net.IP (payload setting)",
+    "IP": "net.IP (payload setting)",
+    "MAC": "net.HardwareAddr (payload setting)",
+    "Packed": "bool",
+    "SubnetMask": "net.IP (payload setting)"
+  },
+  "layers.EtherCATFoE": {
+    "Data": "[]uint8 (payload setting)",
+    "Done": "uint16",
+    "Entire": "uint16",
+    "ErrorCode": "layers.EtherCATFoEError",
+    "OpCode": "layers.EtherCATFoEOpCode",
+    "PacketNo": "uint32",
+    "Password": "uint32 (redacted)"
+  },
+  "layers.EtherCATMailbox": {
+    "Address": "uint16",
+    "AoE": "*layers.EtherCATAMS",
+    "Channel": "uint8",
+    "CoE": "*layers.EtherCATCoE",
+    "Counter": "uint8",
+    "Data": "[]uint8 (payload setting)",
+    "EoE": "*layers.EtherCATEoE",
+    "Error": "*layers.EtherCATMailboxError",
+    "FoE": "*layers.EtherCATFoE",
+    "Length": "uint16",
+    "Priority": "uint8",
+    "SoE": "*layers.EtherCATSoE",
+    "Type": "layers.EtherCATMailboxType",
+    "VoE": "*layers.EtherCATVoE"
+  },
+  "layers.EtherCATMailboxError": {
+    "Detail": "layers.EtherCATMailboxErrDetail",
+    "Type": "uint16"
+  },
+  "layers.EtherCATNV": {
+    "Count": "uint16",
+    "Cycle": "uint16",
+    "Publisher": "layers.EtherCATAMSNetID",
+    "Variables": "[]layers.EtherCATNVVariable"
+  },
+  "layers.EtherCATNVVariable": {
+    "Data": "[]uint8 (payload setting)",
+    "Hash": "uint16",
+    "ID": "uint16",
+    "Length": "uint16",
+    "Quality": "uint16"
+  },
+  "layers.EtherCATRawIO": {
+    "Data": "[]uint8 (payload setting)",
+    "Header": "uint32"
+  },
+  "layers.EtherCATSDO": {
+    "Command": "uint8",
+    "CompleteAccess": "bool",
+    "Data": "[]uint8 (payload setting)",
+    "Expedited": "bool",
+    "ExpeditedData": "[]uint8 (payload setting)",
+    "Index": "uint16",
+    "LastSegment": "bool",
+    "Segment": "bool",
+    "SizeIndicated": "bool",
+    "Specifier": "layers.EtherCATSDOSpecifier",
+    "SubIndex": "uint8",
+    "Toggle": "bool",
+    "UnusedBytes": "uint8",
+    "Value": "uint32"
+  },
+  "layers.EtherCATSDOInfo": {
+    "AbortCode": "layers.EtherCATSDOAbortCode",
+    "Access": "uint16",
+    "BitLength": "uint16",
+    "Data": "[]uint8 (payload setting)",
+    "DataType": "uint16",
+    "Default": "[]uint8 (payload setting)",
+    "FragmentsLeft": "uint16",
+    "Incomplete": "bool",
+    "Index": "uint16",
+    "Indexes": "[]uint16",
+    "ListType": "layers.EtherCATSDOInfoListType",
+    "Max": "[]uint8 (payload setting)",
+    "MaxSubIndex": "uint8",
+    "Min": "[]uint8 (payload setting)",
+    "Name": "[]uint8 (payload setting)",
+    "ObjectCode": "uint8",
+    "OpCode": "layers.EtherCATSDOInfoOpCode",
+    "SubIndex": "uint8",
+    "UnitType": "uint16",
+    "ValueInfo": "uint8"
+  },
+  "layers.EtherCATSoE": {
+    "Data": "[]uint8 (payload setting)",
+    "DriveNo": "uint8",
+    "Elements": "layers.EtherCATSoEElements",
+    "Error": "bool",
+    "ErrorCode": "uint16",
+    "FragmentsLeft": "uint16",
+    "IDN": "layers.EtherCATSoEIDN",
+    "Incomplete": "bool",
+    "OpCode": "layers.EtherCATSoEOpCode"
+  },
+  "layers.EtherCATTransfer": {
+    "Announced": "uint32",
+    "CompleteAccess": "bool",
+    "Data": "[]uint8 (payload setting)",
+    "Dir": "layers.EtherCATMailboxDir",
+    "DriveNo": "uint8",
+    "Elements": "layers.EtherCATSoEElements",
+    "FileName": "[]uint8 (payload setting)",
+    "FoEOp": "layers.EtherCATFoEOpCode",
+    "FrameNo": "uint8",
+    "HasTimestamp": "bool",
+    "IDN": "layers.EtherCATSoEIDN",
+    "Index": "uint16",
+    "Kind": "layers.EtherCATTransferKind",
+    "Password": "uint32 (redacted)",
+    "Port": "uint8",
+    "SoEOp": "layers.EtherCATSoEOpCode",
+    "Station": "uint16",
+    "SubIndex": "uint8",
+    "Timestamp": "uint32",
+    "Unfinished": "bool"
+  },
+  "layers.EtherCATVoE": {
+    "Data": "[]uint8 (payload setting)",
+    "VendorID": "uint32",
+    "VendorType": "uint16"
+  },
+  "layers.GOOSE": {
+    "AllData": "[]layers.MMSData",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "ConfRev": "uint32",
+    "DatSet": "string",
+    "GoID": "string",
+    "GocbRef": "string",
+    "IEC61850Header": "layers.IEC61850Header",
+    "NdsCom": "bool",
+    "NumDatSetEntries": "uint32",
+    "Security": "[]uint8 (payload setting)",
+    "Simulation": "bool",
+    "SqNum": "uint32",
+    "StNum": "uint32",
+    "TimeAllowedToLive": "uint32",
+    "Timestamp": "layers.MMSUTCTime"
+  },
+  "layers.IEC104": {
+    "ASDU": "layers.IEC104ASDU",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Faults": "layers.IEC104Fault",
+    "Format": "layers.IEC104Format",
+    "Length": "uint8",
+    "RecvSeq": "uint16",
+    "SendSeq": "uint16",
+    "Skipped": "int",
+    "UFunction": "layers.IEC104UFunction"
+  },
+  "layers.IEC104ASDU": {
+    "Cause": "layers.IEC104Cause",
+    "CommonAddr": "uint16",
+    "Negative": "bool",
+    "NumObjects": "uint8",
+    "Objects": "[]layers.IEC104Object",
+    "Originator": "uint8",
+    "Raw": "[]uint8 (payload setting)",
+    "Security": "layers.IEC104Security",
+    "Sequence": "bool",
+    "Test": "bool",
+    "TypeID": "layers.IEC104TypeID"
+  },
+  "layers.IEC104Command": {
+    "Qualifier": "uint8",
+    "Select": "bool",
+    "State": "uint8"
+  },
+  "layers.IEC104Counter": {
+    "Adjusted": "bool",
+    "Carry": "bool",
+    "Invalid": "bool",
+    "Sequence": "uint8",
+    "Value": "int32"
+  },
+  "layers.IEC104File": {
+    "Checksum": "uint8",
+    "Length": "uint32",
+    "Name": "uint16",
+    "Qualifier": "uint8",
+    "Section": "uint8",
+    "Segment": "[]uint8 (payload setting)",
+    "Stop": "layers.IEC104Time"
+  },
+  "layers.IEC104Object": {
+    "AssociationID": "uint16",
+    "Bitstring": "uint32",
+    "Changed": "uint16",
+    "Command": "layers.IEC104Command",
+    "Counter": "layers.IEC104Counter",
+    "DoublePoint": "layers.IEC104DoublePoint",
+    "Elapsed": "uint16",
+    "Event": "layers.IEC104Event",
+    "File": "layers.IEC104File",
+    "Float": "float32",
+    "IOA": "uint32",
+    "Normalized": "int16",
+    "Qualifier": "uint8",
+    "Quality": "layers.IEC104Quality",
+    "Raw": "[]uint8 (payload setting)",
+    "Scaled": "int16",
+    "SinglePoint": "bool",
+    "Status": "uint16",
+    "Step": "int8",
+    "Test": "uint16",
+    "Time": "layers.IEC104Time",
+    "Transient": "bool"
+  },
+  "layers.IEC104Security": {
+    "AssociationID": "uint16",
+    "Challenge": "[]uint8 (payload setting)",
+    "Decoded": "bool",
+    "Encapsulated": "*layers.IEC104ASDU",
+    "EncapsulatedRaw": "[]uint8 (payload setting)",
+    "ErrorCode": "layers.IEC104AuthErrorCode",
+    "ErrorText": "[]uint8 (payload setting)",
+    "ErrorTime": "layers.IEC104Time",
+    "Final": "bool",
+    "First": "bool",
+    "KeyStatus": "layers.IEC104KeyStatus",
+    "KeyWrap": "layers.IEC104KeyWrap",
+    "MAC": "[]uint8 (payload setting)",
+    "MACAlgorithm": "layers.IEC104MACAlgorithm",
+    "Reason": "uint8",
+    "Segment": "[]uint8 (payload setting)",
+    "SegmentNumber": "uint8",
+    "Sequence": "uint32",
+    "User": "uint16",
+    "WrappedKey": "[]uint8 (redacted)"
+  },
+  "layers.IEC104Time": {
+    "Day": "uint8",
+    "Format": "layers.IEC104TimeFormat",
+    "Hour": "uint8",
+    "Invalid": "bool",
+    "Milliseconds": "uint16",
+    "Minute": "uint8",
+    "Month": "uint8",
+    "Substituted": "bool",
+    "Summer": "bool",
+    "Weekday": "uint8",
+    "Year": "uint8"
+  },
+  "layers.IEC61850Header": {
+    "AppID": "uint16",
+    "Length": "uint16",
+    "Reserved1": "uint16",
+    "Reserved2": "uint16"
+  },
+  "layers.ISOPresentation": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "CalledSelector": "[]uint8 (payload setting)",
+    "CallingSelector": "[]uint8 (payload setting)",
+    "ContextIDs": "[]int64",
+    "Contexts": "[]layers.ISOPresentationContext",
+    "EventID": "int64",
+    "HasProviderReason": "bool",
+    "Mode": "int64",
+    "PDVs": "[]layers.ISOPresentationPDV",
+    "ProviderReason": "int64",
+    "RespondingSelector": "[]uint8 (payload setting)",
+    "Results": "[]layers.ISOPresentationResult",
+    "SimplyEncoded": "[]uint8 (payload setting)",
+    "Type": "layers.ISOPresentationType",
+    "X410": "*layers.ISOPresentationX410"
+  },
+  "layers.ISOPresentationContext": {
+    "AbstractSyntax": "string",
+    "ID": "int64",
+    "TransferSyntaxes": "[]string"
+  },
+  "layers.ISOPresentationPDV": {
+    "ContextID": "int64",
+    "Data": "[]uint8 (payload setting)",
+    "Encoding": "layers.ISOPresentationEncoding",
+    "TransferSyntax": "string"
+  },
+  "layers.ISOPresentationResult": {
+    "ProviderReason": "int64",
+    "Result": "int64",
+    "TransferSyntax": "string"
+  },
+  "layers.ISOPresentationX410": {
+    "ApplicationProtocol": "int64",
+    "CheckpointSize": "int64",
+    "ConnectionData": "[]uint8 (payload setting)",
+    "DialogueMode": "int64",
+    "HasApplicationProtocol": "bool",
+    "HasReason": "bool",
+    "Priority": "int64",
+    "Reason": "int64",
+    "Recover": "bool",
+    "Reflected": "[]uint8 (payload setting)",
+    "UserData": "[]uint8 (payload setting)",
+    "WindowSize": "int64"
+  },
+  "layers.ISOSession": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Flaws": "layers.ISOSessionFlaws",
+    "SPDUs": "[]layers.ISOSessionSPDU"
+  },
+  "layers.ISOSessionParam": {
+    "ID": "layers.ISOSessionParamID",
+    "Params": "[]layers.ISOSessionParam",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.ISOSessionSPDU": {
+    "Length": "int",
+    "Params": "[]layers.ISOSessionParam",
+    "Type": "layers.ISOSessionSPDUType"
+  },
+  "layers.MMS": {
+    "AccessControl": "*layers.MMSAccessControl",
+    "Additional": "*layers.MMSAdditional",
+    "AlarmSummary": "*layers.MMSAlarmSummaryResponse",
+    "AlarmSummaryReq": "*layers.MMSAlarmSummaryRequest",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "CapabilityList": "*layers.MMSCapabilityList",
+    "DataExchange": "*layers.MMSDataExchange",
+    "DeleteReq": "*layers.MMSDeleteRequest",
+    "DeleteResp": "*layers.MMSDeleteResponse",
+    "DomainReq": "*layers.MMSDomainRequest",
+    "DomainResp": "*layers.MMSDomainResponse",
+    "EnrollmentList": "*layers.MMSEnrollmentList",
+    "EnrollmentQuery": "*layers.MMSEnrollmentQuery",
+    "EnrollmentStatus": "*layers.MMSEnrollmentStatus",
+    "Error": "*layers.MMSServiceError",
+    "ErrorDetail": "*layers.MMSErrorDetail",
+    "EventAck": "*layers.MMSEventAck",
+    "EventAction": "*layers.MMSEventAction",
+    "EventActionStatus": "*layers.MMSEventActionStatus",
+    "EventAlter": "*layers.MMSEventAlter",
+    "EventCondition": "*layers.MMSEventCondition",
+    "EventConditionStatus": "*layers.MMSEventConditionStatus",
+    "EventDeleteReq": "*layers.MMSEventDeleteRequest",
+    "EventDeleteResp": "*layers.MMSEventDeleteResponse",
+    "EventEnrollment": "*layers.MMSEventEnrollment",
+    "EventNotification": "*layers.MMSEventNotification",
+    "FileReq": "*layers.MMSFileRequest",
+    "FileResp": "*layers.MMSFileResponse",
+    "GetNameListReq": "*layers.MMSGetNameListRequest",
+    "GetNameListResp": "*layers.MMSGetNameListResponse",
+    "IdentifyResp": "*layers.MMSIdentifyResponse",
+    "InformationReport": "*layers.MMSInformationReport",
+    "Initiate": "*layers.MMSInitiate",
+    "InvokeID": "uint32",
+    "JournalReq": "*layers.MMSJournalRequest",
+    "JournalResp": "*layers.MMSJournalResponse",
+    "ModifierPosition": "int64",
+    "Modifiers": "[]layers.MMSModifier",
+    "NamedType": "*layers.MMSNamedType",
+    "NamedVariable": "*layers.MMSNamedVariable",
+    "NamedVariableList": "*layers.MMSNamedVariableList",
+    "NoService": "bool",
+    "ObjectName": "*layers.MMSObjectName",
+    "OperatorReq": "*layers.MMSOperatorRequest",
+    "OperatorResp": "*layers.MMSOperatorResponse",
+    "ProgramAttributes": "*layers.MMSProgramAttributes",
+    "ProgramReq": "*layers.MMSProgramRequest",
+    "ReadReq": "*layers.MMSReadRequest",
+    "ReadResp": "*layers.MMSReadResponse",
+    "Reject": "*layers.MMSRejectInfo",
+    "RenameReq": "*layers.MMSRenameRequest",
+    "ScatteredAccess": "*layers.MMSScatteredAccess",
+    "SemaphoreReq": "*layers.MMSSemaphoreRequest",
+    "SemaphoreResp": "*layers.MMSSemaphoreResponse",
+    "Service": "layers.MMSConfirmedService",
+    "ServiceData": "[]uint8 (payload setting)",
+    "ServiceDecodeErr": "error",
+    "ServiceExt": "*layers.MMSServiceExt",
+    "Status": "*layers.MMSVMDStatus",
+    "StatusReq": "*layers.MMSStatusRequest",
+    "Type": "layers.MMSPDUType",
+    "Unconfirmed": "layers.MMSUnconfirmedService",
+    "VariableAddress": "*layers.MMSAddress",
+    "VariableAttributes": "*layers.MMSVariableAttributes",
+    "WriteReq": "*layers.MMSWriteRequest",
+    "WriteResp": "[]layers.MMSWriteResult"
+  },
+  "layers.MMSAccessCondition": {
+    "Conditions": "[]layers.MMSAccessCondition",
+    "Kind": "layers.MMSAccessConditionKind",
+    "Password": "[]uint8 (redacted)",
+    "Semaphore": "string",
+    "User": "*layers.MMSApplicationReference"
+  },
+  "layers.MMSAccessControl": {
+    "AccessControlList": "string",
+    "Changed": "uint32",
+    "ContinueAfter": "layers.MMSObjectName",
+    "DomainID": "string",
+    "Elements": "[]layers.MMSAccessElement",
+    "HasContinueAfter": "bool",
+    "HasObject": "bool",
+    "Matched": "uint32",
+    "MoreFollows": "bool",
+    "Name": "string",
+    "Names": "[]layers.MMSObjectName",
+    "ObjectClass": "layers.MMSObjectClass",
+    "ObjectName": "layers.MMSObjectName",
+    "References": "[]layers.MMSAccessReference",
+    "Scope": "layers.MMSDeleteScope",
+    "VMD": "bool",
+    "VMDUse": "bool"
+  },
+  "layers.MMSAccessElement": {
+    "Condition": "layers.MMSAccessCondition",
+    "Operation": "layers.MMSAccessOperation"
+  },
+  "layers.MMSAccessReference": {
+    "Class": "layers.MMSObjectClass",
+    "Count": "int64"
+  },
+  "layers.MMSAccessResult": {
+    "Data": "layers.MMSData",
+    "Error": "layers.MMSDataAccessError",
+    "Failed": "bool"
+  },
+  "layers.MMSAdditional": {
+    "ConditionStatus": "[]layers.MMSListedCondition",
+    "Conditions": "[]layers.MMSObjectName",
+    "ContinueAfter": "string",
+    "Data": "[]uint8 (payload setting)",
+    "Domains": "[]string",
+    "Elements": "[]layers.MMSControlElement",
+    "Enabled": "bool",
+    "ExecutionArgument": "string",
+    "ExecutionExternal": "*layers.ISOPresentationPDV",
+    "ExtendedDerivation": "bool",
+    "FileName": "[]string",
+    "HasPriority": "bool",
+    "Kind": "layers.MMSAdditionalKind",
+    "ListName": "layers.MMSObjectName",
+    "Lists": "[]layers.MMSObjectName",
+    "MoreFollows": "bool",
+    "Name": "string",
+    "Position": "*layers.MMSUnitPosition",
+    "Priority": "int64",
+    "PriorityReset": "bool",
+    "Programs": "[]string",
+    "StartCount": "layers.MMSStartCount",
+    "Status": "*layers.MMSVMDStatus",
+    "ThirdParty": "*layers.MMSApplicationReference"
+  },
+  "layers.MMSAddress": {
+    "Kind": "layers.MMSAddressKind",
+    "Numeric": "uint32",
+    "Symbolic": "string",
+    "Unconstrained": "[]uint8 (payload setting)"
+  },
+  "layers.MMSAlarmEnrollment": {
+    "AckRule": "layers.MMSAlarmAckRule",
+    "ActiveAcked": "layers.MMSEventTime",
+    "Client": "*layers.MMSApplicationReference",
+    "Enhancement": "layers.MMSEnhancement",
+    "EnrollmentName": "layers.MMSObjectName",
+    "EnrollmentState": "layers.MMSEnrollmentState",
+    "HasAckRule": "bool",
+    "HasActiveAcked": "bool",
+    "HasEnrollmentState": "bool",
+    "HasIdleAcked": "bool",
+    "HasToActive": "bool",
+    "HasToIdle": "bool",
+    "IdleAcked": "layers.MMSEventTime",
+    "NotificationLost": "bool",
+    "Severity": "uint8",
+    "State": "layers.MMSEventState",
+    "ToActive": "layers.MMSEventTime",
+    "ToIdle": "layers.MMSEventTime"
+  },
+  "layers.MMSAlarmSummary": {
+    "ConditionName": "layers.MMSObjectName",
+    "Enhancement": "layers.MMSEnhancement",
+    "HasToActive": "bool",
+    "HasToIdle": "bool",
+    "Severity": "uint8",
+    "State": "layers.MMSEventState",
+    "ToActive": "layers.MMSEventTime",
+    "ToIdle": "layers.MMSEventTime",
+    "Unacknowledged": "layers.MMSUnackedState"
+  },
+  "layers.MMSAlarmSummaryRequest": {
+    "AckFilter": "int64",
+    "ActiveAlarmsOnly": "bool",
+    "ContinueAfter": "layers.MMSObjectName",
+    "EnrollmentsOnly": "bool",
+    "HasContinueAfter": "bool",
+    "HasSeverityFilter": "bool",
+    "LeastSevere": "uint8",
+    "MostSevere": "uint8"
+  },
+  "layers.MMSAlarmSummaryResponse": {
+    "Enrollments": "[]layers.MMSAlarmEnrollment",
+    "List": "[]layers.MMSAlarmSummary",
+    "MoreFollows": "bool",
+    "Summaries": "int"
+  },
+  "layers.MMSAlternateAccess": {
+    "Component": "string",
+    "Count": "uint32",
+    "Index": "uint32",
+    "Name": "string",
+    "Named": "bool",
+    "Nested": "[]layers.MMSAlternateAccess",
+    "SelectAlternate": "bool",
+    "Selection": "layers.MMSAltSelection"
+  },
+  "layers.MMSApplicationReference": {
+    "Info": "layers.ACSEAEInfo",
+    "Title": "layers.ACSEAETitle"
+  },
+  "layers.MMSAttachToEvent": {
+    "AcceptableDelay": "uint32",
+    "ConditionName": "layers.MMSObjectName",
+    "EnrollmentName": "layers.MMSObjectName",
+    "HasAcceptableDelay": "bool",
+    "Transitions": "layers.MMSTransitions"
+  },
+  "layers.MMSCSCondition": {
+    "HasPriorityOverride": "bool",
+    "Lists": "[]layers.MMSObjectName",
+    "OverrideUndefined": "bool",
+    "PriorityOverride": "uint8"
+  },
+  "layers.MMSCSProgram": {
+    "Control": "layers.MMSControlState",
+    "Controlled": "[]string",
+    "ControllingProgram": "string",
+    "ErrorCode": "int64",
+    "ProgramLocation": "string",
+    "RunningMode": "layers.MMSStartCount"
+  },
+  "layers.MMSCSStatus": {
+    "ExtendedStatus": "uint8",
+    "ExtendedStatusMask": "uint8",
+    "HasSelectedProgram": "bool",
+    "OperationState": "int64",
+    "SelectedProgram": "string"
+  },
+  "layers.MMSCapabilityList": {
+    "Capabilities": "[]string",
+    "ContinueAfter": "string",
+    "MoreFollows": "bool"
+  },
+  "layers.MMSControlElement": {
+    "Capabilities": "[]string",
+    "Domains": "[]string",
+    "HasMonitor": "bool",
+    "HasState": "bool",
+    "Kind": "layers.MMSControlElementKind",
+    "Load": "*layers.MMSLoadData",
+    "Monitor": "bool",
+    "Name": "string",
+    "Reusable": "bool",
+    "Sharable": "bool",
+    "State": "layers.MMSProgramState"
+  },
+  "layers.MMSData": {
+    "Bits": "[]uint8 (payload setting)",
+    "Bool": "bool",
+    "Float": "float64",
+    "Int": "int64",
+    "IntOverflow": "bool",
+    "Items": "[]layers.MMSData",
+    "Raw": "[]uint8 (payload setting)",
+    "String": "string",
+    "Time": "time.Time",
+    "Type": "layers.MMSDataType",
+    "UTC": "layers.MMSUTCTime",
+    "Uint": "uint64",
+    "UnusedBits": "uint8"
+  },
+  "layers.MMSDataExchange": {
+    "AccessControlList": "string",
+    "Data": "[]layers.MMSData",
+    "InUse": "bool",
+    "Name": "layers.MMSObjectName",
+    "ProgramInvocation": "string",
+    "RequestTypes": "[]layers.MMSTypeSpec",
+    "ResponseTypes": "[]layers.MMSTypeSpec"
+  },
+  "layers.MMSDeleteRequest": {
+    "DomainID": "string",
+    "Names": "[]layers.MMSObjectName",
+    "Scope": "layers.MMSDeleteScope"
+  },
+  "layers.MMSDeleteResponse": {
+    "Deleted": "uint32",
+    "Matched": "uint32"
+  },
+  "layers.MMSDirectoryEntry": {
+    "Attributes": "layers.MMSFileAttributes",
+    "FileName": "[]string"
+  },
+  "layers.MMSDomainRequest": {
+    "Capabilities": "[]string",
+    "Discard": "*layers.MMSServiceError",
+    "DomainName": "string",
+    "FileName": "[]string",
+    "Sharable": "bool",
+    "ThirdParty": "*layers.MMSApplicationReference",
+    "ULSMID": "int32"
+  },
+  "layers.MMSDomainResponse": {
+    "Capabilities": "[]string",
+    "Coded": "bool",
+    "Deletable": "bool",
+    "External": "*layers.ISOPresentationPDV",
+    "LoadData": "[]uint8 (payload setting)",
+    "LoadKind": "layers.MMSLoadDataKind",
+    "MoreFollows": "bool",
+    "ProgramInvocations": "[]string",
+    "Sharable": "bool",
+    "State": "layers.MMSDomainState",
+    "ULSMID": "int32",
+    "UploadInProgress": "int64"
+  },
+  "layers.MMSEnhancement": {
+    "Index": "int64",
+    "Kind": "layers.MMSEnhancementKind",
+    "String": "string"
+  },
+  "layers.MMSEnrollmentList": {
+    "Enrollments": "[]layers.MMSEventEnrollment",
+    "MoreFollows": "bool"
+  },
+  "layers.MMSEnrollmentQuery": {
+    "ActionName": "layers.MMSObjectName",
+    "Client": "*layers.MMSApplicationReference",
+    "ConditionName": "layers.MMSObjectName",
+    "ContinueAfter": "layers.MMSObjectName",
+    "HasAction": "bool",
+    "HasCondition": "bool",
+    "HasContinueAfter": "bool",
+    "Names": "[]layers.MMSObjectName",
+    "Scope": "layers.MMSEnrollmentScope"
+  },
+  "layers.MMSEnrollmentStatus": {
+    "AckRule": "layers.MMSAlarmAckRule",
+    "Duration": "layers.MMSEnrollmentDuration",
+    "HasAckRule": "bool",
+    "NotificationLost": "bool",
+    "State": "layers.MMSEnrollmentState",
+    "StateUndefined": "bool",
+    "TransitionTime": "layers.MMSEventTime",
+    "Transitions": "layers.MMSTransitions"
+  },
+  "layers.MMSErrorDetail": {
+    "Kind": "layers.MMSErrorDetailKind",
+    "Name": "layers.MMSObjectName",
+    "Raw": "[]uint8 (payload setting)",
+    "Value": "int64"
+  },
+  "layers.MMSEventAck": {
+    "EnrollmentName": "layers.MMSObjectName",
+    "State": "layers.MMSEventState",
+    "Time": "layers.MMSEventTime"
+  },
+  "layers.MMSEventAction": {
+    "AccessControlList": "string",
+    "Deletable": "bool",
+    "Ext": "*layers.MMSServiceExt",
+    "HasService": "bool",
+    "Modifiers": "[]layers.MMSModifier",
+    "Name": "layers.MMSObjectName",
+    "Service": "layers.MMSConfirmedService",
+    "ServiceData": "[]uint8 (payload setting)"
+  },
+  "layers.MMSEventActionStatus": {
+    "Enrollments": "uint32"
+  },
+  "layers.MMSEventAlter": {
+    "AlarmSummaryReports": "bool",
+    "Enabled": "bool",
+    "EvaluationInterval": "uint32",
+    "HasAlarmSummaryReports": "bool",
+    "HasEnabled": "bool",
+    "HasEvaluationInterval": "bool",
+    "HasPriority": "bool",
+    "Name": "layers.MMSObjectName",
+    "Priority": "uint8"
+  },
+  "layers.MMSEventCondition": {
+    "AlarmSummaryReports": "bool",
+    "Class": "layers.MMSEventClass",
+    "Deletable": "bool",
+    "EvaluationInterval": "uint32",
+    "HasEvaluationInterval": "bool",
+    "Monitored": "*layers.MMSVariable",
+    "MonitoredUndefined": "bool",
+    "Name": "layers.MMSObjectName",
+    "Priority": "uint8",
+    "Severity": "uint8"
+  },
+  "layers.MMSEventConditionStatus": {
+    "Enabled": "bool",
+    "Enrollments": "uint32",
+    "HasEnabled": "bool",
+    "HasToActive": "bool",
+    "HasToIdle": "bool",
+    "State": "layers.MMSEventState",
+    "ToActive": "layers.MMSEventTime",
+    "ToIdle": "layers.MMSEventTime"
+  },
+  "layers.MMSEventDeleteRequest": {
+    "DomainID": "string",
+    "Name": "layers.MMSObjectName",
+    "Names": "[]layers.MMSObjectName",
+    "Scope": "layers.MMSEventDeleteScope"
+  },
+  "layers.MMSEventDeleteResponse": {
+    "NotDeleted": "uint32"
+  },
+  "layers.MMSEventEnrollment": {
+    "AckRule": "layers.MMSAlarmAckRule",
+    "ActionName": "layers.MMSObjectName",
+    "ActionUndefined": "bool",
+    "Class": "layers.MMSEnrollmentClass",
+    "Client": "*layers.MMSApplicationReference",
+    "ConditionName": "layers.MMSObjectName",
+    "ConditionUndefined": "bool",
+    "Deletable": "bool",
+    "Duration": "layers.MMSEnrollmentDuration",
+    "Enhancement": "layers.MMSEnhancement",
+    "HasAckRule": "bool",
+    "HasAction": "bool",
+    "HasInvokeID": "bool",
+    "HasRemainingDelay": "bool",
+    "HasTransitions": "bool",
+    "InvokeID": "uint32",
+    "Name": "layers.MMSObjectName",
+    "RemainingDelay": "uint32",
+    "Transitions": "layers.MMSTransitions"
+  },
+  "layers.MMSEventNotification": {
+    "AckRule": "layers.MMSAlarmAckRule",
+    "ActionError": "*layers.MMSServiceError",
+    "ActionName": "layers.MMSObjectName",
+    "ActionResponse": "[]uint8 (payload setting)",
+    "ConditionName": "layers.MMSObjectName",
+    "ConditionUndefined": "bool",
+    "EnrollmentName": "layers.MMSObjectName",
+    "HasAckRule": "bool",
+    "HasAction": "bool",
+    "HasModifierPosition": "bool",
+    "HasState": "bool",
+    "ModifierPosition": "uint32",
+    "NotificationLost": "bool",
+    "Severity": "uint8",
+    "State": "layers.MMSEventState",
+    "TransitionTime": "layers.MMSEventTime"
+  },
+  "layers.MMSEventTime": {
+    "Kind": "layers.MMSEventTimeKind",
+    "Sequence": "uint32",
+    "Time": "time.Time"
+  },
+  "layers.MMSFileAttributes": {
+    "LastModified": "string",
+    "Size": "uint32"
+  },
+  "layers.MMSFileRequest": {
+    "ContinueAfter": "[]string",
+    "FRSMID": "int32",
+    "FileName": "[]string",
+    "InitialPosition": "uint32",
+    "NewFileName": "[]string"
+  },
+  "layers.MMSFileResponse": {
+    "Attributes": "layers.MMSFileAttributes",
+    "Data": "[]uint8 (payload setting)",
+    "Entries": "[]layers.MMSDirectoryEntry",
+    "FRSMID": "int32",
+    "MoreFollows": "bool"
+  },
+  "layers.MMSGetNameListRequest": {
+    "CSObjectClass": "layers.MMSCSObjectClass",
+    "ContinueAfter": "string",
+    "DomainID": "string",
+    "HasCSObjectClass": "bool",
+    "ObjectClass": "layers.MMSObjectClass",
+    "Scope": "layers.MMSObjectScope"
+  },
+  "layers.MMSGetNameListResponse": {
+    "Identifiers": "[]string",
+    "MoreFollows": "bool"
+  },
+  "layers.MMSIdentifyResponse": {
+    "AbstractSyntaxes": "[]string",
+    "Model": "string",
+    "Revision": "string",
+    "Vendor": "string"
+  },
+  "layers.MMSInformationReport": {
+    "Access": "layers.MMSVariableAccess",
+    "Results": "[]layers.MMSAccessResult"
+  },
+  "layers.MMSInitiate": {
+    "AdditionalCBB": "[]uint8 (payload setting)",
+    "AdditionalSupported": "[]uint8 (payload setting)",
+    "HasLocalDetail": "bool",
+    "HasNestingLevel": "bool",
+    "LocalDetail": "int64",
+    "MaxServOutstandingCalled": "int64",
+    "MaxServOutstandingCalling": "int64",
+    "NestingLevel": "int64",
+    "ParameterCBB": "[]uint8 (payload setting)",
+    "PrivilegeClass": "string",
+    "ServicesSupported": "[]uint8 (payload setting)",
+    "Version": "int64"
+  },
+  "layers.MMSJournalContent": {
+    "AdditionalDetail": "[]uint8 (payload setting)",
+    "Annotation": "string",
+    "EventCondition": "layers.MMSObjectName",
+    "EventState": "layers.MMSEventState",
+    "Form": "layers.MMSJournalForm",
+    "HasEvent": "bool",
+    "OccurrenceTime": "time.Time",
+    "Variables": "[]layers.MMSJournalVariable"
+  },
+  "layers.MMSJournalEntry": {
+    "Application": "*layers.MMSApplicationReference",
+    "Content": "layers.MMSJournalContent",
+    "ID": "[]uint8 (payload setting)"
+  },
+  "layers.MMSJournalPosition": {
+    "Entry": "[]uint8 (payload setting)",
+    "HasTime": "bool",
+    "Time": "time.Time"
+  },
+  "layers.MMSJournalRequest": {
+    "After": "*layers.MMSJournalPosition",
+    "Content": "[]layers.MMSJournalContent",
+    "Entries": "int",
+    "EntryCount": "int32",
+    "HasEntryCount": "bool",
+    "Limit": "*layers.MMSJournalPosition",
+    "Name": "layers.MMSObjectName",
+    "Start": "*layers.MMSJournalPosition",
+    "Stop": "*layers.MMSJournalPosition",
+    "Variables": "[]string"
+  },
+  "layers.MMSJournalResponse": {
+    "AccessControlList": "string",
+    "CurrentEntries": "uint32",
+    "Deletable": "bool",
+    "Deleted": "uint32",
+    "Entries": "int",
+    "List": "[]layers.MMSJournalEntry",
+    "MoreFollows": "bool"
+  },
+  "layers.MMSJournalVariable": {
+    "Tag": "string",
+    "Value": "layers.MMSData"
+  },
+  "layers.MMSListedCondition": {
+    "Name": "layers.MMSObjectName",
+    "Status": "layers.MMSEventConditionStatus"
+  },
+  "layers.MMSLoadData": {
+    "Data": "[]uint8 (payload setting)",
+    "External": "*layers.ISOPresentationPDV",
+    "Kind": "layers.MMSLoadDataKind"
+  },
+  "layers.MMSModifier": {
+    "Event": "*layers.MMSAttachToEvent",
+    "Kind": "layers.MMSModifierKind",
+    "Semaphore": "*layers.MMSSemaphoreRequest"
+  },
+  "layers.MMSNamedToken": {
+    "Name": "string",
+    "State": "layers.MMSTokenState"
+  },
+  "layers.MMSNamedType": {
+    "AccessControlList": "string",
+    "Deletable": "bool",
+    "Meaning": "string",
+    "Name": "layers.MMSObjectName",
+    "Type": "layers.MMSTypeSpec"
+  },
+  "layers.MMSNamedVariable": {
+    "Address": "layers.MMSAddress",
+    "Name": "layers.MMSObjectName",
+    "Type": "*layers.MMSTypeSpec"
+  },
+  "layers.MMSNamedVariableList": {
+    "Deletable": "bool",
+    "Name": "layers.MMSObjectName",
+    "Variables": "[]layers.MMSVariable"
+  },
+  "layers.MMSObjectName": {
+    "DomainID": "string",
+    "ItemID": "string",
+    "Scope": "layers.MMSObjectScope"
+  },
+  "layers.MMSOperatorRequest": {
+    "Echo": "bool",
+    "HasInputTimeOut": "bool",
+    "InputTimeOut": "uint32",
+    "Output": "[]string",
+    "Prompts": "[]string",
+    "Station": "string"
+  },
+  "layers.MMSOperatorResponse": {
+    "Input": "string"
+  },
+  "layers.MMSProgramAttributes": {
+    "AccessControlList": "string",
+    "Deletable": "bool",
+    "Domains": "[]string",
+    "ExecutionArgument": "string",
+    "ExecutionExternal": "*layers.ISOPresentationPDV",
+    "Monitor": "bool",
+    "Reusable": "bool",
+    "StartArgument": "string",
+    "State": "layers.MMSProgramState"
+  },
+  "layers.MMSProgramRequest": {
+    "Domains": "[]string",
+    "ExecutionArgument": "string",
+    "ExecutionExternal": "*layers.ISOPresentationPDV",
+    "HasMonitor": "bool",
+    "Monitor": "bool",
+    "Name": "string",
+    "Reusable": "bool"
+  },
+  "layers.MMSReadRequest": {
+    "Access": "layers.MMSVariableAccess",
+    "SpecificationWithResult": "bool"
+  },
+  "layers.MMSReadResponse": {
+    "Access": "layers.MMSVariableAccess",
+    "HasAccess": "bool",
+    "Results": "[]layers.MMSAccessResult"
+  },
+  "layers.MMSRejectInfo": {
+    "HasInvokeID": "bool",
+    "InvokeID": "uint32",
+    "Reason": "int64",
+    "Type": "layers.MMSRejectType"
+  },
+  "layers.MMSRenameRequest": {
+    "CurrentName": "layers.MMSObjectName",
+    "NewIdentifier": "string",
+    "ObjectClass": "layers.MMSObjectClass"
+  },
+  "layers.MMSScatteredAccess": {
+    "AccessControlList": "string",
+    "Components": "[]layers.MMSScatteredComponent",
+    "Deletable": "bool",
+    "Name": "layers.MMSObjectName"
+  },
+  "layers.MMSScatteredComponent": {
+    "Alternate": "[]layers.MMSAlternateAccess",
+    "AlternateAccess": "[]uint8 (payload setting)",
+    "Name": "string",
+    "Variable": "layers.MMSVariable"
+  },
+  "layers.MMSSemaphoreEntry": {
+    "AbortOnTimeOut": "bool",
+    "Application": "*layers.MMSApplicationReference",
+    "Class": "layers.MMSSemaphoreEntryClass",
+    "EntryID": "[]uint8 (payload setting)",
+    "HasAbortOnTimeOut": "bool",
+    "HasRemainingTimeOut": "bool",
+    "NamedToken": "string",
+    "Priority": "uint8",
+    "RelinquishIfLost": "bool",
+    "RemainingTimeOut": "uint32"
+  },
+  "layers.MMSSemaphoreRequest": {
+    "AbortOnTimeOut": "bool",
+    "AcceptableDelay": "uint32",
+    "ControlTimeOut": "uint32",
+    "EntryStartAfter": "[]uint8 (payload setting)",
+    "HasAbortOnTimeOut": "bool",
+    "HasAcceptableDelay": "bool",
+    "HasControlTimeOut": "bool",
+    "Name": "layers.MMSObjectName",
+    "NamedToken": "string",
+    "Preempt": "*layers.MMSApplicationReference",
+    "Priority": "uint8",
+    "RelinquishIfLost": "bool",
+    "StartAfter": "string",
+    "State": "layers.MMSSemaphoreState",
+    "Tokens": "uint16"
+  },
+  "layers.MMSSemaphoreResponse": {
+    "Class": "layers.MMSSemaphoreClass",
+    "Deletable": "bool",
+    "Entries": "[]layers.MMSSemaphoreEntry",
+    "HasNamedToken": "bool",
+    "HungTokens": "uint16",
+    "MoreFollows": "bool",
+    "NamedToken": "string",
+    "NamedTokens": "[]layers.MMSNamedToken",
+    "OwnedTokens": "uint16",
+    "Tokens": "uint16"
+  },
+  "layers.MMSServiceError": {
+    "AdditionalCode": "int64",
+    "Class": "layers.MMSErrorClass",
+    "Code": "int64",
+    "Description": "string"
+  },
+  "layers.MMSServiceExt": {
+    "Condition": "*layers.MMSCSCondition",
+    "ContinueMode": "bool",
+    "ControlState": "layers.MMSControlState",
+    "Controlling": "bool",
+    "Enhancement": "layers.MMSEnhancement",
+    "Other": "bool",
+    "Program": "*layers.MMSCSProgram",
+    "Raw": "[]uint8 (payload setting)",
+    "Service": "layers.MMSConfirmedService",
+    "StartCount": "layers.MMSStartCount",
+    "StartLocation": "string",
+    "Status": "*layers.MMSCSStatus"
+  },
+  "layers.MMSStartCount": {
+    "Count": "int64",
+    "Kind": "layers.MMSStartCountKind"
+  },
+  "layers.MMSStatusRequest": {
+    "ExtendedDerivation": "bool"
+  },
+  "layers.MMSTypeComponent": {
+    "Name": "string",
+    "Type": "layers.MMSTypeSpec"
+  },
+  "layers.MMSTypeSpec": {
+    "Components": "[]layers.MMSTypeComponent",
+    "Element": "*layers.MMSTypeSpec",
+    "Elements": "uint32",
+    "ExponentWidth": "uint8",
+    "FormatWidth": "uint8",
+    "Kind": "layers.MMSTypeKind",
+    "Name": "layers.MMSObjectName",
+    "Packed": "bool",
+    "Size": "int64",
+    "WithDate": "bool"
+  },
+  "layers.MMSUTCTime": {
+    "Fraction": "uint32",
+    "Quality": "uint8",
+    "Seconds": "uint32"
+  },
+  "layers.MMSUnitPosition": {
+    "Kind": "layers.MMSUnitPositionKind",
+    "Name": "string",
+    "ULSMID": "int64"
+  },
+  "layers.MMSVMDStatus": {
+    "LocalDetail": "[]uint8 (payload setting)",
+    "LocalDetailUnused": "uint8",
+    "Logical": "layers.MMSLogicalStatus",
+    "Physical": "layers.MMSPhysicalStatus"
+  },
+  "layers.MMSVariable": {
+    "Address": "layers.MMSAddress",
+    "Alternate": "[]layers.MMSAlternateAccess",
+    "AlternateAccess": "[]uint8 (payload setting)",
+    "Kind": "layers.MMSVariableKind",
+    "Name": "layers.MMSObjectName",
+    "Scattered": "[]layers.MMSScatteredComponent",
+    "Spec": "[]uint8 (payload setting)",
+    "Type": "*layers.MMSTypeSpec"
+  },
+  "layers.MMSVariableAccess": {
+    "Kind": "layers.MMSAccessKind",
+    "ListName": "layers.MMSObjectName",
+    "Variables": "[]layers.MMSVariable"
+  },
+  "layers.MMSVariableAttributes": {
+    "Address": "layers.MMSAddress",
+    "Deletable": "bool",
+    "HasAddress": "bool",
+    "Type": "layers.MMSTypeSpec"
+  },
+  "layers.MMSWriteRequest": {
+    "Access": "layers.MMSVariableAccess",
+    "Data": "[]layers.MMSData"
+  },
+  "layers.MMSWriteResult": {
+    "Error": "layers.MMSDataAccessError",
+    "Failed": "bool"
+  },
+  "layers.ModbusDeviceID": {
+    "Conformity": "uint8",
+    "MoreFollows": "bool",
+    "NextObjectID": "layers.ModbusDevObjectID",
+    "NumObjects": "uint8",
+    "ObjectID": "layers.ModbusDevObjectID",
+    "Objects": "[]layers.ModbusDeviceObject",
+    "ReadCode": "layers.ModbusDevIDCode"
+  },
+  "layers.ModbusDeviceObject": {
+    "ID": "layers.ModbusDevObjectID",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.ModbusFileRecord": {
+    "Data": "[]uint8 (payload setting)",
+    "FileNumber": "uint16",
+    "RecordLength": "uint16",
+    "RecordNumber": "uint16",
+    "RefType": "uint8"
+  },
+  "layers.ModbusPDU": {
+    "Address": "uint16",
+    "AndMask": "uint16",
+    "Bits": "[]uint8 (payload setting)",
+    "ByteCount": "int",
+    "Data": "[]uint8 (payload setting)",
+    "DeviceID": "layers.ModbusDeviceID",
+    "Direction": "layers.ModbusDirection",
+    "EventCount": "uint16",
+    "Events": "[]uint8 (payload setting)",
+    "Exception": "bool",
+    "ExceptionCode": "layers.ModbusExceptionCode",
+    "FIFOCount": "uint16",
+    "FileRecords": "[]layers.ModbusFileRecord",
+    "Function": "layers.ModbusFunctionCode",
+    "MEIType": "layers.ModbusMEIType",
+    "MessageCount": "uint16",
+    "OrMask": "uint16",
+    "Quantity": "uint16",
+    "Registers": "[]uint16",
+    "Status": "uint16",
+    "SubFunction": "layers.ModbusDiagCode",
+    "Value": "uint16",
+    "WriteAddress": "uint16",
+    "WriteQuantity": "uint16"
+  },
+  "layers.OPCUA": {
+    "Acknowledge": "layers.OPCUAConnectionLimits",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Body": "[]uint8 (payload setting)",
+    "ChunkType": "layers.OPCUAChunkType",
+    "Encrypted": "bool",
+    "EncryptedData": "[]uint8 (payload setting)",
+    "Error": "layers.OPCUAError",
+    "Hello": "layers.OPCUAHello",
+    "MessageSize": "uint32",
+    "MessageType": "layers.OPCUAMessageType",
+    "RequestID": "uint32",
+    "ReverseHello": "layers.OPCUAReverseHello",
+    "SecureChannelID": "uint32",
+    "SecurityHeader": "layers.OPCUAAsymmetricSecurityHeader",
+    "SequenceNumber": "uint32",
+    "Service": "*layers.OPCUAService",
+    "TokenID": "uint32"
+  },
+  "layers.OPCUAActivateSessionRequest": {
+    "ClientSignature": "layers.OPCUASignatureData",
+    "ClientSoftwareCertificates": "[]layers.OPCUASignedSoftwareCertificate",
+    "IdentityToken": "*layers.OPCUAUserIdentityToken (redacted)",
+    "LocaleIDs": "[]string",
+    "UserIdentityToken": "layers.OPCUAExtensionObject (redacted)",
+    "UserTokenSignature": "layers.OPCUASignatureData"
+  },
+  "layers.OPCUAActivateSessionResponse": {
+    "OPCUAResults": "layers.OPCUAResults",
+    "ServerNonce": "[]uint8 (payload setting)"
+  },
+  "layers.OPCUAAddNodesItem": {
+    "BrowseName": "layers.OPCUAQualifiedName",
+    "NodeAttributes": "layers.OPCUAExtensionObject",
+    "NodeClass": "layers.OPCUANodeClass",
+    "ParentNodeID": "layers.OPCUANodeID",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "RequestedNewNodeID": "layers.OPCUANodeID",
+    "TypeDefinition": "layers.OPCUANodeID"
+  },
+  "layers.OPCUAAddNodesRequest": {
+    "NodesToAdd": "[]layers.OPCUAAddNodesItem"
+  },
+  "layers.OPCUAAddNodesResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAAddNodesResult"
+  },
+  "layers.OPCUAAddNodesResult": {
+    "AddedNodeID": "layers.OPCUANodeID",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAAddReferencesItem": {
+    "IsForward": "bool",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "SourceNodeID": "layers.OPCUANodeID",
+    "TargetNodeClass": "layers.OPCUANodeClass",
+    "TargetNodeID": "layers.OPCUANodeID",
+    "TargetServerURI": "string"
+  },
+  "layers.OPCUAAddReferencesRequest": {
+    "ReferencesToAdd": "[]layers.OPCUAAddReferencesItem"
+  },
+  "layers.OPCUAApplicationDescription": {
+    "ApplicationName": "layers.OPCUALocalizedText",
+    "ApplicationType": "layers.OPCUAApplicationType",
+    "ApplicationURI": "string",
+    "DiscoveryProfileURI": "string",
+    "DiscoveryURLs": "[]string",
+    "GatewayServerURI": "string",
+    "ProductURI": "string"
+  },
+  "layers.OPCUAAsymmetricSecurityHeader": {
+    "ReceiverCertificateThumbprint": "[]uint8 (payload setting)",
+    "SecurityPolicyURI": "string",
+    "SenderCertificate": "[]uint8 (payload setting)"
+  },
+  "layers.OPCUABrowseDescription": {
+    "BrowseDirection": "layers.OPCUABrowseDirection",
+    "IncludeSubtypes": "bool",
+    "NodeClassMask": "uint32",
+    "NodeID": "layers.OPCUANodeID",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "ResultMask": "uint32"
+  },
+  "layers.OPCUABrowseNextRequest": {
+    "ContinuationPoints": "[][]uint8",
+    "ReleaseContinuationPoints": "bool"
+  },
+  "layers.OPCUABrowsePath": {
+    "RelativePath": "[]layers.OPCUARelativePathElement",
+    "StartingNode": "layers.OPCUANodeID"
+  },
+  "layers.OPCUABrowsePathResult": {
+    "StatusCode": "layers.OPCUAStatusCode",
+    "Targets": "[]layers.OPCUABrowsePathTarget"
+  },
+  "layers.OPCUABrowsePathTarget": {
+    "RemainingPathIndex": "uint32",
+    "TargetID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUABrowseRequest": {
+    "NodesToBrowse": "[]layers.OPCUABrowseDescription",
+    "RequestedMaxReferencesPerNode": "uint32",
+    "View": "layers.OPCUAViewDescription"
+  },
+  "layers.OPCUABrowseResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUABrowseResult"
+  },
+  "layers.OPCUABrowseResult": {
+    "ContinuationPoint": "[]uint8 (payload setting)",
+    "References": "[]layers.OPCUAReferenceDescription",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUACallMethodRequest": {
+    "InputArguments": "[]layers.OPCUAVariant",
+    "MethodID": "layers.OPCUANodeID",
+    "ObjectID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUACallMethodResult": {
+    "InputArgumentDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "InputArgumentResults": "[]layers.OPCUAStatusCode",
+    "OutputArguments": "[]layers.OPCUAVariant",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUACallRequest": {
+    "MethodsToCall": "[]layers.OPCUACallMethodRequest"
+  },
+  "layers.OPCUACallResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUACallMethodResult"
+  },
+  "layers.OPCUACancelRequest": {
+    "RequestHandle": "uint32"
+  },
+  "layers.OPCUACancelResponse": {
+    "CancelCount": "uint32"
+  },
+  "layers.OPCUAChannelSecurityToken": {
+    "ChannelID": "uint32",
+    "CreatedAt": "time.Time",
+    "RevisedLifetime": "uint32",
+    "TokenID": "uint32"
+  },
+  "layers.OPCUACloseSessionRequest": {
+    "DeleteSubscriptions": "bool"
+  },
+  "layers.OPCUAConfigurationVersion": {
+    "MajorVersion": "uint32",
+    "MinorVersion": "uint32"
+  },
+  "layers.OPCUAConnectionLimits": {
+    "MaxChunkCount": "uint32",
+    "MaxMessageSize": "uint32",
+    "ProtocolVersion": "uint32",
+    "ReceiveBufferSize": "uint32",
+    "SendBufferSize": "uint32"
+  },
+  "layers.OPCUAContentFilter": {
+    "Elements": "[]layers.OPCUAContentFilterElement"
+  },
+  "layers.OPCUAContentFilterElement": {
+    "FilterOperands": "[]layers.OPCUAExtensionObject",
+    "FilterOperator": "layers.OPCUAFilterOperator"
+  },
+  "layers.OPCUAContentFilterElementResult": {
+    "OperandDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "OperandStatusCodes": "[]layers.OPCUAStatusCode",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAContentFilterResult": {
+    "ElementDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "ElementResults": "[]layers.OPCUAContentFilterElementResult"
+  },
+  "layers.OPCUACreateItemsRequest": {
+    "ItemsToCreate": "[]layers.OPCUAMonitoredItemCreate",
+    "SubscriptionID": "uint32",
+    "TimestampsToReturn": "layers.OPCUATimestampsToReturn"
+  },
+  "layers.OPCUACreateItemsResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAMonitoredItemCreateResult"
+  },
+  "layers.OPCUACreateSessionRequest": {
+    "ClientCertificate": "[]uint8 (payload setting)",
+    "ClientDescription": "layers.OPCUAApplicationDescription",
+    "ClientNonce": "[]uint8 (payload setting)",
+    "EndpointURL": "string",
+    "MaxResponseMessageSize": "uint32",
+    "RequestedSessionTimeout": "float64",
+    "ServerURI": "string",
+    "SessionName": "string"
+  },
+  "layers.OPCUACreateSessionResponse": {
+    "AuthenticationToken": "layers.OPCUANodeID (redacted)",
+    "MaxRequestMessageSize": "uint32",
+    "RevisedSessionTimeout": "float64",
+    "ServerCertificate": "[]uint8 (payload setting)",
+    "ServerEndpoints": "[]layers.OPCUAEndpointDescription",
+    "ServerNonce": "[]uint8 (payload setting)",
+    "ServerSignature": "layers.OPCUASignatureData",
+    "ServerSoftwareCertificates": "[]layers.OPCUASignedSoftwareCertificate",
+    "SessionID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUACreateSubRequest": {
+    "OPCUASubscriptionParams": "layers.OPCUASubscriptionParams",
+    "Priority": "uint8",
+    "PublishingEnabled": "bool"
+  },
+  "layers.OPCUACreateSubResponse": {
+    "OPCUASubscriptionRevision": "layers.OPCUASubscriptionRevision",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUADataChangeNotification": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "MonitoredItems": "[]layers.OPCUAMonitoredItemNotif"
+  },
+  "layers.OPCUADataSetMessage": {
+    "ConfigMajorVersion": "uint32",
+    "ConfigMinorVersion": "uint32",
+    "DataValues": "[]layers.OPCUADataValue",
+    "Encoding": "layers.OPCUADataSetEncoding",
+    "FieldCount": "uint16",
+    "FieldIndexes": "[]uint16",
+    "Flags1": "layers.OPCUADataSetFlags1",
+    "Flags2": "layers.OPCUADataSetFlags2",
+    "Padding": "[]uint8 (payload setting)",
+    "PicoSeconds": "uint16",
+    "RawData": "[]uint8 (payload setting)",
+    "SequenceNumber": "uint16",
+    "Status": "uint16",
+    "Timestamp": "time.Time",
+    "Type": "layers.OPCUADataSetMessageType",
+    "Undecoded": "[]uint8 (payload setting)",
+    "Variants": "[]layers.OPCUAVariant",
+    "WriterID": "uint16"
+  },
+  "layers.OPCUADataSetMetaData": {
+    "ConfigurationVersion": "layers.OPCUAConfigurationVersion",
+    "DataSetClassID": "layers.OPCUAGUID",
+    "Description": "layers.OPCUALocalizedText",
+    "Fields": "[]layers.OPCUAFieldMetaData",
+    "Name": "string",
+    "OPCUADataTypeSchemaHeader": "layers.OPCUADataTypeSchemaHeader"
+  },
+  "layers.OPCUADataTypeSchemaHeader": {
+    "EnumDataTypes": "[]layers.OPCUAEnumDescription",
+    "Namespaces": "[]string",
+    "SimpleDataTypes": "[]layers.OPCUASimpleTypeDescription",
+    "StructureDataTypes": "[]layers.OPCUAStructureDescription"
+  },
+  "layers.OPCUADataValue": {
+    "Mask": "uint8",
+    "ServerPicoseconds": "uint16",
+    "ServerTimestamp": "time.Time",
+    "SourcePicoseconds": "uint16",
+    "SourceTimestamp": "time.Time",
+    "Status": "layers.OPCUAStatusCode",
+    "Value": "layers.OPCUAVariant"
+  },
+  "layers.OPCUADeleteItemsRequest": {
+    "MonitoredItemIDs": "[]uint32",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUADeleteNodesItem": {
+    "DeleteTargetReferences": "bool",
+    "NodeID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUADeleteNodesRequest": {
+    "NodesToDelete": "[]layers.OPCUADeleteNodesItem"
+  },
+  "layers.OPCUADeleteReferencesItem": {
+    "DeleteBidirectional": "bool",
+    "IsForward": "bool",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "SourceNodeID": "layers.OPCUANodeID",
+    "TargetNodeID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUADeleteReferencesRequest": {
+    "ReferencesToDelete": "[]layers.OPCUADeleteReferencesItem"
+  },
+  "layers.OPCUADiagnosticInfo": {
+    "AdditionalInfo": "string",
+    "Inner": "*layers.OPCUADiagnosticInfo",
+    "InnerStatusCode": "layers.OPCUAStatusCode",
+    "Locale": "int32",
+    "LocalizedText": "int32",
+    "Mask": "uint8",
+    "NamespaceURI": "int32",
+    "SymbolicID": "int32"
+  },
+  "layers.OPCUAEndpointDescription": {
+    "EndpointURL": "string",
+    "SecurityLevel": "uint8",
+    "SecurityMode": "layers.OPCUAMessageSecurityMode",
+    "SecurityPolicyURI": "string",
+    "Server": "layers.OPCUAApplicationDescription",
+    "ServerCertificate": "[]uint8 (payload setting)",
+    "TransportProfileURI": "string",
+    "UserIdentityTokens": "[]layers.OPCUAUserTokenPolicy"
+  },
+  "layers.OPCUAEnumDefinition": {
+    "Fields": "[]layers.OPCUAEnumField"
+  },
+  "layers.OPCUAEnumDescription": {
+    "BuiltInType": "layers.OPCUABuiltinType",
+    "DataTypeID": "layers.OPCUANodeID",
+    "Definition": "layers.OPCUAEnumDefinition",
+    "Name": "layers.OPCUAQualifiedName"
+  },
+  "layers.OPCUAEnumField": {
+    "Name": "string",
+    "OPCUAEnumValueType": "layers.OPCUAEnumValueType"
+  },
+  "layers.OPCUAEnumValueType": {
+    "Description": "layers.OPCUALocalizedText",
+    "DisplayName": "layers.OPCUALocalizedText",
+    "Value": "int64"
+  },
+  "layers.OPCUAError": {
+    "Error": "layers.OPCUAStatusCode",
+    "Reason": "string"
+  },
+  "layers.OPCUAEventFieldList": {
+    "ClientHandle": "uint32",
+    "EventFields": "[]layers.OPCUAVariant"
+  },
+  "layers.OPCUAEventNotificationList": {
+    "Events": "[]layers.OPCUAEventFieldList"
+  },
+  "layers.OPCUAExtensionObject": {
+    "Body": "[]uint8 (payload setting)",
+    "Encoding": "uint8",
+    "TypeID": "layers.OPCUANodeID",
+    "Value": "interface {}"
+  },
+  "layers.OPCUAFieldMetaData": {
+    "ArrayDimensions": "[]uint32",
+    "BuiltInType": "layers.OPCUABuiltinType",
+    "DataSetFieldID": "layers.OPCUAGUID",
+    "DataType": "layers.OPCUANodeID",
+    "Description": "layers.OPCUALocalizedText",
+    "FieldFlags": "uint16",
+    "MaxStringLength": "uint32",
+    "Name": "string",
+    "Properties": "[]layers.OPCUAKeyValuePair",
+    "ValueRank": "int32"
+  },
+  "layers.OPCUAFindOnNetworkRequest": {
+    "MaxRecordsToReturn": "uint32",
+    "ServerCapabilityFilter": "[]string",
+    "StartingRecordID": "uint32"
+  },
+  "layers.OPCUAFindOnNetworkResponse": {
+    "LastCounterResetTime": "time.Time",
+    "Servers": "[]layers.OPCUAServerOnNetwork"
+  },
+  "layers.OPCUAFindServersRequest": {
+    "EndpointURL": "string",
+    "LocaleIDs": "[]string",
+    "ServerURIs": "[]string"
+  },
+  "layers.OPCUAFindServersResponse": {
+    "Servers": "[]layers.OPCUAApplicationDescription"
+  },
+  "layers.OPCUAGetEndpointsRequest": {
+    "EndpointURL": "string",
+    "LocaleIDs": "[]string",
+    "ProfileURIs": "[]string"
+  },
+  "layers.OPCUAGetEndpointsResponse": {
+    "Endpoints": "[]layers.OPCUAEndpointDescription"
+  },
+  "layers.OPCUAHello": {
+    "EndpointURL": "string",
+    "OPCUAConnectionLimits": "layers.OPCUAConnectionLimits"
+  },
+  "layers.OPCUAHistoryReadRequest": {
+    "HistoryReadDetails": "layers.OPCUAExtensionObject",
+    "NodesToRead": "[]layers.OPCUAHistoryReadValueID",
+    "ReleaseContinuationPoints": "bool",
+    "TimestampsToReturn": "layers.OPCUATimestampsToReturn"
+  },
+  "layers.OPCUAHistoryReadResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAHistoryReadResult"
+  },
+  "layers.OPCUAHistoryReadResult": {
+    "ContinuationPoint": "[]uint8 (payload setting)",
+    "HistoryData": "layers.OPCUAExtensionObject",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAHistoryReadValueID": {
+    "ContinuationPoint": "[]uint8 (payload setting)",
+    "DataEncoding": "layers.OPCUAQualifiedName",
+    "IndexRange": "string",
+    "NodeID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUAHistoryUpdateRequest": {
+    "HistoryUpdateDetails": "[]layers.OPCUAExtensionObject"
+  },
+  "layers.OPCUAHistoryUpdateResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAHistoryUpdateResult"
+  },
+  "layers.OPCUAHistoryUpdateResult": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "OperationResults": "[]layers.OPCUAStatusCode",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAKeyValuePair": {
+    "Key": "layers.OPCUAQualifiedName",
+    "Value": "layers.OPCUAVariant"
+  },
+  "layers.OPCUALocalizedText": {
+    "Locale": "string",
+    "Mask": "uint8",
+    "Text": "string"
+  },
+  "layers.OPCUAModifyItemsRequest": {
+    "ItemsToModify": "[]layers.OPCUAMonitoredItemModify",
+    "SubscriptionID": "uint32",
+    "TimestampsToReturn": "layers.OPCUATimestampsToReturn"
+  },
+  "layers.OPCUAModifyItemsResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAMonitoredItemModifyResult"
+  },
+  "layers.OPCUAModifySubRequest": {
+    "OPCUASubscriptionParams": "layers.OPCUASubscriptionParams",
+    "Priority": "uint8",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUAMonitoredItemCreate": {
+    "ItemToMonitor": "layers.OPCUAReadValueID",
+    "MonitoringMode": "layers.OPCUAMonitoringMode",
+    "RequestedParameters": "layers.OPCUAMonitoringParameters"
+  },
+  "layers.OPCUAMonitoredItemCreateResult": {
+    "MonitoredItemID": "uint32",
+    "OPCUAMonitoredItemRevision": "layers.OPCUAMonitoredItemRevision",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAMonitoredItemModify": {
+    "MonitoredItemID": "uint32",
+    "RequestedParameters": "layers.OPCUAMonitoringParameters"
+  },
+  "layers.OPCUAMonitoredItemModifyResult": {
+    "OPCUAMonitoredItemRevision": "layers.OPCUAMonitoredItemRevision",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAMonitoredItemNotif": {
+    "ClientHandle": "uint32",
+    "Value": "layers.OPCUADataValue"
+  },
+  "layers.OPCUAMonitoredItemRevision": {
+    "FilterResult": "layers.OPCUAExtensionObject",
+    "RevisedQueueSize": "uint32",
+    "RevisedSamplingInterval": "float64"
+  },
+  "layers.OPCUAMonitoringParameters": {
+    "ClientHandle": "uint32",
+    "DiscardOldest": "bool",
+    "Filter": "layers.OPCUAExtensionObject",
+    "QueueSize": "uint32",
+    "SamplingInterval": "float64"
+  },
+  "layers.OPCUANodeID": {
+    "Encoding": "layers.OPCUANodeIDEncoding",
+    "GUID": "layers.OPCUAGUID",
+    "Namespace": "uint16",
+    "NamespaceURI": "string",
+    "Numeric": "uint32",
+    "Opaque": "[]uint8 (payload setting)",
+    "ServerIndex": "uint32",
+    "StringID": "string"
+  },
+  "layers.OPCUANodeIDList": {
+    "NodeIDs": "[]layers.OPCUANodeID"
+  },
+  "layers.OPCUANodeTypeDescription": {
+    "DataToReturn": "[]layers.OPCUAQueryDataDescription",
+    "IncludeSubTypes": "bool",
+    "TypeDefinitionNode": "layers.OPCUANodeID"
+  },
+  "layers.OPCUANotificationData": {
+    "DataChange": "*layers.OPCUADataChangeNotification",
+    "Events": "*layers.OPCUAEventNotificationList",
+    "Raw": "layers.OPCUAExtensionObject",
+    "StatusChange": "*layers.OPCUAStatusChangeNotification"
+  },
+  "layers.OPCUANotificationMessage": {
+    "NotificationData": "[]layers.OPCUANotificationData",
+    "PublishTime": "time.Time",
+    "SequenceNumber": "uint32"
+  },
+  "layers.OPCUAOpenSecureChannelRequest": {
+    "ClientNonce": "[]uint8 (payload setting)",
+    "ClientProtocolVersion": "uint32",
+    "RequestType": "layers.OPCUASecurityTokenRequestType",
+    "RequestedLifetime": "uint32",
+    "SecurityMode": "layers.OPCUAMessageSecurityMode"
+  },
+  "layers.OPCUAOpenSecureChannelResponse": {
+    "SecurityToken": "layers.OPCUAChannelSecurityToken",
+    "ServerNonce": "[]uint8 (payload setting)",
+    "ServerProtocolVersion": "uint32"
+  },
+  "layers.OPCUAParsingResult": {
+    "DataDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "DataStatusCodes": "[]layers.OPCUAStatusCode",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAPubSub": {
+    "Announcement": "*layers.OPCUAPubSubAnnounceData",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Chunk": "*layers.OPCUAPubSubChunkData",
+    "DataSetClassID": "layers.OPCUAGUID",
+    "DataSetWriterIDs": "[]uint16",
+    "EncryptedPayload": "[]uint8 (payload setting)",
+    "ExtFlags1": "layers.OPCUAPubSubExtFlags1",
+    "ExtFlags2": "layers.OPCUAPubSubExtFlags2",
+    "Flags": "layers.OPCUAPubSubFlags",
+    "Group": "layers.OPCUAPubSubGroupHeader",
+    "Messages": "[]layers.OPCUADataSetMessage",
+    "PayloadError": "error",
+    "PicoSeconds": "uint16",
+    "Probe": "*layers.OPCUAPubSubProbeData",
+    "PromotedFields": "[]uint8 (payload setting)",
+    "PublisherID": "layers.OPCUAPublisherID",
+    "Security": "layers.OPCUAPubSubSecurityHeader",
+    "Timestamp": "time.Time",
+    "Trailer": "[]uint8 (payload setting)",
+    "Type": "layers.OPCUAPubSubMessageType",
+    "Undecoded": "[]uint8 (payload setting)",
+    "Version": "uint8"
+  },
+  "layers.OPCUAPubSubAnnounceData": {
+    "AnnouncementType": "layers.OPCUAPubSubAnnouncementType",
+    "Application": "*layers.OPCUAApplicationDescription",
+    "ApplicationInformationType": "uint16",
+    "Body": "[]uint8 (payload setting)",
+    "Capabilities": "[]string",
+    "DataSetWriterID": "uint16",
+    "Endpoints": "[]layers.OPCUAEndpointDescription",
+    "MetaData": "*layers.OPCUADataSetMetaData",
+    "SequenceNumber": "uint16",
+    "Status": "*layers.OPCUAPubSubStatus",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAPubSubChunkData": {
+    "ChunkOffset": "uint32",
+    "Data": "[]uint8 (payload setting)",
+    "MessageSequenceNumber": "uint16",
+    "TotalSize": "uint32"
+  },
+  "layers.OPCUAPubSubGroupHeader": {
+    "Flags": "layers.OPCUAPubSubGroupFlags",
+    "GroupVersion": "uint32",
+    "NetworkMessageNumber": "uint16",
+    "SequenceNumber": "uint16",
+    "WriterGroupID": "uint16"
+  },
+  "layers.OPCUAPubSubProbeData": {
+    "DataSetWriterIDs": "[]uint16",
+    "IncludeDataSetWriters": "bool",
+    "IncludeWriterGroups": "bool",
+    "InformationType": "layers.OPCUAPubSubInformationType",
+    "ProbeType": "layers.OPCUAPubSubProbeType",
+    "TransportProfileURIs": "[]string",
+    "WriterGroupID": "uint16"
+  },
+  "layers.OPCUAPubSubSecurityHeader": {
+    "Flags": "layers.OPCUAPubSubSecurityFlags",
+    "FooterSize": "uint16",
+    "Nonce": "[]uint8 (payload setting)",
+    "TokenID": "uint32"
+  },
+  "layers.OPCUAPubSubStatus": {
+    "IsCyclic": "bool",
+    "NextReportTime": "time.Time",
+    "Status": "layers.OPCUAPubSubState",
+    "Timestamp": "time.Time"
+  },
+  "layers.OPCUAPublishRequest": {
+    "SubscriptionAcknowledgements": "[]layers.OPCUASubscriptionAck"
+  },
+  "layers.OPCUAPublishResponse": {
+    "AvailableSequenceNumbers": "[]uint32",
+    "MoreNotifications": "bool",
+    "NotificationMessage": "layers.OPCUANotificationMessage",
+    "OPCUAResults": "layers.OPCUAResults",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUAPublisherID": {
+    "Numeric": "uint64",
+    "Text": "string",
+    "Type": "layers.OPCUAPublisherIDType"
+  },
+  "layers.OPCUAQualifiedName": {
+    "Name": "string",
+    "Namespace": "uint16"
+  },
+  "layers.OPCUAQueryDataDescription": {
+    "AttributeID": "layers.OPCUAAttributeID",
+    "IndexRange": "string",
+    "RelativePath": "[]layers.OPCUARelativePathElement"
+  },
+  "layers.OPCUAQueryDataSet": {
+    "NodeID": "layers.OPCUANodeID",
+    "TypeDefinitionNode": "layers.OPCUANodeID",
+    "Values": "[]layers.OPCUAVariant"
+  },
+  "layers.OPCUAQueryFirstRequest": {
+    "Filter": "layers.OPCUAContentFilter",
+    "MaxDataSetsToReturn": "uint32",
+    "MaxReferencesToReturn": "uint32",
+    "NodeTypes": "[]layers.OPCUANodeTypeDescription",
+    "View": "layers.OPCUAViewDescription"
+  },
+  "layers.OPCUAQueryFirstResponse": {
+    "ContinuationPoint": "[]uint8 (payload setting)",
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "FilterResult": "layers.OPCUAContentFilterResult",
+    "ParsingResults": "[]layers.OPCUAParsingResult",
+    "QueryDataSets": "[]layers.OPCUAQueryDataSet"
+  },
+  "layers.OPCUAQueryNextRequest": {
+    "ContinuationPoint": "[]uint8 (payload setting)",
+    "ReleaseContinuationPoint": "bool"
+  },
+  "layers.OPCUAQueryNextResponse": {
+    "QueryDataSets": "[]layers.OPCUAQueryDataSet",
+    "RevisedContinuationPoint": "[]uint8 (payload setting)"
+  },
+  "layers.OPCUAReadRequest": {
+    "MaxAge": "float64",
+    "NodesToRead": "[]layers.OPCUAReadValueID",
+    "TimestampsToReturn": "layers.OPCUATimestampsToReturn"
+  },
+  "layers.OPCUAReadResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUADataValue"
+  },
+  "layers.OPCUAReadValueID": {
+    "AttributeID": "layers.OPCUAAttributeID",
+    "DataEncoding": "layers.OPCUAQualifiedName",
+    "IndexRange": "string",
+    "NodeID": "layers.OPCUANodeID"
+  },
+  "layers.OPCUAReferenceDescription": {
+    "BrowseName": "layers.OPCUAQualifiedName",
+    "DisplayName": "layers.OPCUALocalizedText",
+    "IsForward": "bool",
+    "NodeClass": "layers.OPCUANodeClass",
+    "NodeID": "layers.OPCUANodeID",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "TypeDefinition": "layers.OPCUANodeID"
+  },
+  "layers.OPCUARegisterServer2Request": {
+    "DiscoveryConfiguration": "[]layers.OPCUAExtensionObject",
+    "Server": "layers.OPCUARegisteredServer"
+  },
+  "layers.OPCUARegisterServerRequest": {
+    "Server": "layers.OPCUARegisteredServer"
+  },
+  "layers.OPCUARegisteredServer": {
+    "DiscoveryURLs": "[]string",
+    "GatewayServerURI": "string",
+    "IsOnline": "bool",
+    "ProductURI": "string",
+    "SemaphoreFilePath": "string",
+    "ServerNames": "[]layers.OPCUALocalizedText",
+    "ServerType": "layers.OPCUAApplicationType",
+    "ServerURI": "string"
+  },
+  "layers.OPCUARelativePathElement": {
+    "IncludeSubtypes": "bool",
+    "IsInverse": "bool",
+    "ReferenceTypeID": "layers.OPCUANodeID",
+    "TargetName": "layers.OPCUAQualifiedName"
+  },
+  "layers.OPCUARepublishRequest": {
+    "RetransmitSequenceNumber": "uint32",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUARepublishResponse": {
+    "NotificationMessage": "layers.OPCUANotificationMessage"
+  },
+  "layers.OPCUARequestHeader": {
+    "AdditionalHeader": "layers.OPCUAExtensionObject",
+    "AuditEntryID": "string",
+    "AuthenticationToken": "layers.OPCUANodeID (redacted)",
+    "RequestHandle": "uint32",
+    "ReturnDiagnostics": "uint32",
+    "TimeoutHint": "uint32",
+    "Timestamp": "time.Time"
+  },
+  "layers.OPCUAResponseHeader": {
+    "AdditionalHeader": "layers.OPCUAExtensionObject",
+    "RequestHandle": "uint32",
+    "ServiceDiagnostics": "layers.OPCUADiagnosticInfo",
+    "ServiceResult": "layers.OPCUAStatusCode",
+    "StringTable": "[]string",
+    "Timestamp": "time.Time"
+  },
+  "layers.OPCUAResults": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAReverseHello": {
+    "EndpointURL": "string",
+    "ServerURI": "string"
+  },
+  "layers.OPCUAServerOnNetwork": {
+    "DiscoveryURL": "string",
+    "RecordID": "uint32",
+    "ServerCapabilities": "[]string",
+    "ServerName": "string"
+  },
+  "layers.OPCUAService": {
+    "ActivateSessionRequest": "*layers.OPCUAActivateSessionRequest",
+    "ActivateSessionResponse": "*layers.OPCUAActivateSessionResponse",
+    "AddNodesRequest": "*layers.OPCUAAddNodesRequest",
+    "AddNodesResponse": "*layers.OPCUAAddNodesResponse",
+    "AddReferencesRequest": "*layers.OPCUAAddReferencesRequest",
+    "AddReferencesResponse": "*layers.OPCUAResults",
+    "BrowseNextRequest": "*layers.OPCUABrowseNextRequest",
+    "BrowseNextResponse": "*layers.OPCUABrowseResponse",
+    "BrowseRequest": "*layers.OPCUABrowseRequest",
+    "BrowseResponse": "*layers.OPCUABrowseResponse",
+    "CallRequest": "*layers.OPCUACallRequest",
+    "CallResponse": "*layers.OPCUACallResponse",
+    "CancelRequest": "*layers.OPCUACancelRequest",
+    "CancelResponse": "*layers.OPCUACancelResponse",
+    "CloseSessionRequest": "*layers.OPCUACloseSessionRequest",
+    "CreateMonitoredItemsRequest": "*layers.OPCUACreateItemsRequest",
+    "CreateMonitoredItemsResponse": "*layers.OPCUACreateItemsResponse",
+    "CreateSessionRequest": "*layers.OPCUACreateSessionRequest",
+    "CreateSessionResponse": "*layers.OPCUACreateSessionResponse",
+    "CreateSubscriptionRequest": "*layers.OPCUACreateSubRequest",
+    "CreateSubscriptionResponse": "*layers.OPCUACreateSubResponse",
+    "DeleteMonitoredItemsRequest": "*layers.OPCUADeleteItemsRequest",
+    "DeleteMonitoredItemsResponse": "*layers.OPCUAResults",
+    "DeleteNodesRequest": "*layers.OPCUADeleteNodesRequest",
+    "DeleteNodesResponse": "*layers.OPCUAResults",
+    "DeleteReferencesRequest": "*layers.OPCUADeleteReferencesRequest",
+    "DeleteReferencesResponse": "*layers.OPCUAResults",
+    "DeleteSubscriptionsRequest": "*layers.OPCUASubscriptionIDs",
+    "DeleteSubscriptionsResponse": "*layers.OPCUAResults",
+    "FindServersOnNetworkRequest": "*layers.OPCUAFindOnNetworkRequest",
+    "FindServersOnNetworkResponse": "*layers.OPCUAFindOnNetworkResponse",
+    "FindServersRequest": "*layers.OPCUAFindServersRequest",
+    "FindServersResponse": "*layers.OPCUAFindServersResponse",
+    "GetEndpointsRequest": "*layers.OPCUAGetEndpointsRequest",
+    "GetEndpointsResponse": "*layers.OPCUAGetEndpointsResponse",
+    "HistoryReadRequest": "*layers.OPCUAHistoryReadRequest",
+    "HistoryReadResponse": "*layers.OPCUAHistoryReadResponse",
+    "HistoryUpdateRequest": "*layers.OPCUAHistoryUpdateRequest",
+    "HistoryUpdateResponse": "*layers.OPCUAHistoryUpdateResponse",
+    "ID": "layers.OPCUAServiceID",
+    "ModifyMonitoredItemsRequest": "*layers.OPCUAModifyItemsRequest",
+    "ModifyMonitoredItemsResponse": "*layers.OPCUAModifyItemsResponse",
+    "ModifySubscriptionRequest": "*layers.OPCUAModifySubRequest",
+    "ModifySubscriptionResponse": "*layers.OPCUASubscriptionRevision",
+    "OpenSecureChannelRequest": "*layers.OPCUAOpenSecureChannelRequest",
+    "OpenSecureChannelResponse": "*layers.OPCUAOpenSecureChannelResponse",
+    "Params": "[]uint8 (payload setting)",
+    "PublishRequest": "*layers.OPCUAPublishRequest",
+    "PublishResponse": "*layers.OPCUAPublishResponse",
+    "QueryFirstRequest": "*layers.OPCUAQueryFirstRequest",
+    "QueryFirstResponse": "*layers.OPCUAQueryFirstResponse",
+    "QueryNextRequest": "*layers.OPCUAQueryNextRequest",
+    "QueryNextResponse": "*layers.OPCUAQueryNextResponse",
+    "ReadRequest": "*layers.OPCUAReadRequest",
+    "ReadResponse": "*layers.OPCUAReadResponse",
+    "RegisterNodesRequest": "*layers.OPCUANodeIDList",
+    "RegisterNodesResponse": "*layers.OPCUANodeIDList",
+    "RegisterServer2Request": "*layers.OPCUARegisterServer2Request",
+    "RegisterServer2Response": "*layers.OPCUAResults",
+    "RegisterServerRequest": "*layers.OPCUARegisterServerRequest",
+    "RepublishRequest": "*layers.OPCUARepublishRequest",
+    "RepublishResponse": "*layers.OPCUARepublishResponse",
+    "RequestHeader": "*layers.OPCUARequestHeader",
+    "ResponseHeader": "*layers.OPCUAResponseHeader",
+    "SetMonitoringModeRequest": "*layers.OPCUASetMonitoringRequest",
+    "SetMonitoringModeResponse": "*layers.OPCUAResults",
+    "SetPublishingModeRequest": "*layers.OPCUASetPublishingRequest",
+    "SetPublishingModeResponse": "*layers.OPCUAResults",
+    "SetTriggeringRequest": "*layers.OPCUASetTriggeringRequest",
+    "SetTriggeringResponse": "*layers.OPCUASetTriggeringResponse",
+    "TransferSubscriptionsRequest": "*layers.OPCUATransferSubsRequest",
+    "TransferSubscriptionsResponse": "*layers.OPCUATransferSubsResponse",
+    "TranslateBrowsePathsToNodeIDsRequest": "*layers.OPCUATranslateRequest",
+    "TranslateBrowsePathsToNodeIDsResponse": "*layers.OPCUATranslateResponse",
+    "TypeID": "layers.OPCUANodeID",
+    "UnregisterNodesRequest": "*layers.OPCUANodeIDList",
+    "WriteRequest": "*layers.OPCUAWriteRequest",
+    "WriteResponse": "*layers.OPCUAResults"
+  },
+  "layers.OPCUASetMonitoringRequest": {
+    "MonitoredItemIDs": "[]uint32",
+    "MonitoringMode": "layers.OPCUAMonitoringMode",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUASetPublishingRequest": {
+    "PublishingEnabled": "bool",
+    "SubscriptionIDs": "[]uint32"
+  },
+  "layers.OPCUASetTriggeringRequest": {
+    "LinksToAdd": "[]uint32",
+    "LinksToRemove": "[]uint32",
+    "SubscriptionID": "uint32",
+    "TriggeringItemID": "uint32"
+  },
+  "layers.OPCUASetTriggeringResponse": {
+    "AddDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "AddResults": "[]layers.OPCUAStatusCode",
+    "RemoveDiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "RemoveResults": "[]layers.OPCUAStatusCode"
+  },
+  "layers.OPCUASignatureData": {
+    "Algorithm": "string",
+    "Signature": "[]uint8 (payload setting)"
+  },
+  "layers.OPCUASignedSoftwareCertificate": {
+    "CertificateData": "[]uint8 (payload setting)",
+    "Signature": "[]uint8 (payload setting)"
+  },
+  "layers.OPCUASimpleTypeDescription": {
+    "BaseDataType": "layers.OPCUANodeID",
+    "BuiltInType": "layers.OPCUABuiltinType",
+    "DataTypeID": "layers.OPCUANodeID",
+    "Name": "layers.OPCUAQualifiedName"
+  },
+  "layers.OPCUAStatusChangeNotification": {
+    "DiagnosticInfo": "layers.OPCUADiagnosticInfo",
+    "Status": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUAStructureDefinition": {
+    "BaseDataType": "layers.OPCUANodeID",
+    "DefaultEncodingID": "layers.OPCUANodeID",
+    "Fields": "[]layers.OPCUAStructureField",
+    "StructureType": "uint32"
+  },
+  "layers.OPCUAStructureDescription": {
+    "DataTypeID": "layers.OPCUANodeID",
+    "Definition": "layers.OPCUAStructureDefinition",
+    "Name": "layers.OPCUAQualifiedName"
+  },
+  "layers.OPCUAStructureField": {
+    "ArrayDimensions": "[]uint32",
+    "DataType": "layers.OPCUANodeID",
+    "Description": "layers.OPCUALocalizedText",
+    "IsOptional": "bool",
+    "MaxStringLength": "uint32",
+    "Name": "string",
+    "ValueRank": "int32"
+  },
+  "layers.OPCUASubscriptionAck": {
+    "SequenceNumber": "uint32",
+    "SubscriptionID": "uint32"
+  },
+  "layers.OPCUASubscriptionIDs": {
+    "SubscriptionIDs": "[]uint32"
+  },
+  "layers.OPCUASubscriptionParams": {
+    "MaxNotificationsPerPublish": "uint32",
+    "RequestedLifetimeCount": "uint32",
+    "RequestedMaxKeepAliveCount": "uint32",
+    "RequestedPublishingInterval": "float64"
+  },
+  "layers.OPCUASubscriptionRevision": {
+    "RevisedLifetimeCount": "uint32",
+    "RevisedMaxKeepAliveCount": "uint32",
+    "RevisedPublishingInterval": "float64"
+  },
+  "layers.OPCUATransferResult": {
+    "AvailableSequenceNumbers": "[]uint32",
+    "StatusCode": "layers.OPCUAStatusCode"
+  },
+  "layers.OPCUATransferSubsRequest": {
+    "SendInitialValues": "bool",
+    "SubscriptionIDs": "[]uint32"
+  },
+  "layers.OPCUATransferSubsResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUATransferResult"
+  },
+  "layers.OPCUATranslateRequest": {
+    "BrowsePaths": "[]layers.OPCUABrowsePath"
+  },
+  "layers.OPCUATranslateResponse": {
+    "DiagnosticInfos": "[]layers.OPCUADiagnosticInfo",
+    "Results": "[]layers.OPCUABrowsePathResult"
+  },
+  "layers.OPCUAUserTokenPolicy": {
+    "IssuedTokenType": "string",
+    "IssuerEndpointURL": "string",
+    "PolicyID": "string",
+    "SecurityPolicyURI": "string",
+    "TokenType": "layers.OPCUAUserTokenType"
+  },
+  "layers.OPCUAVariant": {
+    "Dimensions": "[]int32",
+    "IsArray": "bool",
+    "Type": "layers.OPCUABuiltinType",
+    "Value": "interface {}"
+  },
+  "layers.OPCUAViewDescription": {
+    "Timestamp": "time.Time",
+    "ViewID": "layers.OPCUANodeID",
+    "ViewVersion": "uint32"
+  },
+  "layers.OPCUAWriteRequest": {
+    "NodesToWrite": "[]layers.OPCUAWriteValue"
+  },
+  "layers.OPCUAWriteValue": {
+    "AttributeID": "layers.OPCUAAttributeID",
+    "IndexRange": "string",
+    "NodeID": "layers.OPCUANodeID",
+    "Value": "layers.OPCUADataValue"
+  },
+  "layers.PTP": {
+    "Announce": "layers.PTPAnnounce",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Control": "layers.PTPControl",
+    "Correction": "int64",
+    "Domain": "uint8",
+    "Flags": "layers.PTPFlags",
+    "LogMessageInterval": "int8",
+    "MajorSdoID": "uint8",
+    "Management": "layers.PTPManagement",
+    "MessageLength": "uint16",
+    "MessageType": "layers.PTPMessageType",
+    "MessageTypeSpecific": "uint32",
+    "MinorSdoID": "uint8",
+    "MinorVersion": "uint8",
+    "RequestingPort": "layers.PTPPortIdentity",
+    "SequenceID": "uint16",
+    "SourcePort": "layers.PTPPortIdentity",
+    "TLVs": "[]layers.PTPTLV",
+    "TargetPort": "layers.PTPPortIdentity",
+    "Timestamp": "layers.PTPTimestamp",
+    "Transport": "layers.PTPTransport",
+    "Version": "uint8"
+  },
+  "layers.PTPAnnounce": {
+    "CurrentUTCOffset": "int16",
+    "GrandmasterClockQuality": "layers.PTPClockQuality",
+    "GrandmasterIdentity": "layers.PTPClockIdentity",
+    "GrandmasterPriority1": "uint8",
+    "GrandmasterPriority2": "uint8",
+    "StepsRemoved": "uint16",
+    "TimeSource": "layers.PTPTimeSource"
+  },
+  "layers.PTPClockQuality": {
+    "Accuracy": "layers.PTPClockAccuracy",
+    "Class": "uint8",
+    "OffsetScaledLogVariance": "uint16"
+  },
+  "layers.PTPManagement": {
+    "Action": "layers.PTPManagementAction",
+    "BoundaryHops": "uint8",
+    "Error": "layers.PTPManagementError",
+    "ID": "layers.PTPManagementID",
+    "StartingBoundaryHops": "uint8"
+  },
+  "layers.PTPManagementTLV": {
+    "Data": "[]uint8 (payload setting)",
+    "ID": "layers.PTPManagementID"
+  },
+  "layers.PTPOrganizationExtension": {
+    "Data": "[]uint8 (payload setting)",
+    "OrganizationID": "layers.PTPOrganizationID",
+    "SubType": "uint32",
+    "Type": "layers.PTPTLVType"
+  },
+  "layers.PTPPortIdentity": {
+    "ClockIdentity": "layers.PTPClockIdentity",
+    "PortNumber": "uint16"
+  },
+  "layers.PTPTLV": {
+    "Length": "uint16",
+    "Type": "layers.PTPTLVType",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.PTPTimestamp": {
+    "Nanoseconds": "uint32",
+    "Seconds": "uint64"
+  },
+  "layers.Profinet": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "CycleCounter": "uint16",
+    "DataStatus": "layers.ProfinetDataStatus",
+    "FragDataLength": "uint8",
+    "FragStatus": "layers.ProfinetFragStatus",
+    "FrameID": "layers.ProfinetFrameID",
+    "IOData": "[]uint8 (payload setting)",
+    "Security": "*layers.ProfinetSecurity",
+    "SubframeHeaderCRC": "uint16",
+    "Subframes": "[]layers.ProfinetSubframe",
+    "TransferStatus": "uint8"
+  },
+  "layers.ProfinetARBlock": {
+    "ARType": "layers.ProfinetARType",
+    "ARUUID": "layers.ProfinetUUID",
+    "ActivityTimeoutFactor": "uint16",
+    "MAC": "net.HardwareAddr (payload setting)",
+    "ObjectUUID": "layers.ProfinetUUID",
+    "Properties": "layers.ProfinetARProperties",
+    "SessionKey": "uint16 (redacted)",
+    "StationName": "string",
+    "UDPRTPort": "uint16"
+  },
+  "layers.ProfinetARServerBlock": {
+    "StationName": "string"
+  },
+  "layers.ProfinetAlarm": {
+    "AckSeqNum": "uint16",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Block": "*layers.ProfinetBlock",
+    "DstEndpoint": "uint16",
+    "ErrorCode": "uint8",
+    "ErrorCode1": "uint8",
+    "ErrorCode2": "uint8",
+    "ErrorDecode": "uint8",
+    "PDUType": "layers.ProfinetAlarmPDUType",
+    "SendSeqNum": "uint16",
+    "SrcEndpoint": "uint16",
+    "TACK": "uint8",
+    "VarPartLength": "uint16",
+    "Version": "uint8",
+    "WindowSize": "uint8"
+  },
+  "layers.ProfinetAlarmAck": {
+    "API": "uint32",
+    "AlarmType": "layers.ProfinetAlarmType",
+    "Slot": "uint16",
+    "Specifier": "layers.ProfinetAlarmSpecifier",
+    "Status": "layers.ProfinetPNIOStatus",
+    "Subslot": "uint16"
+  },
+  "layers.ProfinetAlarmCRBlock": {
+    "AlarmCRType": "uint16",
+    "LT": "layers.EthernetType",
+    "LocalAlarmRef": "uint16",
+    "MaxAlarmDataLength": "uint16",
+    "Properties": "layers.ProfinetAlarmCRProperties",
+    "RTARetries": "uint16",
+    "RTATimeoutFactor": "uint16",
+    "TagHeaderHigh": "layers.ProfinetTagHeader",
+    "TagHeaderLow": "layers.ProfinetTagHeader"
+  },
+  "layers.ProfinetAlarmItem": {
+    "Block": "*layers.ProfinetBlock",
+    "Blocks": "[]layers.ProfinetBlock",
+    "ChannelErrorType": "layers.ProfinetChannelErrorType",
+    "ChannelNumber": "uint16",
+    "ChannelProperties": "layers.ProfinetChannelProperties",
+    "Data": "[]uint8 (payload setting)",
+    "ExtChannelAddValue": "uint32",
+    "ExtChannelErrorType": "layers.ProfinetExtChannelErrorType",
+    "PRALExtReason": "uint16",
+    "PRALReason": "uint16",
+    "PRALReasonAddValue": "[]uint8 (payload setting)",
+    "QualifiedChannelQualifier": "layers.ProfinetChannelQualifier",
+    "RSAlarmInfo": "uint16",
+    "RSEvents": "*layers.ProfinetRSEventInfo",
+    "USI": "layers.ProfinetUSI"
+  },
+  "layers.ProfinetAlarmItemBlock": {
+    "IParReqHeader": "uint32",
+    "MaintenanceStatus": "layers.ProfinetMaintenanceStatus",
+    "MaxSegmSize": "uint32",
+    "PEOperationalMode": "uint8",
+    "TotalIParSize": "uint32",
+    "TransferIndex": "uint32",
+    "URRecordIndex": "uint32",
+    "URRecordLength": "uint32"
+  },
+  "layers.ProfinetAlarmNotification": {
+    "API": "uint32",
+    "AlarmType": "layers.ProfinetAlarmType",
+    "Items": "[]layers.ProfinetAlarmItem",
+    "ModuleIdentNumber": "uint32",
+    "Slot": "uint16",
+    "Specifier": "layers.ProfinetAlarmSpecifier",
+    "SubmoduleIdentNumber": "uint32",
+    "Subslot": "uint16"
+  },
+  "layers.ProfinetBlock": {
+    "AR": "*layers.ProfinetARBlock",
+    "ARServer": "*layers.ProfinetARServerBlock",
+    "Alarm": "*layers.ProfinetAlarmNotification",
+    "AlarmAck": "*layers.ProfinetAlarmAck",
+    "AlarmCR": "*layers.ProfinetAlarmCRBlock",
+    "Blocks": "[]layers.ProfinetBlock",
+    "Body": "[]uint8 (payload setting)",
+    "Control": "*layers.ProfinetControlBlock",
+    "Expected": "*layers.ProfinetExpectedBlock",
+    "IOCR": "*layers.ProfinetIOCRBlock",
+    "Item": "*layers.ProfinetAlarmItemBlock",
+    "Length": "uint16",
+    "ModuleDiff": "*layers.ProfinetModuleDiffBlock",
+    "Record": "*layers.ProfinetRecordBlock",
+    "Type": "layers.ProfinetBlockType",
+    "Value": "interface {}",
+    "VersionHigh": "uint8",
+    "VersionLow": "uint8"
+  },
+  "layers.ProfinetControlBlock": {
+    "ARUUID": "layers.ProfinetUUID",
+    "AlarmSequenceNumber": "uint16",
+    "Command": "layers.ProfinetControlCommand",
+    "Properties": "uint16",
+    "SessionKey": "uint16 (redacted)"
+  },
+  "layers.ProfinetDCP": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Blocks": "[]layers.ProfinetDCPBlock",
+    "DataLength": "uint16",
+    "ResponseDelay": "uint16",
+    "ServiceID": "layers.ProfinetDCPServiceID",
+    "ServiceType": "layers.ProfinetDCPServiceType",
+    "Xid": "uint32"
+  },
+  "layers.ProfinetDCPBlock": {
+    "BlockError": "layers.ProfinetDCPBlockError",
+    "BlockInfo": "uint16",
+    "DHCPOptionCode": "layers.DHCPOpt",
+    "DNS": "[]net.IP",
+    "DeviceID": "uint16",
+    "DeviceInitiative": "uint16",
+    "Gateway": "net.IP (payload setting)",
+    "IP": "net.IP (payload setting)",
+    "Instance": "uint16",
+    "Length": "uint16",
+    "MAC": "net.HardwareAddr (payload setting)",
+    "NMEPriority": "uint16",
+    "Name": "string",
+    "Option": "layers.ProfinetDCPOption",
+    "Options": "[]layers.ProfinetDCPSelector",
+    "Prefix": "layers.ProfinetDCPPrefix",
+    "Properties": "uint16",
+    "Response": "layers.ProfinetDCPSelector",
+    "Role": "layers.ProfinetDCPDeviceRole",
+    "Signal": "uint16",
+    "Subnet": "net.IP (payload setting)",
+    "Suboption": "uint8",
+    "Value": "[]uint8 (payload setting)",
+    "VendorID": "uint16"
+  },
+  "layers.ProfinetDCPSelector": {
+    "Option": "layers.ProfinetDCPOption",
+    "Suboption": "uint8"
+  },
+  "layers.ProfinetDataDescription": {
+    "DataLength": "uint16",
+    "LengthIOCS": "uint8",
+    "LengthIOPS": "uint8",
+    "Type": "uint16"
+  },
+  "layers.ProfinetDiffAPI": {
+    "API": "uint32",
+    "Modules": "[]layers.ProfinetDiffModule"
+  },
+  "layers.ProfinetDiffModule": {
+    "IdentNumber": "uint32",
+    "Slot": "uint16",
+    "State": "layers.ProfinetModuleState",
+    "Submodules": "[]layers.ProfinetDiffSubmodule"
+  },
+  "layers.ProfinetDiffSubmodule": {
+    "IdentNumber": "uint32",
+    "State": "layers.ProfinetSubmoduleState",
+    "Subslot": "uint16"
+  },
+  "layers.ProfinetExpectedAPI": {
+    "API": "uint32",
+    "ModuleIdentNumber": "uint32",
+    "ModuleProperties": "uint16",
+    "Slot": "uint16",
+    "Submodules": "[]layers.ProfinetExpectedSubmodule"
+  },
+  "layers.ProfinetExpectedBlock": {
+    "APIs": "[]layers.ProfinetExpectedAPI"
+  },
+  "layers.ProfinetExpectedSubmodule": {
+    "Descriptions": "[]layers.ProfinetDataDescription",
+    "IdentNumber": "uint32",
+    "Properties": "layers.ProfinetSubmoduleProperties",
+    "Subslot": "uint16"
+  },
+  "layers.ProfinetIOCRAPI": {
+    "API": "uint32",
+    "IOCS": "[]layers.ProfinetIOObject",
+    "IODataObjects": "[]layers.ProfinetIOObject"
+  },
+  "layers.ProfinetIOCRBlock": {
+    "APIs": "[]layers.ProfinetIOCRAPI",
+    "DataHoldFactor": "uint16",
+    "DataLength": "uint16",
+    "FrameID": "layers.ProfinetFrameID",
+    "FrameSendOffset": "uint32",
+    "IOCRReference": "uint16",
+    "IOCRType": "layers.ProfinetIOCRType",
+    "LT": "layers.EthernetType",
+    "MulticastMAC": "net.HardwareAddr (payload setting)",
+    "Phase": "uint16",
+    "Properties": "layers.ProfinetIOCRProperties",
+    "ReductionRatio": "uint16",
+    "SendClockFactor": "uint16",
+    "Sequence": "uint16",
+    "TagHeader": "layers.ProfinetTagHeader",
+    "WatchdogFactor": "uint16"
+  },
+  "layers.ProfinetIOObject": {
+    "FrameOffset": "uint16",
+    "Slot": "uint16",
+    "Subslot": "uint16"
+  },
+  "layers.ProfinetIORPC": {
+    "ActivityHint": "uint16",
+    "ActivityUUID": "layers.ProfinetUUID",
+    "ActualCount": "uint32",
+    "ArgsLength": "uint32",
+    "ArgsMaximum": "uint32",
+    "AuthProto": "uint8",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Blocks": "[]layers.ProfinetBlock",
+    "DataRep": "[3]uint8",
+    "FaultStatus": "uint32",
+    "Flags1": "uint8",
+    "Flags2": "uint8",
+    "FragmentLength": "uint16",
+    "FragmentNumber": "uint16",
+    "HasNDR": "bool",
+    "InterfaceHint": "uint16",
+    "InterfaceUUID": "layers.ProfinetUUID",
+    "InterfaceVersion": "uint32",
+    "MaximumCount": "uint32",
+    "ObjectUUID": "layers.ProfinetUUID",
+    "Offset": "uint32",
+    "Opnum": "layers.ProfinetRPCOpnum",
+    "PacketType": "layers.ProfinetRPCPacketType",
+    "SequenceNumber": "uint32",
+    "SerialHigh": "uint8",
+    "SerialLow": "uint8",
+    "ServerBootTime": "uint32",
+    "Status": "layers.ProfinetPNIOStatus"
+  },
+  "layers.ProfinetModuleDiffBlock": {
+    "APIs": "[]layers.ProfinetDiffAPI"
+  },
+  "layers.ProfinetPNIOStatus": {
+    "ErrorCode": "layers.ProfinetErrorCode",
+    "ErrorCode1": "uint8",
+    "ErrorCode2": "uint8",
+    "ErrorDecode": "layers.ProfinetErrorDecode"
+  },
+  "layers.ProfinetPTCP": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "ClockAccuracy": "layers.ProfinetPTCPClockAccuracy",
+    "ClockClass": "uint8",
+    "ClockVariance": "int16",
+    "CurrentUTCOffset": "uint16",
+    "Delay10ns": "uint32",
+    "Delay1ns": "int32",
+    "Delay1nsLow": "uint8",
+    "EpochNumber": "uint16",
+    "Flags": "uint16",
+    "IRDataUUID": "layers.ProfinetUUID",
+    "MasterPriority1": "layers.ProfinetPTCPPriority1",
+    "MasterPriority2": "uint8",
+    "MasterSourceAddress": "net.HardwareAddr (payload setting)",
+    "NanoSeconds": "uint32",
+    "OUI": "uint32",
+    "OptionData": "[]uint8 (payload setting)",
+    "OptionSubType": "uint8",
+    "PortMACAddress": "net.HardwareAddr (payload setting)",
+    "Seconds": "uint32",
+    "SequenceID": "uint16",
+    "SubdomainUUID": "[]uint8 (payload setting)",
+    "T2PortRxDelay": "uint32",
+    "T2TimeStamp": "uint32",
+    "T3PortTxDelay": "uint32",
+    "TLVs": "[]layers.ProfinetPTCPTLV"
+  },
+  "layers.ProfinetPTCPTLV": {
+    "Length": "uint16",
+    "Type": "layers.ProfinetPTCPTLVType",
+    "Value": "[]uint8 (payload setting)"
+  },
+  "layers.ProfinetRSBlockHead": {
+    "BlockType": "layers.ProfinetRSBlockType",
+    "Length": "uint16",
+    "VersionHigh": "uint8",
+    "VersionLow": "uint8"
+  },
+  "layers.ProfinetRSEvent": {
+    "API": "uint32",
+    "ARUUID": "layers.ProfinetUUID",
+    "ChannelNumber": "uint16",
+    "Extensions": "[]layers.ProfinetRSExtension",
+    "MinusError": "uint16",
+    "PlusError": "uint16",
+    "ProfinetRSBlockHead": "layers.ProfinetRSBlockHead",
+    "Slot": "uint16",
+    "Specifier": "layers.ProfinetRSSpecifier",
+    "Subslot": "uint16",
+    "TimeStamp": "layers.ProfinetRSTimeStamp"
+  },
+  "layers.ProfinetRSEventInfo": {
+    "Events": "[]layers.ProfinetRSEvent",
+    "NumberOfEntries": "uint16"
+  },
+  "layers.ProfinetRSExtension": {
+    "Data": "[]uint8 (payload setting)",
+    "Type": "uint8",
+    "Value": "interface {}"
+  },
+  "layers.ProfinetRSTimeStamp": {
+    "Nanoseconds": "uint32",
+    "Seconds": "uint32",
+    "SecondsHigh": "uint16",
+    "Status": "uint16"
+  },
+  "layers.ProfinetRecordBlock": {
+    "API": "uint32",
+    "ARUUID": "layers.ProfinetUUID",
+    "AddVal1": "uint16",
+    "AddVal2": "uint16",
+    "Blocks": "[]layers.ProfinetBlock",
+    "Data": "[]uint8 (payload setting)",
+    "Index": "layers.ProfinetRecordIndex",
+    "RecordDataLength": "uint32",
+    "SeqNumber": "uint16",
+    "Slot": "uint16",
+    "Status": "layers.ProfinetPNIOStatus",
+    "Subslot": "uint16",
+    "TargetARUUID": "layers.ProfinetUUID"
+  },
+  "layers.ProfinetSecurity": {
+    "Checksum": "[]uint8 (payload setting)",
+    "Control": "uint8",
+    "Information": "uint8",
+    "Length": "uint16",
+    "SequenceCounter": "uint32"
+  },
+  "layers.ProfinetSubframe": {
+    "CRC": "uint16",
+    "CRCFlag": "bool",
+    "CycleCounter": "uint8",
+    "Data": "[]uint8 (payload setting)",
+    "DataLength": "uint8",
+    "DataStatus": "layers.ProfinetDataStatus",
+    "Position": "uint8"
+  },
+  "layers.S7Comm": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "BlockControl": "*layers.S7CommBlockControl",
+    "Data": "[]uint8 (payload setting)",
+    "DataItems": "[]layers.S7CommDataItem",
+    "DataLength": "uint16",
+    "ErrorClass": "layers.S7CommErrorClass",
+    "ErrorCode": "uint8",
+    "Function": "layers.S7CommFunction",
+    "ItemCount": "uint8",
+    "PDURef": "uint16",
+    "PIService": "*layers.S7CommPIService",
+    "ParamLength": "uint16",
+    "Params": "[]uint8 (payload setting)",
+    "ProtocolID": "uint8",
+    "ROSCTR": "layers.S7CommROSCTR",
+    "RedundancyID": "uint16",
+    "SetupComm": "*layers.S7CommSetupComm",
+    "Userdata": "*layers.S7CommUserdata",
+    "VarItems": "[]layers.S7CommVarItem",
+    "WriteResults": "[]layers.S7CommReturnCode"
+  },
+  "layers.S7CommAlarm": {
+    "Function": "uint8",
+    "ObjectCount": "uint8",
+    "Objects": "[]layers.S7CommAlarmObject",
+    "Time": "time.Time"
+  },
+  "layers.S7CommAlarmEntry": {
+    "AckComing": "uint8",
+    "AckGoing": "uint8",
+    "AlarmType": "layers.S7CommAlarmType",
+    "Coming": "time.Time",
+    "ComingValue": "*layers.S7CommDataItem",
+    "EventID": "uint32",
+    "EventState": "uint8",
+    "Going": "time.Time",
+    "GoingValue": "*layers.S7CommDataItem",
+    "Length": "uint8"
+  },
+  "layers.S7CommAlarmObject": {
+    "AckComing": "uint8",
+    "AckGoing": "uint8",
+    "AlarmType": "layers.S7CommAlarmType",
+    "EventComing": "uint8",
+    "EventGoing": "uint8",
+    "EventID": "uint32",
+    "EventLastChanged": "uint8",
+    "EventState": "uint8",
+    "Length": "uint8",
+    "QueryType": "layers.S7CommAlarmQueryType",
+    "ReturnCode": "layers.S7CommReturnCode",
+    "State": "uint8",
+    "SyntaxID": "layers.S7CommSyntaxID",
+    "ValueCount": "uint8",
+    "Values": "[]layers.S7CommDataItem",
+    "VarSpec": "uint8"
+  },
+  "layers.S7CommAlarmQuery": {
+    "Alarms": "[]layers.S7CommAlarmEntry",
+    "CompleteLength": "uint16",
+    "Function": "uint8",
+    "ObjectCount": "uint8",
+    "ReturnCode": "layers.S7CommReturnCode",
+    "TransportSize": "layers.S7CommDataTransportSize"
+  },
+  "layers.S7CommBlockControl": {
+    "BlockData": "[]uint8 (payload setting)",
+    "BlockLength": "string",
+    "DataLength": "uint16",
+    "DataUnknown": "uint16",
+    "ErrorCode": "uint16",
+    "Filename": "string",
+    "FunctionStatus": "uint8",
+    "LoadMemLength": "string",
+    "MC7Length": "string",
+    "UploadID": "uint32"
+  },
+  "layers.S7CommBlockCount": {
+    "Count": "uint16",
+    "Type": "layers.S7CommBlockType"
+  },
+  "layers.S7CommBlockEntry": {
+    "Flags": "uint8",
+    "Language": "layers.S7CommBlockLang",
+    "Number": "uint16"
+  },
+  "layers.S7CommBlockInfo": {
+    "AddLength": "uint16",
+    "Author": "string",
+    "Checksum": "uint16",
+    "CodeTime": "time.Time",
+    "Const3": "string",
+    "Family": "string",
+    "Flags": "uint8",
+    "Head": "uint16",
+    "InfoLength": "uint16",
+    "InterfaceTime": "time.Time",
+    "Language": "layers.S7CommBlockLang",
+    "LoadMemLength": "uint32",
+    "LocalDataLength": "uint16",
+    "MC7Length": "uint16",
+    "Name": "string",
+    "Number": "uint16",
+    "Reserved1": "uint32",
+    "Reserved2": "uint32",
+    "SSBLength": "uint16",
+    "Security": "layers.S7CommBlockSecurity",
+    "SubblockType": "layers.S7CommSubblockType",
+    "Unknown": "uint8",
+    "Unknown2": "uint16",
+    "Unknown3": "uint8",
+    "Version": "uint8"
+  },
+  "layers.S7CommCyclic": {
+    "Factor": "uint8",
+    "Function": "uint8",
+    "ItemCount": "uint8",
+    "Items": "[]layers.S7CommVarItem",
+    "JobID": "uint8",
+    "Record": "*layers.S7CommReadRecord",
+    "Reserved": "uint8",
+    "Timebase": "layers.S7CommCycleTimebase",
+    "Values": "[]layers.S7CommDataItem"
+  },
+  "layers.S7CommDBReadArea": {
+    "DBNumber": "uint16",
+    "Length": "uint8",
+    "Start": "uint16"
+  },
+  "layers.S7CommDataItem": {
+    "Data": "[]uint8 (payload setting)",
+    "Length": "uint16",
+    "ReturnCode": "layers.S7CommReturnCode",
+    "TransportSize": "layers.S7CommDataTransportSize"
+  },
+  "layers.S7CommDiagMessage": {
+    "DatID": "uint16",
+    "EventID": "uint16",
+    "Info1": "uint16",
+    "Info2": "uint32",
+    "OBNumber": "uint8",
+    "PriorityClass": "uint8",
+    "Time": "time.Time"
+  },
+  "layers.S7CommDriveESAddress": {
+    "Index": "uint16",
+    "Parameter": "uint16",
+    "Unknown1": "uint8",
+    "Unknown2": "uint16",
+    "Unknown3": "uint16"
+  },
+  "layers.S7CommMsgService": {
+    "AlarmType": "uint8",
+    "Events": "uint8",
+    "Result": "uint8",
+    "Username": "string"
+  },
+  "layers.S7CommNCFile": {
+    "FileData": "[]uint8 (payload setting)",
+    "FileLength": "string",
+    "FilePath": "string",
+    "FileTime": "string",
+    "Filename": "string",
+    "Rest": "[]uint8 (payload setting)",
+    "UnackCount": "uint8",
+    "Unknown": "uint8"
+  },
+  "layers.S7CommNCKAddress": {
+    "Area": "uint8",
+    "Column": "uint16",
+    "Line": "uint16",
+    "LineCount": "uint8",
+    "Module": "uint8",
+    "Unit": "uint8"
+  },
+  "layers.S7CommPIBlock": {
+    "Filesystem": "uint8",
+    "Number": "string",
+    "Type": "layers.S7CommBlockType"
+  },
+  "layers.S7CommPIService": {
+    "Args": "[]string",
+    "Blocks": "[]layers.S7CommPIBlock",
+    "DecodeErr": "error",
+    "ParamBlock": "[]uint8 (payload setting)",
+    "ServiceName": "string",
+    "Unknown": "[]uint8 (payload setting)"
+  },
+  "layers.S7CommPlus": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Data": "[]uint8 (payload setting)",
+    "DataLength": "uint16",
+    "Function": "layers.S7CommPlusFunction",
+    "HasDataHeader": "bool",
+    "HasTrailer": "bool",
+    "Integrity": "[]uint8 (payload setting)",
+    "Opcode": "layers.S7CommPlusOpcode",
+    "ProtocolID": "uint8",
+    "Reserved1": "uint16",
+    "Reserved2": "uint16",
+    "Sequence": "uint16",
+    "SessionID": "uint32",
+    "TrailerLength": "uint16",
+    "TrailerVersion": "layers.S7CommPlusVersion",
+    "TransportFlags": "uint8",
+    "Version": "layers.S7CommPlusVersion"
+  },
+  "layers.S7CommPlusAddress": {
+    "AccessArea": "uint32",
+    "AccessSubArea": "uint32",
+    "LIDCount": "uint32",
+    "LIDs": "[]uint32",
+    "SymbolCRC": "uint32"
+  },
+  "layers.S7CommPlusBlob": {
+    "RootID": "uint32",
+    "Type": "uint8",
+    "Unknown": "[]uint8 (payload setting)",
+    "Values": "[]layers.S7CommPlusIDValue"
+  },
+  "layers.S7CommPlusBody": {
+    "Addresses": "[]layers.S7CommPlusAddress",
+    "Digest": "[]uint8 (payload setting)",
+    "Elements": "*layers.S7CommPlusElements",
+    "Errors": "[]layers.S7CommPlusItemError",
+    "Explore": "*layers.S7CommPlusExplore",
+    "FieldCount": "uint32",
+    "HasInnerID": "bool",
+    "HasIntegrityID": "bool",
+    "IDs": "[]uint32",
+    "InnerIntegrityID": "uint32",
+    "IntegrityID": "uint32",
+    "ItemCount": "uint32",
+    "Notification": "*layers.S7CommPlusNotification",
+    "ObjectID": "uint32",
+    "ObjectIDs": "[]uint32",
+    "Qualifier": "*layers.S7CommPlusQualifier",
+    "Rest": "[]uint8 (payload setting)",
+    "Return": "layers.S7CommPlusReturn",
+    "Returns": "[]layers.S7CommPlusReturn",
+    "Sequence": "*layers.S7CommPlusSequence",
+    "Stream": "*layers.S7CommPlusValue",
+    "Value": "*layers.S7CommPlusValue",
+    "Values": "[]layers.S7CommPlusIDValue"
+  },
+  "layers.S7CommPlusElement": {
+    "Bits": "uint64",
+    "Blob": "*layers.S7CommPlusBlob",
+    "Bytes": "[]uint8 (payload setting)",
+    "Flags": "layers.S7CommPlusTypeFlags",
+    "Key": "uint32",
+    "Type": "layers.S7CommPlusDatatype"
+  },
+  "layers.S7CommPlusElements": {
+    "Attributes": "[]layers.S7CommPlusIDValue",
+    "Objects": "[]layers.S7CommPlusObject",
+    "Relations": "[]layers.S7CommPlusRelation",
+    "TagDescs": "[]layers.S7CommPlusTagDesc",
+    "VarNames": "[]string",
+    "VarTypes": "[]layers.S7CommPlusVarType"
+  },
+  "layers.S7CommPlusExplore": {
+    "ChildsRecursive": "uint8",
+    "ExploreID": "uint32",
+    "HasSeqIntegrity": "bool",
+    "Parents": "uint8",
+    "SequenceIntegrity": "uint32",
+    "Sets": "[]layers.S7CommPlusExploreSet",
+    "Unknown3": "uint8"
+  },
+  "layers.S7CommPlusExploreSet": {
+    "AddressCount": "uint8",
+    "Datatype": "layers.S7CommPlusDatatype",
+    "IDs": "[]uint32",
+    "ObjectCount": "uint8",
+    "StructID": "uint32",
+    "Values": "[]layers.S7CommPlusIDValue"
+  },
+  "layers.S7CommPlusIDValue": {
+    "ID": "uint32",
+    "Value": "layers.S7CommPlusValue"
+  },
+  "layers.S7CommPlusItemError": {
+    "Item": "uint32",
+    "Return": "layers.S7CommPlusReturn"
+  },
+  "layers.S7CommPlusNotification": {
+    "ChangeCounter": "uint8",
+    "CreditTick": "uint8",
+    "HasTimestamp": "bool",
+    "Items": "[]layers.S7CommPlusNotifyItem",
+    "Items2": "[]layers.S7CommPlusNotifyItem",
+    "Sequence": "uint32",
+    "SubscriptionID": "uint32",
+    "SubscriptionID2": "uint32",
+    "Timestamp": "uint64",
+    "Unknown2": "uint16",
+    "Unknown3": "uint16",
+    "Unknown4": "uint16",
+    "Unknown5": "uint16",
+    "V1Unknown2": "uint32",
+    "V1Unknown3": "uint32",
+    "V1Unknown4": "uint16"
+  },
+  "layers.S7CommPlusNotifyItem": {
+    "Code": "uint8",
+    "Elements": "*layers.S7CommPlusElements",
+    "ItemRef": "uint32",
+    "Value": "*layers.S7CommPlusValue"
+  },
+  "layers.S7CommPlusObject": {
+    "AttributeID": "uint32",
+    "AttributeIDFlags": "uint32",
+    "ClassFlags": "uint32",
+    "ClassID": "uint32",
+    "RelationID": "uint32",
+    "S7CommPlusElements": "layers.S7CommPlusElements"
+  },
+  "layers.S7CommPlusPDU": {
+    "Frames": "int",
+    "S7CommPlus": "layers.S7CommPlus",
+    "Stream": "[]uint8 (payload setting)",
+    "StreamTail": "[]uint8 (payload setting)"
+  },
+  "layers.S7CommPlusPacked": {
+    "Data": "[]uint8 (payload setting)",
+    "ElementCount": "uint32",
+    "InterfaceTimestamp": "uint64",
+    "TransportFlags": "uint32"
+  },
+  "layers.S7CommPlusQualifier": {
+    "ID": "uint32",
+    "Values": "[]layers.S7CommPlusIDValue"
+  },
+  "layers.S7CommPlusRelation": {
+    "RelationID": "uint32",
+    "Unknown": "uint32"
+  },
+  "layers.S7CommPlusSequence": {
+    "RequestID": "uint32",
+    "TransactionType": "uint8",
+    "ValueType": "uint16"
+  },
+  "layers.S7CommPlusTagDesc": {
+    "Access": "uint32",
+    "AttributeFlags": "uint32",
+    "BitOffset1": "uint32",
+    "BitOffset2": "uint32",
+    "Datatype": "layers.S7CommPlusDatatype",
+    "ElementCounts": "[]uint32",
+    "LID": "uint32",
+    "Length": "uint32",
+    "LowerBounds": "[]int32",
+    "Name": "string",
+    "OffsetInfoType": "uint8",
+    "OffsetType1": "uint32",
+    "OffsetType2": "uint32",
+    "Padding1": "uint32",
+    "Padding2": "uint32",
+    "SFBInstOffset1": "uint32",
+    "SFBInstOffset2": "uint32",
+    "Section": "uint32",
+    "SoftDatatype": "uint32",
+    "Unknown2": "uint8"
+  },
+  "layers.S7CommPlusValue": {
+    "Elements": "[]layers.S7CommPlusElement",
+    "Flags": "layers.S7CommPlusTypeFlags",
+    "Members": "[]layers.S7CommPlusIDValue",
+    "Packed": "*layers.S7CommPlusPacked",
+    "StructArray": "[][]layers.S7CommPlusIDValue",
+    "Type": "layers.S7CommPlusDatatype"
+  },
+  "layers.S7CommPlusVarType": {
+    "AttributeFlags": "uint16",
+    "BitOffsetInfo": "uint8",
+    "LID": "uint32",
+    "OffsetInfo": "[]uint8 (payload setting)",
+    "SoftDatatype": "uint8",
+    "SymbolCRC": "uint32"
+  },
+  "layers.S7CommReadRecord": {
+    "Data": "[]uint8 (payload setting)",
+    "Item": "*layers.S7CommVarItem",
+    "Length": "uint16",
+    "ReturnCode": "layers.S7CommReturnCode",
+    "Status": "[]uint8 (payload setting)",
+    "TransportSize": "layers.S7CommDataTransportSize"
+  },
+  "layers.S7CommSZL": {
+    "Characteristics": "[]uint16",
+    "CommCaps": "[]layers.S7CommSZLCommCaps",
+    "CommStatus": "[]layers.S7CommSZLCommStatus",
+    "Components": "[]layers.S7CommSZLComponent",
+    "DiagEvents": "[]layers.S7CommDiagMessage",
+    "ID": "uint16",
+    "Index": "uint16",
+    "LEDs": "[]layers.S7CommSZLLED",
+    "ModeEvents": "[]layers.S7CommSZLModeEvent",
+    "ModuleIDs": "[]layers.S7CommSZLModuleID",
+    "Protection": "[]layers.S7CommSZLProtection",
+    "RecordCount": "uint16",
+    "RecordLength": "uint16",
+    "Records": "[][]uint8",
+    "TimeSystem": "[]layers.S7CommSZLTimeSystem"
+  },
+  "layers.S7CommSZLCommCaps": {
+    "BusRate": "uint32",
+    "Index": "uint16",
+    "MPIRate": "uint32",
+    "MaxConns": "uint16",
+    "MaxPDU": "uint16"
+  },
+  "layers.S7CommSZLCommStatus": {
+    "Configured": "uint16",
+    "CurrentOS": "uint16",
+    "CurrentPG": "uint16",
+    "Established": "uint16",
+    "Free": "uint16",
+    "FreeUsed": "uint16",
+    "GuaranteedOS": "uint16",
+    "GuaranteedPG": "uint16",
+    "Index": "uint16",
+    "MaxCommLoadPct": "uint16"
+  },
+  "layers.S7CommSZLComponent": {
+    "Index": "uint16",
+    "ManufacturerID": "uint16",
+    "OEMAddID": "uint32",
+    "OEMID": "uint16",
+    "ProfileID": "uint16",
+    "ProfileSpecType": "uint16",
+    "Text": "string"
+  },
+  "layers.S7CommSZLLED": {
+    "Flashing": "uint8",
+    "ID": "uint16",
+    "On": "uint8"
+  },
+  "layers.S7CommSZLModeEvent": {
+    "AE": "uint8",
+    "BZUID": "uint8",
+    "Event": "uint16",
+    "Info": "[4]uint8",
+    "Reserved": "[]uint8 (payload setting)",
+    "Time": "time.Time"
+  },
+  "layers.S7CommSZLModuleID": {
+    "Index": "uint16",
+    "ModuleType": "uint16",
+    "OrderNumber": "string",
+    "Release": "uint16",
+    "Version": "uint16"
+  },
+  "layers.S7CommSZLProtection": {
+    "Assigned": "uint16",
+    "Effective": "uint16",
+    "HWVersion1": "uint16",
+    "HWVersion2": "uint16",
+    "Index": "uint16",
+    "KeySwitch": "uint16",
+    "ModeSwitch": "uint16",
+    "ProgVersion1": "uint16",
+    "ProgVersion2": "uint16",
+    "Reserved": "uint16",
+    "StartSwitch": "uint16",
+    "VersionValid": "uint16"
+  },
+  "layers.S7CommSZLTimeSystem": {
+    "Correction": "uint16",
+    "Index": "uint16",
+    "RunMeters": "[8]uint16",
+    "SyncCycle": "uint16",
+    "Time": "time.Time"
+  },
+  "layers.S7CommSendData": {
+    "Data": "[]uint8 (payload setting)",
+    "ID": "uint32",
+    "Length": "uint16"
+  },
+  "layers.S7CommSetupComm": {
+    "MaxAmQCalled": "uint16",
+    "MaxAmQCalling": "uint16",
+    "PDULength": "uint16",
+    "Reserved": "uint8"
+  },
+  "layers.S7CommTIS": {
+    "Addresses": "[]layers.S7CommTISAddress",
+    "Body": "[]uint8 (payload setting)",
+    "DataSize": "uint16",
+    "ItemCount": "uint16",
+    "Param": "[]uint8 (payload setting)",
+    "ParamSize": "uint16",
+    "Results": "[]layers.S7CommReturnCode",
+    "Values": "[]layers.S7CommDataItem"
+  },
+  "layers.S7CommTISAddress": {
+    "Area": "layers.S7CommTISArea",
+    "BitPos": "uint8",
+    "DBNumber": "uint16",
+    "Repetition": "uint8",
+    "Start": "uint16"
+  },
+  "layers.S7CommUserdata": {
+    "Alarm": "*layers.S7CommAlarm",
+    "AlarmQuery": "*layers.S7CommAlarmQuery",
+    "BlockCounts": "[]layers.S7CommBlockCount",
+    "BlockEntries": "[]layers.S7CommBlockEntry",
+    "BlockInfo": "*layers.S7CommBlockInfo",
+    "BlockNumber": "string",
+    "BlockType": "layers.S7CommBlockType",
+    "Clock": "*time.Time",
+    "Cyclic": "*layers.S7CommCyclic",
+    "Data": "[]uint8 (payload setting)",
+    "DataUnitRef": "uint8",
+    "DecodeErr": "error",
+    "Diag": "*layers.S7CommDiagMessage",
+    "ErrorCode": "uint16",
+    "Filesystem": "uint8",
+    "Fragments": "int",
+    "FunctionGroup": "layers.S7CommFuncGroup",
+    "LastDataUnit": "uint8",
+    "Length": "uint16",
+    "MsgService": "*layers.S7CommMsgService",
+    "NC": "*layers.S7CommNCFile",
+    "ParamLength": "uint8",
+    "ReturnCode": "layers.S7CommReturnCode",
+    "SZL": "*layers.S7CommSZL",
+    "Send": "*layers.S7CommSendData",
+    "Sequence": "uint8",
+    "Subfunction": "layers.S7CommSubfunction",
+    "SyntaxID": "layers.S7CommSyntaxID",
+    "TIS": "*layers.S7CommTIS",
+    "TransportSize": "layers.S7CommDataTransportSize",
+    "Type": "layers.S7CommUserdataType",
+    "UnitHeader": "[]uint8 (payload setting)",
+    "VarSpec": "uint8"
+  },
+  "layers.S7CommVarItem": {
+    "Address": "[]uint8 (payload setting)",
+    "Area": "layers.S7CommArea",
+    "BitAddress": "uint32",
+    "Count": "uint16",
+    "DBNumber": "uint16",
+    "DBRead": "[]layers.S7CommDBReadArea",
+    "DriveES": "*layers.S7CommDriveESAddress",
+    "Length": "uint8",
+    "NCK": "*layers.S7CommNCKAddress",
+    "SyntaxID": "layers.S7CommSyntaxID",
+    "TransportSize": "layers.S7CommTransportSize",
+    "VarSpec": "uint8"
+  },
+  "layers.SV": {
+    "ASDUs": "[]layers.SVASDU",
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "IEC61850Header": "layers.IEC61850Header",
+    "NoASDU": "uint16",
+    "Security": "[]uint8 (payload setting)"
+  },
+  "layers.SVASDU": {
+    "ConfRev": "uint32",
+    "DatSet": "string",
+    "GmIdentity": "[]uint8 (payload setting)",
+    "HasRefrTm": "bool",
+    "HasSmpMod": "bool",
+    "HasSmpRate": "bool",
+    "RefrTm": "layers.MMSUTCTime",
+    "Sample": "[]uint8 (payload setting)",
+    "SmpCnt": "uint16",
+    "SmpMod": "uint16",
+    "SmpRate": "uint16",
+    "SmpSynch": "layers.SVSmpSynch",
+    "SvID": "string"
+  },
+  "layers.SVLESample": {
+    "Quality": "uint32",
+    "Value": "int32"
+  },
+  "layers.TPKT": {
+    "BaseLayer": "layers.BaseLayer (wire buffer excluded)",
+    "Length": "uint16",
+    "Reserved": "uint8",
+    "Version": "uint8"
+  }
+}

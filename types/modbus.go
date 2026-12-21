@@ -64,6 +64,7 @@ var fieldsModbus = []string{
 	"DeviceIDObjectID", "DeviceIDConformityLevel", "DeviceIDMoreFollows", "DeviceIDNextObjectID",
 	"HasMBAP", "HasChecksum", "ChecksumValid", "Broadcast", "LostBytes",
 	"FunctionName", "ExceptionName", "EventCount", "MessageCount", "StatusWord", "DeviceIdentity",
+	"Decoded",
 }
 
 // CSVHeader returns the CSV header for the audit record.
@@ -103,6 +104,7 @@ func (a *Modbus) csvRecord() []string {
 		strconv.FormatBool(a.HasMBAP), strconv.FormatBool(a.HasChecksum), strconv.FormatBool(a.ChecksumValid), strconv.FormatBool(a.Broadcast),
 		strconv.FormatInt(a.LostBytes, 10),
 		a.FunctionName, a.ExceptionName, formatUint32(a.EventCount), formatUint32(a.MessageCount), formatUint32(a.StatusWord), modbusJSONCell(a.DeviceIdentity),
+		otJSONField(a.Decoded),
 	}
 }
 
@@ -271,6 +273,8 @@ func (a *Modbus) Encode() []string {
 			value = modbusEncoder.Uint32(field, a.MessageCount)
 		case "StatusWord":
 			value = modbusEncoder.Uint32(field, a.StatusWord)
+		case "Decoded":
+			value = formatInt(len(a.Decoded.GetFields()))
 		case "DeviceIdentity":
 			value = modbusEncoder.Uint32(field, crc32.ChecksumIEEE([]byte(modbusJSONCell(a.DeviceIdentity)))&0xffff)
 		case "DeviceIDObjectID":

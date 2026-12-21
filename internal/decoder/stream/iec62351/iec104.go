@@ -1,6 +1,7 @@
 package iec62351
 
 import (
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"math"
 	"strconv"
 
@@ -31,6 +32,7 @@ func (s *IEC104Assembly) Record(p *layers.IEC104, f otframe.Frame) *types.IEC623
 	}
 	r := &types.IEC62351{Timestamp: f.At, SrcIP: f.Context.SrcIP, DstIP: f.Context.DstIP, SrcPort: f.Context.SrcPort, DstPort: f.Context.DstPort, CommunityID: f.Context.CommunityID, UnderlyingProtocol: ProtocolIEC104, SecurityVersion: 5, MessageType: int32(t), MessageTypeName: t.String(), IsSecurityRelevant: true, AuditEventOutcome: OutcomeUnknown}
 	v := a.Security
+	defer func() { r.Decoded = otfields.Project("Security", v) }()
 	if t >= layers.IEC104TypeUserStatusChange {
 		r.ProtocolContext = "security type identified; body not decoded"
 		return r

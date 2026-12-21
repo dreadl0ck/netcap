@@ -29,33 +29,33 @@ import (
 )
 
 const (
-	fieldIEC62351UnderlyingProtocol     = "UnderlyingProtocol"
-	fieldIEC62351SecurityVersion        = "SecurityVersion"
-	fieldIEC62351MessageType            = "MessageType"
-	fieldIEC62351MessageTypeName        = "MessageTypeName"
-	fieldIEC62351IsRequest              = "IsRequest"
+	fieldIEC62351UnderlyingProtocol      = "UnderlyingProtocol"
+	fieldIEC62351SecurityVersion         = "SecurityVersion"
+	fieldIEC62351MessageType             = "MessageType"
+	fieldIEC62351MessageTypeName         = "MessageTypeName"
+	fieldIEC62351IsRequest               = "IsRequest"
 	fieldIEC62351AuthenticationMechanism = "AuthenticationMechanism"
-	fieldIEC62351UserIdentity           = "UserIdentity"
-	fieldIEC62351CertificateSubject     = "CertificateSubject"
-	fieldIEC62351CertificateValid       = "CertificateValid"
-	fieldIEC62351SessionId              = "SessionId"
-	fieldIEC62351SecurityPolicy         = "SecurityPolicy"
-	fieldIEC62351CipherSuite            = "CipherSuite"
-	fieldIEC62351TLSVersion             = "TLSVersion"
-	fieldIEC62351MutualAuthentication   = "MutualAuthentication"
-	fieldIEC62351Role                   = "Role"
-	fieldIEC62351Permission             = "Permission"
-	fieldIEC62351AccessGranted          = "AccessGranted"
-	fieldIEC62351AuditEventType         = "AuditEventType"
-	fieldIEC62351AuditEventOutcome      = "AuditEventOutcome"
-	fieldIEC62351MACValid               = "MACValid"
-	fieldIEC62351ErrorMessage           = "ErrorMessage"
-	fieldIEC62351IsSecurityRelevant     = "IsSecurityRelevant"
-	fieldIEC62351IsCriticalOperation    = "IsCriticalOperation"
-	fieldIEC62351IsAuthenticationEvent  = "IsAuthenticationEvent"
-	fieldIEC62351IsAuthorizationEvent   = "IsAuthorizationEvent"
-	fieldIEC62351IsSecurityAlert        = "IsSecurityAlert"
-	fieldIEC62351SignatureValid         = "SignatureValid"
+	fieldIEC62351UserIdentity            = "UserIdentity"
+	fieldIEC62351CertificateSubject      = "CertificateSubject"
+	fieldIEC62351CertificateValid        = "CertificateValid"
+	fieldIEC62351SessionId               = "SessionId"
+	fieldIEC62351SecurityPolicy          = "SecurityPolicy"
+	fieldIEC62351CipherSuite             = "CipherSuite"
+	fieldIEC62351TLSVersion              = "TLSVersion"
+	fieldIEC62351MutualAuthentication    = "MutualAuthentication"
+	fieldIEC62351Role                    = "Role"
+	fieldIEC62351Permission              = "Permission"
+	fieldIEC62351AccessGranted           = "AccessGranted"
+	fieldIEC62351AuditEventType          = "AuditEventType"
+	fieldIEC62351AuditEventOutcome       = "AuditEventOutcome"
+	fieldIEC62351MACValid                = "MACValid"
+	fieldIEC62351ErrorMessage            = "ErrorMessage"
+	fieldIEC62351IsSecurityRelevant      = "IsSecurityRelevant"
+	fieldIEC62351IsCriticalOperation     = "IsCriticalOperation"
+	fieldIEC62351IsAuthenticationEvent   = "IsAuthenticationEvent"
+	fieldIEC62351IsAuthorizationEvent    = "IsAuthorizationEvent"
+	fieldIEC62351IsSecurityAlert         = "IsSecurityAlert"
+	fieldIEC62351SignatureValid          = "SignatureValid"
 )
 
 var fieldsIEC62351 = []string{
@@ -96,12 +96,15 @@ var fieldsIEC62351 = []string{
 
 // CSVHeader returns the CSV header for the audit record.
 func (i *IEC62351) CSVHeader() []string {
-	return filter(fieldsIEC62351)
+	return otColumns(fieldsIEC62351)
 }
 
 // CSVRecord returns the CSV record for the audit record.
 func (i *IEC62351) CSVRecord() []string {
-	return filter([]string{
+	return otRow(i.csvValues(), i.Decoded)
+}
+func (i *IEC62351) csvValues() []string {
+	return []string{
 		formatTimestamp(i.Timestamp),
 		i.SrcIP,
 		i.DstIP,
@@ -135,7 +138,7 @@ func (i *IEC62351) CSVRecord() []string {
 		strconv.FormatBool(i.IsAuthorizationEvent),
 		strconv.FormatBool(i.IsSecurityAlert),
 		strconv.FormatBool(i.SignatureValid),
-	})
+	}
 }
 
 // Time returns the timestamp associated with the audit record.
@@ -161,7 +164,7 @@ var iec62351Metric = prometheus.NewCounterVec(
 
 // Inc increments the metrics for the audit record.
 func (i *IEC62351) Inc() {
-	iec62351Metric.WithLabelValues(i.CSVRecord()[1:]...).Inc()
+	iec62351Metric.WithLabelValues(i.csvValues()[1:]...).Inc()
 }
 
 // SetPacketContext sets the associated packet context for the audit record.
@@ -220,6 +223,7 @@ func (i *IEC62351) Encode() []string {
 		iec62351Encoder.Bool(i.IsAuthorizationEvent),
 		iec62351Encoder.Bool(i.IsSecurityAlert),
 		iec62351Encoder.Bool(i.SignatureValid),
+		formatInt(len(i.Decoded.GetFields())),
 	})
 }
 
@@ -230,4 +234,3 @@ func (i *IEC62351) Analyze() {}
 func (i *IEC62351) NetcapType() Type {
 	return Type_NC_IEC62351
 }
-

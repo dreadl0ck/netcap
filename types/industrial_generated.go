@@ -51,10 +51,10 @@ func (r *PTPv2) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*PTPv2) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "MessageType", "Domain", "SequenceID", "SourcePortIdentity", "CorrectionScaledNs", "Flags", "TLVCount"})
+	return filter([]string{"Timestamp", "Context", "MessageType", "Domain", "SequenceID", "SourcePortIdentity", "CorrectionScaledNs", "Flags", "TLVCount", "Decoded"})
 }
 func (r *PTPv2) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.MessageType, fmt.Sprint(r.Domain), fmt.Sprint(r.SequenceID), r.SourcePortIdentity, fmt.Sprint(r.CorrectionScaledNs), fmt.Sprint(r.Flags), fmt.Sprint(r.TLVCount)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.MessageType, fmt.Sprint(r.Domain), fmt.Sprint(r.SequenceID), r.SourcePortIdentity, fmt.Sprint(r.CorrectionScaledNs), fmt.Sprint(r.Flags), fmt.Sprint(r.TLVCount), otJSONField(r.Decoded)})
 }
 func (r *PTPv2) Encode() []string {
 	v := r.CSVRecord()
@@ -98,10 +98,10 @@ func (r *GOOSE) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*GOOSE) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "AppID", "ControlBlock", "DataSet", "GoID", "State", "Sequence", "Revision", "Simulation", "TimeAllowedToLive"})
+	return filter([]string{"Timestamp", "Context", "AppID", "ControlBlock", "DataSet", "GoID", "State", "Sequence", "Revision", "Simulation", "TimeAllowedToLive", "Decoded"})
 }
 func (r *GOOSE) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), fmt.Sprint(r.AppID), r.ControlBlock, r.DataSet, r.GoID, fmt.Sprint(r.State), fmt.Sprint(r.Sequence), fmt.Sprint(r.Revision), fmt.Sprint(r.Simulation), fmt.Sprint(r.TimeAllowedToLive)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), fmt.Sprint(r.AppID), r.ControlBlock, r.DataSet, r.GoID, fmt.Sprint(r.State), fmt.Sprint(r.Sequence), fmt.Sprint(r.Revision), fmt.Sprint(r.Simulation), fmt.Sprint(r.TimeAllowedToLive), otJSONField(r.Decoded)})
 }
 func (r *GOOSE) Encode() []string {
 	v := r.CSVRecord()
@@ -145,10 +145,10 @@ func (r *SampledValues) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*SampledValues) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "AppID", "StreamID", "SampleCounter", "Revision"})
+	return filter([]string{"Timestamp", "Context", "AppID", "StreamID", "SampleCounter", "Revision", "Decoded"})
 }
 func (r *SampledValues) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), fmt.Sprint(r.AppID), otJSONField(r.StreamID), otJSONField(r.SampleCounter), otJSONField(r.Revision)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), fmt.Sprint(r.AppID), otJSONField(r.StreamID), otJSONField(r.SampleCounter), otJSONField(r.Revision), otJSONField(r.Decoded)})
 }
 func (r *SampledValues) Encode() []string {
 	v := r.CSVRecord()
@@ -192,10 +192,10 @@ func (r *EtherCAT) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*EtherCAT) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "FrameType", "Length", "Commands", "WorkingCounters", "Mailboxes"})
+	return filter([]string{"Timestamp", "Context", "FrameType", "Length", "Commands", "WorkingCounters", "Mailboxes", "Decoded"})
 }
 func (r *EtherCAT) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.FrameType, fmt.Sprint(r.Length), otJSONField(r.Commands), otJSONField(r.WorkingCounters), otJSONField(r.Mailboxes)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.FrameType, fmt.Sprint(r.Length), otJSONField(r.Commands), otJSONField(r.WorkingCounters), otJSONField(r.Mailboxes), otJSONField(r.Decoded)})
 }
 func (r *EtherCAT) Encode() []string {
 	v := r.CSVRecord()
@@ -239,10 +239,10 @@ func (r *OPCUAPubSub) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*OPCUAPubSub) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "MessageType", "Version", "DataSetWriterIDs", "Encrypted", "Chunk", "PayloadError"})
+	return filter([]string{"Timestamp", "Context", "MessageType", "Version", "DataSetWriterIDs", "Encrypted", "Chunk", "PayloadError", "Decoded"})
 }
 func (r *OPCUAPubSub) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.MessageType, fmt.Sprint(r.Version), otJSONField(r.DataSetWriterIDs), fmt.Sprint(r.Encrypted), fmt.Sprint(r.Chunk), r.PayloadError})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.MessageType, fmt.Sprint(r.Version), otJSONField(r.DataSetWriterIDs), fmt.Sprint(r.Encrypted), fmt.Sprint(r.Chunk), r.PayloadError, otJSONField(r.Decoded)})
 }
 func (r *OPCUAPubSub) Encode() []string {
 	v := r.CSVRecord()
@@ -286,10 +286,10 @@ func (r *IEC104) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*IEC104) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "Format", "SendSequence", "ReceiveSequence", "UFunction", "TypeID", "CommonAddress", "Cause", "ObjectCount", "Assembly"})
+	return filter([]string{"Timestamp", "Context", "Format", "SendSequence", "ReceiveSequence", "UFunction", "TypeID", "CommonAddress", "Cause", "ObjectCount", "Assembly", "Decoded"})
 }
 func (r *IEC104) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.Format, fmt.Sprint(r.SendSequence), fmt.Sprint(r.ReceiveSequence), r.UFunction, fmt.Sprint(r.TypeID), fmt.Sprint(r.CommonAddress), fmt.Sprint(r.Cause), fmt.Sprint(r.ObjectCount), otJSONField(r.Assembly)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.Format, fmt.Sprint(r.SendSequence), fmt.Sprint(r.ReceiveSequence), r.UFunction, fmt.Sprint(r.TypeID), fmt.Sprint(r.CommonAddress), fmt.Sprint(r.Cause), fmt.Sprint(r.ObjectCount), otJSONField(r.Assembly), otJSONField(r.Decoded)})
 }
 func (r *IEC104) Encode() []string {
 	v := r.CSVRecord()
@@ -333,10 +333,10 @@ func (r *MMS) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*MMS) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "PDUType", "InvokeID", "Service", "ServiceError", "Assembly"})
+	return filter([]string{"Timestamp", "Context", "PDUType", "InvokeID", "Service", "ServiceError", "Assembly", "Decoded"})
 }
 func (r *MMS) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.PDUType, fmt.Sprint(r.InvokeID), r.Service, r.ServiceError, otJSONField(r.Assembly)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.PDUType, fmt.Sprint(r.InvokeID), r.Service, r.ServiceError, otJSONField(r.Assembly), otJSONField(r.Decoded)})
 }
 func (r *MMS) Encode() []string {
 	v := r.CSVRecord()
@@ -380,10 +380,10 @@ func (r *AMS) JSON() (string, error) {
 	return jsonMarshaler.MarshalToString(&v)
 }
 func (*AMS) CSVHeader() []string {
-	return filter([]string{"Timestamp", "Context", "Command", "Length", "ADSCommand", "InvokeID", "ErrorCode", "TargetNetID", "SourceNetID", "Assembly"})
+	return filter([]string{"Timestamp", "Context", "Command", "Length", "ADSCommand", "InvokeID", "ErrorCode", "TargetNetID", "SourceNetID", "Assembly", "Decoded"})
 }
 func (r *AMS) CSVRecord() []string {
-	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.Command, fmt.Sprint(r.Length), r.ADSCommand, fmt.Sprint(r.InvokeID), fmt.Sprint(r.ErrorCode), r.TargetNetID, r.SourceNetID, otJSONField(r.Assembly)})
+	return filter([]string{formatTimestamp(r.Timestamp), otJSONField(r.Context), r.Command, fmt.Sprint(r.Length), r.ADSCommand, fmt.Sprint(r.InvokeID), fmt.Sprint(r.ErrorCode), r.TargetNetID, r.SourceNetID, otJSONField(r.Assembly), otJSONField(r.Decoded)})
 }
 func (r *AMS) Encode() []string {
 	v := r.CSVRecord()

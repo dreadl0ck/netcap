@@ -11,6 +11,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"github.com/dreadl0ck/netcap/types"
 )
 
@@ -110,6 +111,9 @@ func (d *dnp3Reader) assembledFrame(states *linkAssemblies, wire []byte, at int6
 	}
 	var p layers.DNP3
 	_ = p.DecodeFromBytes(wire, gopacket.NilDecodeFeedback)
+	details := otfields.Capture()
+	details.Add("DNP3", &p)
+	r.Decoded = details.Details()
 	frag, err := s.join.Add(&p)
 	r.Assembly = &types.OTAssembly{FirstTimestamp: s.start, Status: "pending"}
 	if err != nil {
@@ -131,6 +135,7 @@ func (d *dnp3Reader) assembledFrame(states *linkAssemblies, wire []byte, at int6
 	}
 	s.transport = nil
 	r.Timestamp = s.start
+	details.Add("Fragment", frag)
 	r.Assembly.Pieces = uint32(frag.Segments)
 	r.Assembly.Status = "complete"
 	d.parseApplicationLayer(r, append([]byte{seq | 0xc0}, frag.Data...))

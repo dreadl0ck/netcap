@@ -11,6 +11,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"github.com/dreadl0ck/netcap/internal/bacnet"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"github.com/dreadl0ck/netcap/types"
 )
 
@@ -74,6 +75,14 @@ func (s *Assembly) Decode(p gopacket.Packet, route, carrier string, ctx *types.P
 	r := &types.BACnetIP{Timestamp: at, Carrier: carrier, CommunityID: ctx.CommunityID, SrcIP: ctx.SrcIP, DstIP: ctx.DstIP, SrcPort: ctx.SrcPort, DstPort: ctx.DstPort, LinkSource: ctx.SrcMAC, LinkDestination: ctx.DstMAC, Assembly: &types.OTAssembly{Status: "complete", FirstTimestamp: at, Pieces: 1}}
 	var src, dst string
 	r.NetworkScope = ctx.NetworkScope
+	details := otfields.New(payload)
+	r.Decoded = details.Details()
+	for _, l := range p.Layers() {
+		switch l.LayerType() {
+		case layers.LayerTypeBVLC, layers.LayerTypeBVLC6, layers.LayerTypeBACnetMSTP, layers.LayerTypeBACnetSC, layers.LayerTypeBACnetNPDU, layers.LayerTypeBACnetAPDU:
+			details.Add(l.LayerType().String(), l)
+		}
+	}
 	switch {
 	case p.Layer(layers.LayerTypeBVLC) != nil:
 		b := p.Layer(layers.LayerTypeBVLC).(*layers.BVLC)
@@ -152,6 +161,7 @@ func (s *Assembly) Decode(p gopacket.Packet, route, carrier string, ctx *types.P
 			}
 			copy := *r
 			copy.Payload = nil
+			copy.Decoded = nil
 			v = &segment{first: at, initial: &copy, join: layers.BACnetSegmentAssembler{MaxSize: 256 << 10, MaxPending: 1}}
 			s.pending[k] = v
 		}
@@ -177,9 +187,13 @@ func (s *Assembly) Decode(p gopacket.Packet, route, carrier string, ctx *types.P
 		}
 		delete(s.pending, k)
 		a = whole
+		details.Add("Reassembled", whole)
 		r.Timestamp = v.first
 	}
 	// Reuse the same property/object projection as the legacy BACnet/IP reader.
+	if _, ok := a.ServiceData.(*layers.BACnetParameters); !ok {
+		details.Add("Values", a.Values())
+	}
 	saved := r.SegmentedMessage
 	seq, more, win := r.SequenceNumber, r.MoreFollows, r.ProposedWindowSize
 	if app, err := bacnet.ParseApplication(append(bytes.Clone(a.Contents), a.Parameters...)); err == nil {

@@ -2,6 +2,7 @@ package packet
 
 import (
 	"fmt"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gogo/protobuf/proto"
@@ -11,15 +12,15 @@ import (
 func init() { layers.RegisterOTDecoders() }
 
 var _ = newGoPacketDecoder(types.Type_NC_PTPv2, layers.LayerTypePTP, "IEEE 1588 precision time messages", typedLayerHandler(func(p *layers.PTP, t int64) proto.Message {
-	return &types.PTPv2{Timestamp: t, MessageType: p.MessageType.String(), Domain: uint32(p.Domain), SequenceID: uint32(p.SequenceID), SourcePortIdentity: fmt.Sprint(p.SourcePort), CorrectionScaledNs: p.Correction, Flags: uint32(p.Flags), TLVCount: uint32(len(p.TLVs))}
+	return &types.PTPv2{Decoded: otfields.Project("PTP", p), Timestamp: t, MessageType: p.MessageType.String(), Domain: uint32(p.Domain), SequenceID: uint32(p.SequenceID), SourcePortIdentity: fmt.Sprint(p.SourcePort), CorrectionScaledNs: p.Correction, Flags: uint32(p.Flags), TLVCount: uint32(len(p.TLVs))}
 }))
 
 var _ = newGoPacketDecoder(types.Type_NC_GOOSE, layers.LayerTypeGOOSE, "IEC 61850 substation events", typedLayerHandler(func(p *layers.GOOSE, t int64) proto.Message {
-	return &types.GOOSE{Timestamp: t, AppID: uint32(p.AppID), ControlBlock: p.GocbRef, DataSet: p.DatSet, GoID: p.GoID, State: p.StNum, Sequence: p.SqNum, Revision: p.ConfRev, Simulation: p.Simulation, TimeAllowedToLive: p.TimeAllowedToLive}
+	return &types.GOOSE{Decoded: otfields.Project("GOOSE", p), Timestamp: t, AppID: uint32(p.AppID), ControlBlock: p.GocbRef, DataSet: p.DatSet, GoID: p.GoID, State: p.StNum, Sequence: p.SqNum, Revision: p.ConfRev, Simulation: p.Simulation, TimeAllowedToLive: p.TimeAllowedToLive}
 }))
 
 var _ = newGoPacketDecoder(types.Type_NC_SampledValues, layers.LayerTypeSV, "IEC 61850 sampled values", typedLayerHandler(func(p *layers.SV, t int64) proto.Message {
-	r := &types.SampledValues{Timestamp: t, AppID: uint32(p.AppID)}
+	r := &types.SampledValues{Decoded: otfields.Project("SV", p), Timestamp: t, AppID: uint32(p.AppID)}
 	for _, a := range p.ASDUs {
 		r.StreamID = append(r.StreamID, a.SvID)
 		r.SampleCounter = append(r.SampleCounter, uint32(a.SmpCnt))
@@ -32,6 +33,9 @@ var _ = newGoPacketDecoder(types.Type_NC_OPCUAPubSub, layers.LayerTypeOPCUAPubSu
 	r := &types.OPCUAPubSub{Timestamp: t, MessageType: p.Type.String(), Version: uint32(p.Version), Encrypted: p.Security.Flags&layers.OPCUAPubSubEncrypted != 0, Chunk: p.Chunk != nil}
 	for _, id := range p.DataSetWriterIDs {
 		r.DataSetWriterIDs = append(r.DataSetWriterIDs, uint32(id))
+	}
+	if !r.Encrypted {
+		r.Decoded = otfields.Project("UADP", p)
 	}
 	if p.PayloadError != nil {
 		r.PayloadError = p.PayloadError.Error()

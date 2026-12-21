@@ -2,6 +2,7 @@ package stream
 
 import (
 	"encoding/binary"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"sync/atomic"
 
 	"github.com/dreadl0ck/netcap/internal/decoder"
@@ -104,7 +105,17 @@ func ObserveIndustrial(c *core.ConversationInfo, primary string) bool {
 				return
 			}
 			a.FirstTimestamp, a.Pieces = u.At, u.Pieces
+			details := otfields.Capture()
+			details.Add("TPKT", u.Transport)
+			details.Add("COTP", u.Carrier)
+			for _, layer := range p.Layers() {
+				switch layer.LayerType() {
+				case layers.LayerTypeISOSession, layers.LayerTypeISOPresentation, layers.LayerTypeACSE, layers.LayerTypeMMS:
+					details.Add(layer.LayerType().String(), layer)
+				}
+			}
 			r := &types.MMS{Context: f.Context, Timestamp: u.At, PDUType: m.Type.String(), InvokeID: m.InvokeID, Assembly: a}
+			r.Decoded = details.Details()
 			if !m.NoService {
 				switch m.Type {
 				case layers.MMSConfirmedRequest, layers.MMSConfirmedResponse:
@@ -124,6 +135,7 @@ func ObserveIndustrial(c *core.ConversationInfo, primary string) bool {
 				return
 			}
 			r := &types.IEC104{Timestamp: f.At, Context: f.Context, Assembly: a, Format: p.Format.String(), SendSequence: uint32(p.SendSeq), ReceiveSequence: uint32(p.RecvSeq), TypeID: uint32(p.ASDU.TypeID), CommonAddress: uint32(p.ASDU.CommonAddr), Cause: uint32(p.ASDU.Cause), ObjectCount: uint32(p.ASDU.NumObjects)}
+			r.Decoded = otfields.Project("IEC104", &p)
 			if p.UFunction != 0 {
 				r.UFunction = p.UFunction.String()
 			}
@@ -150,6 +162,7 @@ func ObserveIndustrial(c *core.ConversationInfo, primary string) bool {
 				return
 			}
 			r := &types.AMS{Timestamp: f.At, Context: f.Context, Assembly: a, Command: v.Command.String(), Length: v.Length}
+			r.Decoded = otfields.Project("AMS", &p)
 			switch v.Command {
 			case layers.EtherCATAMSTCPPacket:
 				m := v.AMS

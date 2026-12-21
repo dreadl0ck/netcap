@@ -211,6 +211,27 @@ enum Type {
   NC_AMS = 212;
 }
 
+// Paths use upstream field names and zero-based subscripts in wire order.
+// Type identifies the concrete type even for variants, zeroes and empty arrays.
+message OTField {
+  string Path = 1;
+  string Type = 2;
+  string Text = 3;
+  sint64 Signed = 4;
+  uint64 Unsigned = 5;
+  double Real = 6;
+  bool Boolean = 7;
+  bytes Octets = 8;
+  string State = 9; // null, empty, redacted, omitted, nonfinite or error
+  uint32 Length = 10;
+}
+
+message OTDetails {
+  repeated OTField Fields = 1;
+  bool Truncated = 2;
+  string LimitPath = 3;
+}
+
 message PTPv2 {
   int64 Timestamp = 1;
   PacketContext Context = 2;
@@ -221,6 +242,7 @@ message PTPv2 {
   int64 CorrectionScaledNs = 7;
   uint32 Flags = 8;
   uint32 TLVCount = 9;
+  OTDetails Decoded = 200;
 }
 message GOOSE {
   int64 Timestamp = 1;
@@ -234,6 +256,7 @@ message GOOSE {
   uint32 Revision = 9;
   bool Simulation = 10;
   uint32 TimeAllowedToLive = 11;
+  OTDetails Decoded = 200;
 }
 message SampledValues {
   int64 Timestamp = 1;
@@ -242,6 +265,7 @@ message SampledValues {
   repeated string StreamID = 4;
   repeated uint32 SampleCounter = 5;
   repeated uint32 Revision = 6;
+  OTDetails Decoded = 200;
 }
 message EtherCAT {
   int64 Timestamp = 1;
@@ -251,6 +275,7 @@ message EtherCAT {
   repeated string Commands = 5;
   repeated uint32 WorkingCounters = 6;
   repeated MailboxTransfer Mailboxes = 7;
+  OTDetails Decoded = 200;
 }
 message MailboxTransfer {
   string Protocol = 1;
@@ -278,6 +303,7 @@ message OPCUAPubSub {
   bool Encrypted = 6;
   bool Chunk = 7;
   string PayloadError = 8;
+  OTDetails Decoded = 200;
 }
 message IEC104 {
   int64 Timestamp = 1;
@@ -291,6 +317,7 @@ message IEC104 {
   uint32 Cause = 9;
   uint32 ObjectCount = 10;
   OTAssembly Assembly = 11;
+  OTDetails Decoded = 200;
 }
 message MMS {
   int64 Timestamp = 1;
@@ -300,6 +327,7 @@ message MMS {
   string Service = 5;
   string ServiceError = 6;
   OTAssembly Assembly = 7;
+  OTDetails Decoded = 200;
 }
 message AMS {
   int64 Timestamp = 1;
@@ -312,6 +340,7 @@ message AMS {
   string TargetNetID = 8;
   string SourceNetID = 9;
   OTAssembly Assembly = 10;
+  OTDetails Decoded = 200;
 }
 
 message LinkFrame {
@@ -2388,6 +2417,7 @@ message MPLS {
 // size on the format of the data to be transmitted. The Modbus uses the RS485 as its physical layer.
 // It is possible to use the DC-BUS as power line communication physical layer to save wires.
 message Modbus {
+  OTDetails Decoded = 200;
   ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   int32 TransactionID = 2; // Identification of a MODBUS Request/Response transaction
@@ -4060,6 +4090,7 @@ message BGPCapability {
 // used between components in process automation systems. Critical for
 // ICS/SCADA security monitoring.
 message DNP3 {
+  OTDetails Decoded = 200;
   ProtocolEvidence Evidence = 195;
   int64 Timestamp = 1;
   string SrcIP = 2;
@@ -4470,6 +4501,7 @@ message MLDv2MulticastAddressRecord {
 // It provides a platform-independent service-oriented architecture for
 // process control and ICS/SCADA systems.
 message OPCUA {
+  OTDetails Decoded = 200;
   OTAssembly Assembly = 34;
   string CommunityID = 33;
   int64 Timestamp = 1;            // Timestamp of the message
@@ -4529,6 +4561,7 @@ message OPCUA {
 // on TCP port 102. This protocol is widely used in industrial automation and
 // SCADA systems.
 message S7Comm {
+  OTDetails Decoded = 200;
   OTAssembly Assembly = 53;
   uint32 SZLID = 54;
   uint32 SZLIndex = 55;
@@ -4644,6 +4677,7 @@ message S7CommDataItem {
 // BACnet is a communications protocol for building automation and control systems.
 // BACnet/IP runs over UDP port 47808 (0xBAC0).
 message BACnetIP {
+  OTDetails Decoded = 200;
   OTAssembly Assembly = 49;
   string Carrier = 50;
   uint32 SCMessageID = 51;
@@ -4806,6 +4840,7 @@ message MQTTSN {
 // IEC 62351 provides security extensions for IEC 61850, IEC 60870-5-104, and other power system protocols.
 // It uses TLS/SSL for transport security and defines authentication, authorization, and audit mechanisms.
 message IEC62351 {
+  OTDetails Decoded = 200;
   int64 Timestamp = 1;            // Timestamp of the message
   string SrcIP = 2;               // Source IP address
   string DstIP = 3;               // Destination IP address
@@ -4896,6 +4931,7 @@ message IEC62351 {
 // It supports real-time (RT) and isochronous real-time (IRT) communication.
 // PROFINET uses DCE/RPC for device configuration and parameter setting.
 message PROFINET {
+  OTDetails Decoded = 200;
   OTAssembly Assembly = 49;
   PacketContext Context = 50;
   string CommunityID = 48;

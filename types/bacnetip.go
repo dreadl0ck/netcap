@@ -123,12 +123,12 @@ var fieldsBACnetIP = []string{
 
 // CSVHeader returns the CSV header for the audit record.
 func (b *BACnetIP) CSVHeader() []string {
-	return filter(fieldsBACnetIP)
+	return otColumns(fieldsBACnetIP)
 }
 
 // CSVRecord returns the CSV record for the audit record.
 func (b *BACnetIP) CSVRecord() []string {
-	return filter(b.csvValues())
+	return otRow(b.csvValues(), b.Decoded)
 }
 
 func (b *BACnetIP) csvValues() []string {
@@ -285,6 +285,7 @@ func (b *BACnetIP) Encode() []string {
 		bacnetipEncoder.Bool(b.IsCriticalOperation),
 		bacnetipEncoder.String("ParseQualifications", strings.Join(b.ParseQualifications, ";")),
 		bacnetipEncoder.String("Assembly", b.Assembly.GetStatus()), bacnetipEncoder.String("Carrier", b.Carrier), bacnetipEncoder.Uint32("SCMessageID", b.SCMessageID), bacnetipEncoder.String("LinkSource", b.LinkSource), bacnetipEncoder.String("LinkDestination", b.LinkDestination), bacnetipEncoder.String("NetworkScope", b.NetworkScope),
+		formatInt(len(b.Decoded.GetFields())),
 	})
 }
 
