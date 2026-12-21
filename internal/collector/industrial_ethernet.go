@@ -3,6 +3,7 @@ package collector
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"net"
 	"strings"
 
@@ -58,6 +59,9 @@ func (o *industrialCapture) profinet(p gopacket.Packet, ctx *types.PacketContext
 			return nil
 		}
 		r.FrameType = "PNIO-RPC"
+		details := otfields.New(o.payload)
+		details.Add("RPC", rpc)
+		r.Decoded = details.Details()
 		r.ServiceName = rpc.Interface().String()
 		r.SequenceNumber = rpc.SequenceNumber
 		r.OperationType, r.OperationTypeName = int32(rpc.Opnum), rpc.Opnum.String()
@@ -70,8 +74,11 @@ func (o *industrialCapture) profinet(p gopacket.Packet, ctx *types.PacketContext
 		return r
 	}
 	v := p.Layer(layers.LayerTypeProfinet).(*layers.Profinet)
+	details := otfields.New(o.payload)
+	r.Decoded = details.Details()
 	r.FrameID, r.FrameType, r.FrameTypeName = int32(v.FrameID), v.FrameID.Class().String(), v.FrameID.Name()
 	if v.FrameID.Class() == layers.ProfinetFrameClassFragment {
+		details.Add("Fragment", v)
 		key := fmt.Sprintf("%s/%04x", route, uint16(v.FrameID))
 		s := o.pn[key]
 		if s == nil {
@@ -130,6 +137,12 @@ func (o *industrialCapture) profinet(p gopacket.Packet, ctx *types.PacketContext
 		return r
 	}
 	r.CycleCounter, r.DataStatus, r.TransferStatus = int32(v.CycleCounter), int32(v.DataStatus), int32(v.TransferStatus)
+	details.Add("PROFINET", v)
+	for _, layer := range p.Layers() {
+		if layer.LayerType() != layers.LayerTypeProfinet && strings.HasPrefix(strings.ToLower(layer.LayerType().String()), "profinet") {
+			details.Add(layer.LayerType().String(), layer)
+		}
+	}
 	r.IODataLength = int32(len(v.IOData))
 	if d, ok := p.Layer(layers.LayerTypeProfinetDCP).(*layers.ProfinetDCP); ok {
 		r.ServiceID, r.ServiceName = int32(d.ServiceID), d.ServiceID.String()
@@ -179,7 +192,10 @@ func pnBlock(r *types.PROFINET, b *layers.ProfinetBlock) {
 }
 
 func (o *industrialCapture) ethercat(v *layers.EtherCAT, ctx *types.PacketContext, at int64) *types.EtherCAT {
+	details := otfields.New(o.payload)
+	details.Add("EtherCAT", v)
 	r := &types.EtherCAT{Timestamp: at, Context: ctx, FrameType: v.Type.String(), Length: uint32(v.Length)}
+	r.Decoded = details.Details()
 	if v.Mailbox != nil {
 		r.Mailboxes = append(r.Mailboxes, &types.MailboxTransfer{Protocol: v.Mailbox.Type.String(), Status: "observed", FirstTimestamp: at})
 	}
@@ -212,6 +228,7 @@ func (o *industrialCapture) ethercat(v *layers.EtherCAT, ctx *types.PacketContex
 		t, status := s.join.Feed(d)
 		m.Status = strings.ToLower(status.String())
 		if t != nil {
+			details.Add(fmt.Sprintf("Transfers[%d]", i), t)
 			m.Kind = t.Kind.String()
 			m.Length = uint32(len(t.Data))
 			m.Index, m.SubIndex = uint32(t.Index), uint32(t.SubIndex)

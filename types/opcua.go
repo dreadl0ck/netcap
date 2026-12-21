@@ -95,12 +95,12 @@ var fieldsOPCUA = []string{
 
 // CSVHeader returns the CSV header for the audit record.
 func (o *OPCUA) CSVHeader() []string {
-	return filter(fieldsOPCUA)
+	return otColumns(fieldsOPCUA)
 }
 
 // CSVRecord returns the CSV record for the audit record.
 func (o *OPCUA) CSVRecord() []string {
-	return filter(o.csvValues())
+	return otCommunityRow(o.csvValues(), o.Decoded)
 }
 
 func (o *OPCUA) csvValues() []string {
@@ -222,6 +222,7 @@ func (o *OPCUA) Encode() []string {
 		opcuaEncoder.Bool(o.IsSecurityRelevant),
 		opcuaEncoder.Bool(o.IsCriticalOperation),
 		opcuaEncoder.String("Assembly", o.Assembly.GetStatus()),
+		formatInt(len(o.Decoded.GetFields())),
 		opcuaEncoder.String("CommunityID", o.CommunityID),
 	})
 }

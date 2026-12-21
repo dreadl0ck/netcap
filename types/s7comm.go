@@ -129,12 +129,12 @@ var fieldsS7Comm = []string{
 
 // CSVHeader returns the CSV header for the audit record.
 func (s *S7Comm) CSVHeader() []string {
-	return filter(fieldsS7Comm)
+	return otColumns(fieldsS7Comm)
 }
 
 // CSVRecord returns the CSV record for the audit record.
 func (s *S7Comm) CSVRecord() []string {
-	return filter(s.csvValues())
+	return otCommunityRow(s.csvValues(), s.Decoded)
 }
 
 func (s *S7Comm) csvValues() []string {
@@ -290,6 +290,7 @@ func (s *S7Comm) Encode() []string {
 		s7commEncoder.String(fieldS7CommS7PlusOpcodeName, s.S7PlusOpcodeName),
 		s7commEncoder.Int32(fieldS7CommS7PlusFunction, s.S7PlusFunction),
 		s7commEncoder.String("Assembly", s.Assembly.GetStatus()), s7commEncoder.Uint32("SZLID", s.SZLID), s7commEncoder.Uint32("SZLIndex", s.SZLIndex), s7commEncoder.Uint32("SZLRecords", s.SZLRecords),
+		formatInt(len(s.Decoded.GetFields())),
 		s7commEncoder.String("CommunityID", s.CommunityID),
 	})
 }

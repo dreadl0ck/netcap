@@ -2,6 +2,7 @@ package modbus
 
 import (
 	"bytes"
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 
 	"github.com/gopacket/gopacket/layers"
 
@@ -27,6 +28,7 @@ func (ids *deviceIDs) observe(r *types.Modbus, wire []byte) {
 		return
 	}
 	r.FunctionName = p.Function.String()
+	r.Decoded = otfields.Project("Modbus", p)
 	if p.Exception {
 		r.ExceptionName = p.ExceptionCode.String()
 		return

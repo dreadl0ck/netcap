@@ -125,12 +125,12 @@ var fieldsPROFINET = []string{
 
 // CSVHeader returns the CSV header for the audit record.
 func (p *PROFINET) CSVHeader() []string {
-	return filter(fieldsPROFINET)
+	return otColumns(fieldsPROFINET)
 }
 
 // CSVRecord returns the CSV record for the audit record.
 func (p *PROFINET) CSVRecord() []string {
-	return filter(p.csvValues())
+	return otCommunityRow(p.csvValues(), p.Decoded)
 }
 
 func (p *PROFINET) csvValues() []string {
@@ -288,6 +288,7 @@ func (p *PROFINET) Encode() []string {
 		profinetEncoder.Bool(p.IsAlarm),
 		profinetEncoder.Bool(p.IsDiagnostic),
 		profinetEncoder.String("Assembly", p.Assembly.GetStatus()), profinetEncoder.String("Context", p.Context.GetNetworkScope()),
+		formatInt(len(p.Decoded.GetFields())),
 		profinetEncoder.String("CommunityID", p.CommunityID),
 	})
 }

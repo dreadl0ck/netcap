@@ -7,10 +7,11 @@ import (
 
 type TSDU struct {
 	Frame
-	Type     gopacket.LayerType
-	Carrier  layers.COTP
-	WireSize int
-	Pieces   uint32
+	Type      gopacket.LayerType
+	Carrier   layers.COTP
+	Transport layers.TPKT
+	WireSize  int
+	Pieces    uint32
 }
 type ISO struct {
 	a      layers.COTPAssembler
@@ -32,6 +33,7 @@ func (s *ISO) Feed(f Frame) (TSDU, error) {
 		return out, err
 	}
 	out.Carrier = c
+	out.Transport = t
 	if s.a.Pending() == 0 {
 		s.first = f.At
 		s.pieces = 0

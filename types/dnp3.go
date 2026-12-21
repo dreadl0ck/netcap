@@ -144,6 +144,7 @@ var fieldsDNP3 = []string{
 	fieldDNP3SelectTimestamp,
 	fieldDNP3OperateLatency,
 	"Assembly", "ApplicationFragments", "DecodedPoints",
+	"Decoded",
 }
 
 // CSVHeader returns the CSV header for the audit record.
@@ -210,6 +211,7 @@ func (d *DNP3) CSVRecord() []string {
 		formatInt64(d.SelectTimestamp),
 		formatInt64(d.OperateLatency),
 		dnp3JSONCell(d.Assembly), formatUint32(d.ApplicationFragments), dnp3JSONCell(d.DecodedPoints),
+		otJSONField(d.Decoded),
 	})
 }
 
@@ -327,6 +329,7 @@ func (d *DNP3) Encode() []string {
 		dnp3Encoder.Int64(fieldDNP3SelectTimestamp, d.SelectTimestamp),
 		dnp3Encoder.Int64(fieldDNP3OperateLatency, d.OperateLatency),
 		dnp3Encoder.String("Assembly", d.Assembly.GetStatus()), dnp3Encoder.Uint32("ApplicationFragments", d.ApplicationFragments), dnp3Encoder.Uint32("DecodedPoints", uint32(len(d.DecodedPoints))),
+		formatInt(len(d.Decoded.GetFields())),
 	})
 }
 

@@ -1,6 +1,7 @@
 package s7comm
 
 import (
+	"github.com/dreadl0ck/netcap/internal/decoder/otfields"
 	"slices"
 	"sync/atomic"
 
@@ -72,6 +73,10 @@ func (s *Assembly) Reset(c *core.ConversationInfo, f otframe.Frame, reason strin
 }
 func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bool) {
 	r := &types.S7Comm{TPKTVersion: 3, TPKTLength: int32(u.WireSize), COTPLength: int32(u.Carrier.Length), COTPPDUType: int32(u.Carrier.Type), COTPPDUTypeName: getCOTPPDUTypeName(int(u.Carrier.Type)), COTPLastDataUnit: u.Carrier.EOT, COTPTPDUNumber: int32(u.Carrier.TPDUNumber), Assembly: &types.OTAssembly{Status: "complete", FirstTimestamp: u.At, Pieces: u.Pieces}}
+	details := otfields.Capture()
+	details.Add("TPKT", u.Transport)
+	details.Add("COTP", u.Carrier)
+	r.Decoded = details.Details()
 	switch u.Type {
 	case gopacket.LayerTypeZero:
 	case layers.LayerTypeS7Comm:
@@ -81,6 +86,7 @@ func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bo
 			break
 		}
 		reader := s7commReader{}
+		details.Add("S7", &p)
 		reader.parseS7Comm(r, u.Data)
 		if p.Userdata != nil {
 			v := p.Userdata
@@ -123,6 +129,7 @@ func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bo
 			default:
 				delete(s.first, k)
 				if joined.Fragments > 0 {
+					details.Add("Userdata", joined)
 					r.Assembly.Pieces = uint32(joined.Fragments)
 				}
 				if joined.DecodeErr != nil {
@@ -146,6 +153,7 @@ func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bo
 			break
 		}
 		r.MessageType = int32(p.Version)
+		details.Add("S7Plus", &p)
 		if p.Version == layers.S7CommPlusKeepAlive {
 			// An independent event does not finish or retimestamp an open PDU.
 			r.MessageTypeName = "S7Comm Plus system event"
@@ -171,6 +179,10 @@ func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bo
 		default:
 			r.Assembly.Pieces = uint32(joined.Frames)
 			if joined.HasDataHeader {
+				details.Add("PDU", joined)
+				body, decodeErr := joined.DecodeBody()
+				details.Add("Body", body)
+				details.Add("BodyError", decodeErr)
 				r.S7PlusOpcode = int32(joined.Opcode)
 				r.S7PlusOpcodeName = joined.Opcode.String()
 				r.S7PlusFunction = int32(joined.Function)
