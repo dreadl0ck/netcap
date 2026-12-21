@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestServiceCaptureLifecycle(t *testing.T) {
 	}
 	temp := t.TempDir()
 	binary := filepath.Join(temp, "net")
-	build := exec.Command("go", "build", "-tags=nodpi", "-o", binary, "./cmd/net/")
+	build := exec.Command("go", "build", "-tags=nodpi,noyara,nomagika", "-o", binary, "./cmd/net/")
 	build.Dir = root
 	build.Env = append(os.Environ(), "GOWORK=off")
 	if output, err := build.CombinedOutput(); err != nil {
@@ -55,6 +56,7 @@ func TestServiceCaptureLifecycle(t *testing.T) {
 		"--workers", "2",
 	)
 	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "NC_CONFIG_ROOT="+filepath.Join(temp, "config"))
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	if err := cmd.Start(); err != nil {
@@ -83,12 +85,17 @@ func TestServiceCaptureLifecycle(t *testing.T) {
 	baseline := serviceLeakProfile(t, profileURL)
 	t.Logf("service goroutine leak baseline: %d", baseline.count)
 
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 5 * time.Second}
 	sessionIDs := make([]string, 0, 5)
 	for i := range 5 {
 		pcapPath := filepath.Join(temp, fmt.Sprintf("input-%d.pcap", i))
 		writeTestPCAP(t, pcapPath, i)
-		sessionID := uploadPCAP(t, baseURL+"/api/upload", pcapPath)
-		waitForCompletion(t, baseURL+"/api/progress/"+sessionID, sessionID, logFile.Name())
+		sessionID := uploadPCAP(t, client, baseURL+"/api/upload", pcapPath)
+		waitForCompletion(t, client, baseURL+"/api/progress/"+sessionID, sessionID, logFile.Name())
 		assertAuditOutput(t, filepath.Join(dataDir, "results", sessionID))
 		waitForRules(t, sessionID, logFile.Name())
 		profile := serviceLeakProfile(t, profileURL)
@@ -101,7 +108,8 @@ func TestServiceCaptureLifecycle(t *testing.T) {
 	if sessionIDs[0] == sessionIDs[1] {
 		t.Fatalf("repeated uploads returned the same session ID %q", sessionIDs[0])
 	}
-	assertCompletedSessions(t, baseURL+"/api/try/sessions", sessionIDs)
+	assertCompletedSessions(t, client, baseURL+"/api/try/sessions", sessionIDs)
+	assertPrivateProgress(t, baseURL+"/api/progress/"+sessionIDs[0])
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatalf("signal service: %v", err)
@@ -229,7 +237,7 @@ func waitForService(t *testing.T, url string, exited <-chan struct{}, logPath st
 	t.Fatalf("service did not become healthy\n%s", readLog(logPath))
 }
 
-func uploadPCAP(t *testing.T, url, path string) string {
+func uploadPCAP(t *testing.T, client *http.Client, url, path string) string {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
@@ -256,7 +264,7 @@ func uploadPCAP(t *testing.T, url, path string) string {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,22 +289,23 @@ func uploadPCAP(t *testing.T, url, path string) string {
 	return result.SessionID
 }
 
-func waitForCompletion(t *testing.T, url, sessionID, logPath string) {
+func waitForCompletion(t *testing.T, client *http.Client, url, sessionID, logPath string) {
 	t.Helper()
-	client := &http.Client{Timeout: 5 * time.Second}
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err := client.Get(url)
 		if err == nil {
 			var progress struct {
+				SessionID       string  `json:"sessionId"`
 				Status          string  `json:"status"`
 				ProgressPercent float64 `json:"progressPercent"`
 				ErrorMessage    string  `json:"errorMessage"`
 			}
-			decodeErr := json.NewDecoder(resp.Body).Decode(&progress)
-			_ = resp.Body.Close()
-			if decodeErr != nil {
-				t.Fatal(decodeErr)
+			if err := decodeServiceJSON(resp, &progress); err != nil {
+				t.Fatalf("poll session %s: %v\n%s", sessionID, err, readLog(logPath))
+			}
+			if progress.SessionID != sessionID {
+				t.Fatalf("progress for %q, want %q", progress.SessionID, sessionID)
 			}
 			switch progress.Status {
 			case "completed":
@@ -340,13 +349,12 @@ func assertAuditOutput(t *testing.T, dir string) {
 	}
 }
 
-func assertCompletedSessions(t *testing.T, url string, want []string) {
+func assertCompletedSessions(t *testing.T, client *http.Client, url string, want []string) {
 	t.Helper()
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(url)
+	resp, err := client.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
 	var result struct {
 		Sessions []struct {
 			SessionID    string `json:"sessionId"`
@@ -354,8 +362,8 @@ func assertCompletedSessions(t *testing.T, url string, want []string) {
 			ResultsReady bool   `json:"resultsReady"`
 		} `json:"sessions"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatal(err)
+	if err := decodeServiceJSON(resp, &result); err != nil {
+		t.Fatalf("list sessions: %v", err)
 	}
 	byID := make(map[string]struct {
 		Status       string
@@ -372,6 +380,30 @@ func assertCompletedSessions(t *testing.T, url string, want []string) {
 		if !ok || session.Status != "completed" || !session.ResultsReady {
 			t.Errorf("session %s = %+v, found=%t", id, session, ok)
 		}
+	}
+}
+
+func decodeServiceJSON(resp *http.Response, dst any) error {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if err != nil {
+			return fmt.Errorf("HTTP %s: read response: %w", resp.Status, err)
+		}
+		return fmt.Errorf("HTTP %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+func assertPrivateProgress(t *testing.T, url string) {
+	t.Helper()
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("progress without visitor cookie: HTTP %s, want 404", resp.Status)
 	}
 }
 

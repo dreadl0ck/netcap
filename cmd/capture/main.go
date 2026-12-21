@@ -1142,11 +1142,6 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 
 	// collect traffic live from named interface
 	if live {
-		if firewallObserver != nil {
-			if err := firewallaudit.Prepare(coll); err != nil {
-				return err
-			}
-		}
 		// Create a cancellable context for live capture
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -1456,12 +1451,6 @@ func RunWithContext(ctx context.Context, c *cli.Command) (runErr error) {
 				continue
 			}
 			return fmt.Errorf("input %s is a directory", inputFile)
-		}
-
-		if firewallObserver != nil {
-			if err := firewallaudit.Prepare(coll); err != nil {
-				return err
-			}
 		}
 
 		if flagBPF != "" {

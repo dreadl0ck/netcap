@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,5 +193,39 @@ func TestGroupedSearchFindsHiddenMembersAndMemberPagesAreComplete(t *testing.T) 
 	}
 	if len(seen) != 31 {
 		t.Fatal("member pages lost alerts", len(seen))
+	}
+}
+
+func TestGroupedMCPAlertsKeepExactTotalsBeyondBrowserLimit(t *testing.T) {
+	dir := t.TempDir()
+	const unique = maxGroupUniqueValues + 20
+	rows := make([]proto.Message, 0, unique+1)
+	// The first ten in lexical order arrive after the browser's cap.
+	for i := unique; i >= 1; i-- {
+		rows = append(rows, &types.Alert{RuleName: "large", Severity: "info", SrcIP: fmt.Sprintf("2001:db8::%04x", i)})
+	}
+	rows = append(rows, rows[len(rows)-1]) // repeated address, distinct alert occurrence
+	writeTimelineAuditFile(t, dir, "Alert", types.Type_NC_Alert, rows)
+	s := &Server{outDir: dir}
+	w := httptest.NewRecorder()
+	s.handleGroupedAlerts(w, httptest.NewRequest("GET", "/api/alerts/grouped?mcpPage=true", nil))
+	var page struct {
+		Groups []struct {
+			Count                 int
+			UniqueSrcIPsTotal     int
+			UniqueSrcIPs          []string
+			UniqueValuesTruncated bool
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Groups) != 1 {
+		t.Fatalf("expected one group: %d %s (%v)", w.Code, w.Body, err)
+	}
+	want := make([]string, 10)
+	for i := range want {
+		want[i] = fmt.Sprintf("2001:db8::%04x", i+1)
+	}
+	group := page.Groups[0]
+	if group.Count != unique+1 || group.UniqueSrcIPsTotal != unique || group.UniqueValuesTruncated || !slices.Equal(group.UniqueSrcIPs, want) {
+		t.Fatalf("expected %d unique sources and preview %v, got %+v", unique, want, group)
 	}
 }

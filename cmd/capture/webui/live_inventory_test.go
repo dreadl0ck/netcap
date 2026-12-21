@@ -13,6 +13,7 @@ import (
 )
 
 func TestLiveConnectionInventoryRefreshesWithoutLosingEvidenceSnapshots(t *testing.T) {
+	useLiveCommits(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Connection", Type: types.Type_NC_Connection, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_Connection); err != nil {
@@ -50,6 +51,7 @@ func TestLiveConnectionInventoryRefreshesWithoutLosingEvidenceSnapshots(t *testi
 }
 
 func TestLiveHostInventoryKeepsLatestSnapshot(t *testing.T) {
+	useLiveCommits(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Host", Type: types.Type_NC_Host, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_Host); err != nil {

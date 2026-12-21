@@ -109,7 +109,7 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 	sipaudit.Media.Reset()
 
 	active, err := decoderutils.SelectDecoders(defaultGoPacketDecoders, c.IncludeDecoders, c.ExcludeDecoders, func(d *GoPacketDecoder) string {
-		return d.Layer.String()
+		return d.selectionName()
 	}, ErrInvalidDecoder)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 
 			// hookup writer - use shared writer to handle the case where
 			// the same decoder type is also registered as a stream decoder
-			dec.writer = netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
+			dec.SetWriter(netio.GetSharedAuditRecordWriter(&netio.WriterConfig{
 				UnixSocket: c.UnixSocket,
 				CSV:        c.CSV,
 				Encode:     c.Encode,
@@ -161,7 +161,7 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 				CompressionLevel:     c.CompressionLevel,
 				PerfTracker:          c.PerfTracker,
 				LabelManager:         c.LabelManager,
-			})
+			}))
 
 			// write netcap header
 			errInit := dec.writer.WriteHeader(dec.Type)
@@ -191,6 +191,8 @@ func InitGoPacketDecoders(c *config.Config) (decoders map[gopacket.LayerType][]*
 // Names that differ from the record type must be listed in internal/auditname.
 func (dec *GoPacketDecoder) AuditFileBase() string {
 	switch dec.Type {
+	case types.Type_NC_PTPv2, types.Type_NC_SampledValues:
+		return dec.selectionName()
 	case types.Type_NC_OSPFv2:
 		return "OSPFv2"
 	case types.Type_NC_OSPFv3:
@@ -199,6 +201,16 @@ func (dec *GoPacketDecoder) AuditFileBase() string {
 		return "ENIP"
 	case types.Type_NC_GTP:
 		return "GTP"
+	}
+	return dec.Layer.String()
+}
+
+func (dec *GoPacketDecoder) selectionName() string {
+	switch dec.Type {
+	case types.Type_NC_PTPv2:
+		return "PTPv2"
+	case types.Type_NC_SampledValues:
+		return "SampledValues"
 	}
 	return dec.Layer.String()
 }
@@ -245,6 +257,16 @@ func (dec *GoPacketDecoder) Decode(ctx *types.PacketContext, p gopacket.Packet, 
 		}
 
 		if ctx != nil {
+			switch dec.Type {
+			case types.Type_NC_PTPv2, types.Type_NC_GOOSE, types.Type_NC_SampledValues, types.Type_NC_OPCUAPubSub:
+				// These records can travel directly over Ethernet, with no IP endpoints.
+				v := *ctx
+				if link := p.LinkLayer(); link != nil {
+					flow := link.LinkFlow()
+					v.SrcMAC, v.DstMAC = flow.Src().String(), flow.Dst().String()
+				}
+				ctx = &v
+			}
 			types.AttachProtocolEvidence(record, ctx.Evidence)
 			// assert to audit record
 			if auditRecord, ok := record.(types.AuditRecord); ok {

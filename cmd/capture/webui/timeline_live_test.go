@@ -12,6 +12,7 @@ import (
 // A growing live directory indexes its committed prefix; a newer commit is a
 // new generation on the next request, never an indexing error.
 func TestTimelineIndexesGrowingLiveOutput(t *testing.T) {
+	useLiveCommits(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "DNS", Type: types.Type_NC_DNS, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_DNS); err != nil {

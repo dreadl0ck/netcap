@@ -9,7 +9,14 @@ import (
 	"github.com/dreadl0ck/netcap/types"
 )
 
+func useLiveCommits(t *testing.T) {
+	previous := netio.CommitInterval()
+	t.Cleanup(func() { netio.SetCommitInterval(previous) })
+	netio.SetCommitInterval(0)
+}
+
 func TestLiveAuditReaderPinsCommittedPrefix(t *testing.T) {
+	useLiveCommits(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "DNS", Type: types.Type_NC_DNS, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_DNS); err != nil {
