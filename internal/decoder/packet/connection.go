@@ -43,6 +43,7 @@ import (
 	decoderutils "github.com/dreadl0ck/netcap/internal/decoder/utils"
 	"github.com/dreadl0ck/netcap/internal/dnsaudit"
 	"github.com/dreadl0ck/netcap/internal/dnscontext"
+	"github.com/dreadl0ck/netcap/internal/dnsquery"
 	"github.com/dreadl0ck/netcap/internal/dpi"
 	"github.com/dreadl0ck/netcap/internal/resolvers"
 	"github.com/dreadl0ck/netcap/internal/utils"
@@ -155,6 +156,9 @@ type connection struct {
 
 	// ics holds causal ICS/OT framing and counters for Connection snapshots.
 	ics *icsTracker
+
+	// dnsQuery holds causal DNS lexical state for opt-in v0.9 Connection context.
+	dnsQuery *dnsquery.FlowState
 }
 
 // atomicConnMap contains all connections and provides synchronized access.
@@ -205,6 +209,7 @@ func ResetConnections() {
 	conns.Unlock()
 	storedDirty = nil
 	resetCausalDevices()
+	resetV09Context()
 	initialSnapshots.Lock()
 	initialSnapshots.pending, initialSnapshots.index = nil, nil
 	initialSnapshots.Unlock()
@@ -276,6 +281,7 @@ func queueInitialSnapshot(c *connection) {
 	}
 	finishObservation(c, false)
 	calculateJA4L(c)
+	stampV09At(c.Connection, c.clientIP, c.startedAt, activityOrdinal(c), c.dnsQuery)
 	s := initialSnapshot{record: proto.Clone(c.Connection).(*types.Connection), clientIP: c.clientIP, clientPort: c.clientPort, sni: c.sni,
 		pktsC2S: c.packetsClientToServer, pktsS2C: c.packetsServerToClient, at: c.startedAt, generation: c.generation, timestamps: true}
 	if len(c.applications) > 0 {
@@ -316,6 +322,7 @@ func writeInitialSnapshots(decoder *Decoder) (int64, error) {
 		mark := initialCheckpoint(decoder, s)
 		s.record.Checkpoint = mark
 		stampConnectionRow(s.record, s.at)
+		stampV09At(s.record, s.clientIP, s.at, s.ordinal, nil)
 		// Counts read at this boundary describe the first packet only while the
 		// connection is unchanged; a superseded initial row carries none.
 		if !s.changed && decoder.ReadProtocolCounts != nil {
@@ -439,6 +446,7 @@ func handlePacket(p gopacket.Packet) proto.Message {
 	conns.operations.RLock()
 	defer conns.operations.RUnlock()
 	observeCausalDevice(p)
+	observeV09Packet(p)
 
 	// assemble connectionID
 	connID := connectionID{}
@@ -590,6 +598,7 @@ func updateConnection(conn *connection, p gopacket.Packet, ll gopacket.LinkLayer
 	conn.AppPayloadSize = connectionLegacyCounter(conn.AppPayloadSize64, conn.Connection)
 	trackTCPStats(conn, p)
 	trackICS(conn, p)
+	trackV09Connection(conn, p)
 	conn.TotalSize64 += wireBytes
 	conn.TotalSize = connectionLegacyCounter(conn.TotalSize64, conn.Connection)
 
@@ -719,6 +728,8 @@ func makeConnection(p gopacket.Packet, connID connectionID, ll gopacket.LinkLaye
 	trackTCPStats(newConn, p)
 	trackObservation(newConn, p, newConn.startedAt, true)
 	trackICS(newConn, p)
+	trackV09Connection(newConn, p)
+	noteV09Start(newConn, p)
 	if _, ok := apps["TOR"]; ok {
 		seedConnectionTor(newConn)
 	}
@@ -1146,5 +1157,6 @@ func writeConnectionRecord(decoder *Decoder, conn *connection, final bool) error
 	}
 	stampConnectionRow(conn.Connection, packetNS)
 	refreshDNSContext(conn.Connection, conn.clientIP, decoder)
+	stampV09Context(conn.Connection, conn.clientIP, decoder, conn.dnsQuery)
 	return decoder.writeConn(conn.Connection, conn.clientIP, conn.clientPort, conn.applications, conn.packetsClientToServer, conn.packetsServerToClient, conn.sni)
 }

@@ -142,5 +142,8 @@ func numericalConnection(c *types.Connection, key []byte) *types.Connection {
 		StreamingTLS:                c.StreamingTLS,
 		StreamingHTTP:               c.StreamingHTTP,
 		ICS:                         c.ICS,
+		L2Context:                   c.L2Context,
+		DNSQuery:                    c.DNSQuery,
+		PeerHistory:                 c.PeerHistory,
 	}
 }

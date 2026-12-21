@@ -280,6 +280,8 @@ func (c *Collector) initialize(producer bool) (err error) {
 		c.dnsContext = nil
 	}
 	packet.SetDNSContextTracker(c.dnsContext)
+	v09 := c.config.DecoderConfig != nil && c.config.DecoderConfig.ConnectionV09Context
+	packet.SetV09Context(v09)
 	c.netcapLog.Println("initializing decoders... ")
 
 	if c.config.DecoderConfig.ExportMetrics {

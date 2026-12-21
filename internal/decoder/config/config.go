@@ -379,6 +379,10 @@ type Config struct {
 	// ConnectionStatistics adds bounded streaming statistics to Connection records.
 	ConnectionStatistics bool
 
+	// ConnectionV09Context attaches causal L2, DNS lexical and peer-history
+	// summaries to Connection snapshots. Off by default so v0.8 records stay unchanged.
+	ConnectionV09Context bool
+
 	// ObservationProfile "numerical" restricts output to allowlisted Connection
 	// fields with pseudonyms keyed by PseudonymKey, which is never written.
 	ObservationProfile string

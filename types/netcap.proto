@@ -650,6 +650,82 @@ message Connection {
   // Causal ICS/OT summaries observed so far. Nested protocol messages leave
   // room for IEC-104, ENIP and S7 without taking another Connection tag.
   ConnectionICS ICS = 95;
+  // Opt-in v0.9 ML context. Absent unless -connection-v09-context is set, so
+  // v0.8 Connection consumers keep the previous field set.
+  ConnectionL2Context L2Context = 96;       // Causal L2/ARP host and window signals.
+  ConnectionDNSQuery DNSQuery = 97;         // Causal DNS query-name lexical signals on this flow.
+  ConnectionPeerHistory PeerHistory = 98;   // Causal peer/service history at this snapshot.
+}
+
+// Causal L2/ARP signals for a Connection snapshot. Counts use packets admitted
+// at or before the snapshot clock. Missing Ethernet/ARP evidence stays zero.
+message ConnectionL2Context {
+  uint32 SrcARP300s = 1;              // ARP packets naming the source IP in the 300 s window.
+  uint32 DstARP300s = 2;              // ARP packets naming the destination IP in the 300 s window.
+  uint32 SrcGratuitousARP300s = 3;    // Gratuitous ARP from the source IP in the 300 s window.
+  uint32 DstGratuitousARP300s = 4;    // Gratuitous ARP from the destination IP in the 300 s window.
+  uint32 SrcMACsPerIP = 5;            // Distinct MACs bound to the source IP at or before this snapshot.
+  uint32 DstMACsPerIP = 6;            // Distinct MACs bound to the destination IP at or before this snapshot.
+  uint32 SrcIPsPerMAC = 7;            // Distinct IPs bound to the source MAC at or before this snapshot.
+  uint32 DstIPsPerMAC = 8;            // Distinct IPs bound to the destination MAC at or before this snapshot.
+  uint32 SrcMACChurn300s = 9;         // Source-IP MAC mapping changes in the 300 s window.
+  uint32 DstMACChurn300s = 10;        // Destination-IP MAC mapping changes in the 300 s window.
+  uint32 Broadcast300s = 11;          // Ethernet broadcast frames in the local 300 s window.
+  double BroadcastRate = 12;          // Broadcast frames per second over the observed window span.
+  uint32 ARPReply300s = 13;           // ARP replies in the local 300 s window.
+  uint32 UnsolicitedARP300s = 14;     // Gratuitous or unsolicited ARP replies in the 300 s window.
+  bool SrcMACMismatch = 15;           // Connection source MAC disagrees with the latest ARP binding.
+  bool Incomplete = 16;               // L2 tracker dropped events after hitting its bound.
+}
+
+// Causal DNS query-name lexical and structural signals for this flow.
+// Present is false on non-DNS observations; ratio fields are then unused.
+message ConnectionDNSQuery {
+  bool Present = 1;
+  double QNameEntropy = 2;            // Shannon entropy of the latest query name.
+  double SubdomainEntropy = 3;        // Shannon entropy of labels left of the base domain.
+  uint32 MaxLabelLen = 4;
+  double MeanLabelLen = 5;
+  uint32 LabelCount = 6;              // Subdomain depth of the latest query name.
+  double DigitRatio = 7;
+  double HexRatio = 8;
+  double UpperRatio = 9;
+  double ConsonantRatio = 10;
+  uint32 UniqueQNames = 11;
+  uint32 UniqueSubdomains = 12;
+  double SubdomainRatio = 13;         // Unique subdomains / queries on this flow.
+  uint32 HostUniqueSubdomains300s = 14; // Causal unique subdomains for the source host and base domain.
+  bool TXT = 15;
+  bool NULL = 16;
+  bool CNAME = 17;
+  bool ANY = 18;
+  double NXDomainRate = 19;
+  double QueryLenMean = 20;
+  double LenAsymmetry = 21;           // (response bytes - query bytes) / (response + query); 0 if no bytes.
+  uint32 QueryCount = 22;
+  uint32 ResponseCount = 23;
+}
+
+// Causal peer and service history using only starts at or before this snapshot.
+message ConnectionPeerHistory {
+  bool SrcUnseen = 1;                 // Source host had no earlier connection start in this capture.
+  bool PairUnseen = 2;                // (SrcIP, DstIP) pair is new at this observation start.
+  bool ServiceUnseen = 3;             // (SrcIP, DstIP, DstPort) service is new at this observation start.
+  bool SNIUnseen = 4;                 // (SrcIP, SNI) is new; false when SNI is absent.
+  uint32 BeaconCount = 5;             // Starts from SrcIP to (DstIP, DstPort) at or before this snapshot.
+  double BeaconIATMeanNS = 6;         // Mean inter-arrival of those starts; 0 when fewer than 2 starts.
+  double BeaconIATCV = 7;             // Coefficient of variation of those IATs; NaN when fewer than 2 IATs.
+  double SNIIATCV = 8;                // IAT CV of starts from SrcIP to the same SNI; NaN when unavailable.
+  uint32 SrcFanout300s = 9;           // Distinct destination IPs contacted by SrcIP in 300 s.
+  uint32 DstFanin300s = 10;           // Distinct source IPs contacting DstIP in 300 s.
+  uint32 SrcPortDiv300s = 11;         // Distinct destination ports used by SrcIP in 300 s.
+  uint32 SrcProtoDiv300s = 12;        // Distinct transport protocols used by SrcIP in 300 s.
+  uint32 SrcStarts300s = 13;
+  uint32 DstStarts300s = 14;
+  uint32 PairStarts300s = 15;
+  uint32 ServiceStarts300s = 16;
+  double SrcNewPeerRatio = 17;        // Unseen destination IPs / starts for SrcIP in 300 s.
+  bool Incomplete = 18;
 }
 
 // Compact ML-ready DNS context observed at or before this Connection snapshot.
