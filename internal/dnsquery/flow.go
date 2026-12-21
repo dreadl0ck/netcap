@@ -1,9 +1,5 @@
 package dnsquery
 
-import (
-	"sync"
-)
-
 const (
 	WindowNS  int64 = 300e9
 	MaxEvents       = 65536
@@ -144,65 +140,4 @@ func (s *FlowState) Snapshot() Summary {
 		out.NXDomainRate = float64(s.NXDomain) / float64(s.ResponseCount)
 	}
 	return out
-}
-
-type hostEvent struct {
-	at        int64
-	ordinal   uint64
-	scope     string
-	host      string
-	base      string
-	subdomain string
-}
-
-// HostTracker counts causal unique subdomains per source host and base domain.
-type HostTracker struct {
-	mu         sync.Mutex
-	events     []hostEvent
-	limit      int
-	incomplete bool
-}
-
-func NewHostTracker() *HostTracker {
-	return &HostTracker{limit: MaxEvents}
-}
-
-func (t *HostTracker) Observe(scope, host, name string, at int64, ordinal uint64) {
-	if t == nil || host == "" {
-		return
-	}
-	lex := AnalyzeName(name)
-	if lex.Subdomain == "" || lex.BaseDomain == "" {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(t.events) >= t.limit {
-		t.events = append([]hostEvent(nil), t.events[1:]...)
-		t.incomplete = true
-	}
-	t.events = append(t.events, hostEvent{at: at, ordinal: ordinal, scope: scope, host: host, base: lex.BaseDomain, subdomain: lex.Subdomain})
-}
-
-func (t *HostTracker) UniqueSubdomains(scope, host, base string, at int64, ordinal uint64) uint32 {
-	if t == nil || host == "" || base == "" {
-		return 0
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	seen := map[string]struct{}{}
-	windowStart := at - WindowNS
-	for _, ev := range t.events {
-		if ev.scope != scope || ev.host != host || ev.base != base {
-			continue
-		}
-		if ev.at > at || ev.at <= windowStart {
-			continue
-		}
-		if ordinal > 0 && ev.ordinal > ordinal {
-			continue
-		}
-		seen[ev.subdomain] = struct{}{}
-	}
-	return uint32(len(seen))
 }
