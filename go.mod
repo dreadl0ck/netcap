@@ -4,9 +4,6 @@ go 1.27.0
 
 toolchain go1.27.5
 
-// v1.8.0 plus live-only Close wakeups; avoids macOS dead-handle pcap_breakloop crashes.
-replace github.com/gopacket/gopacket => github.com/dreadl0ck/gopacket v1.1.16-0.20261124230652-18ed914b14fe
-
 require (
 	github.com/RoaringBitmap/roaring v1.9.4
 	github.com/VirusTotal/yara-x/go v1.22.0 // Paired with scripts/yara-x.env and docker/builders/.
@@ -34,7 +31,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/gogo/protobuf v1.3.2
 	github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50
-	github.com/gopacket/gopacket v1.8.0
+	github.com/gopacket/gopacket v1.8.2-0.20261218013018-791874a6f687 // v1.8.1 plus live-only Close wakeups (#178)
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/klauspost/compress v1.20.3
 	github.com/klauspost/pgzip v1.3.0

@@ -47,10 +47,6 @@ github.com/dlclark/regexp2 v1.11.5 h1:Q/sSnsKerHeCkc/jSTNq1oCm7KiVgUMZRDUoRu0JQZ
 github.com/dlclark/regexp2 v1.11.5/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/dreadl0ck/go-dpi v1.5.0 h1:29lseJhxBT5/5COBGkXzrbWIXWyymtOO7sZ1aA7fazY=
 github.com/dreadl0ck/go-dpi v1.5.0/go.mod h1:HqEJeAzmr5+1I8dQQtb/FK/5tSVNxlROz9dMZFMk5NU=
-github.com/dreadl0ck/gopacket v1.1.16-0.20261108153543-61002f918d93 h1:LaQKg6sbwgHWUOCKX2zFZZqQEmaiAwe2HMVq5kwtAho=
-github.com/dreadl0ck/gopacket v1.1.16-0.20261108153543-61002f918d93/go.mod h1:QKowPlTLrQU2rqV5C5I14Aoaid3l8da3kbddibc/Wgk=
-github.com/dreadl0ck/gopacket v1.1.16-0.20261124230652-18ed914b14fe h1:3UT9xviscdZjcxgeo5dHRKtATFtOohMr0r4uX+O+rEw=
-github.com/dreadl0ck/gopacket v1.1.16-0.20261124230652-18ed914b14fe/go.mod h1:QKowPlTLrQU2rqV5C5I14Aoaid3l8da3kbddibc/Wgk=
 github.com/dreadl0ck/ja4plus v0.1.0 h1:iQbDUTwfESCYcMj0vJmn/Q69XwCdOqJhK353NkfU6Ck=
 github.com/dreadl0ck/ja4plus v0.1.0/go.mod h1:BLVnv+9uNktZihwghNAXwYOLVPRjt5eP4xfVtnfXimk=
 github.com/dreadl0ck/maltego v0.0.3 h1:wRh3u1Sc0rciX80rZE+ncInMpoTLCm78vT9Tns8s25s=
@@ -114,6 +110,8 @@ github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqf
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
+github.com/gopacket/gopacket v1.8.2-0.20261218013018-791874a6f687 h1:d5E4Qs8Kq9umEsCtoZ92N82gcNPT49/XXgxLoijFbb0=
+github.com/gopacket/gopacket v1.8.2-0.20261218013018-791874a6f687/go.mod h1:QKowPlTLrQU2rqV5C5I14Aoaid3l8da3kbddibc/Wgk=
 github.com/gopherjs/gopherjs v1.17.2 h1:fQnZVsXk8uxXIStYb0N4bGk7jeyTalG/wsZjQ25dO0g=
 github.com/gopherjs/gopherjs v1.17.2/go.mod h1:pRRIvn/QzFLrKfvEz3qUuEhtE/zLCWfreZ6J5gM2i+k=
 github.com/gorilla/securecookie v1.1.1/go.mod h1:ra0sb63/xPlUeL+yeDciTfxMRAA+MP+HVt/4epWDjd4=

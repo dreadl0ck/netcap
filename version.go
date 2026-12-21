@@ -8,7 +8,7 @@ var Version = "v0.17.2"
 var Commit = "4b79fe2e647b5f03bc85e30232284941498ec892"
 
 // GopacketVersion is the version of gopacket library used.
-var GopacketVersion = "v1.8.0+v1.1.16-0.20261124230652-18ed914b14fe"
+var GopacketVersion = "v1.8.2-0.20261218013018-791874a6f687"
 
 // BuildIdentity is set with -X by packaged helper builds to
 // BuildIdentityFor(Version, Commit). It survives -trimpath, which drops the

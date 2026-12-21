@@ -4056,10 +4056,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-github.com/dreadl0ck/gopacket v1.1.16-0.20261124230652-18ed914b14fe
+github.com/gopacket/gopacket v1.8.2-0.20261218013018-791874a6f687
 License inventory: BSD-3-Clause
 Used by: darwin-dpi, darwin-nodpi, linux-dpi, linux-dpi-noyara, linux-hyperscan, linux-nodpi, windows-nodpi
-Source: https://pkg.go.dev/github.com/dreadl0ck/gopacket@v1.1.16-0.20261124230652-18ed914b14fe
+Source: https://pkg.go.dev/github.com/gopacket/gopacket@v1.8.2-0.20261218013018-791874a6f687
 
 --- LICENSE ---
 Copyright (c) 2012 Google, Inc. All rights reserved.

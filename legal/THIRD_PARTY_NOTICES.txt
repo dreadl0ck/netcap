@@ -126,12 +126,10 @@ release third-party source archive and is also available from crates.io.
   Source: https://github.com/google/magika/archive/refs/tags/cli/v1.0.2.tar.gz
   License: Apache-2.0, reproduced in THIRD_PARTY_LICENSES.txt
 
-Gopacket maintenance fork
-------------------------
-github.com/gopacket/gopacket v1.8.0 is replaced by github.com/dreadl0ck/gopacket
-at 18ed914b14fe6ad4e2b5ae7229ab6c9016d19c8c (BSD-3-Clause). This uses the
-v1.8.0 baseline plus live-only Close wakeups from upstream PR #178.
-The replacement version and license text are in THIRD_PARTY_LICENSES.txt.
+Gopacket
+--------
+github.com/gopacket/gopacket (BSD-3-Clause) includes the v1.8.1 security
+fixes and live-only Close wakeups from upstream PR #178.
 
 YARA-X native libraries
 ---------------------------

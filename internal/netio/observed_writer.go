@@ -10,6 +10,13 @@ type observedWriter struct {
 
 func (w *observedWriter) Error() error { return WriterError(w.AuditRecordWriter) }
 
+func (w *observedWriter) GetChan() <-chan []byte {
+	if ch, ok := w.AuditRecordWriter.(ChannelAuditRecordWriter); ok {
+		return ch.GetChan()
+	}
+	return nil
+}
+
 func (w *observedWriter) WriteAccounting() (WriteAccounting, bool) {
 	return WriterAccounting(w.AuditRecordWriter)
 }
