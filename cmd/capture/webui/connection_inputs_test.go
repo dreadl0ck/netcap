@@ -58,7 +58,7 @@ func TestLiveCaptureKeepsScheduledBoundaries(t *testing.T) {
 		body := fmt.Sprintf(`{"interface":%q,"durationSeconds":30,"retentionMB":2}`, nic)
 		s.handleOwnedLiveCapture(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/live-capture", strings.NewReader(body)))
 		scheduled := rc.ConnectionSnapshotInterval > 0
-		if len(args) == 0 || slices.Contains(args, "-connection-snapshot-strict=true") != scheduled || slices.Contains(args, "-connection-snapshot-interval=2s") != scheduled {
+		if len(args) == 0 || slices.Contains(args, "-connection-snapshot-strict=true") != scheduled || slices.Contains(args, "-connection-snapshot-interval=2s") != scheduled || slices.Contains(args, "-dns-resolution-context=true") != scheduled {
 			t.Errorf("scheduled %v: %v", scheduled, args)
 		}
 	}

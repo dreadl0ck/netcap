@@ -361,13 +361,15 @@ func (s *Server) startLivePart(request liveCaptureRequest, out, id string, sessi
 	snapshot.Runtime.MaxAggregateStateBytes = liveAggregateStateBytes
 	decoders := s.loadDecoderConfig()
 	snapshot.IncludeDecoders, snapshot.ExcludeDecoders = decoders.IncludeDecoders, decoders.ExcludeDecoders
+	modelInputs := snapshot.liveConnectionArgs()
+	snapshot.DNSContext = snapshot.DNSContext || len(modelInputs) > 0
 	if _, err := s.settingsForJob(&AnalysisJob{settings: snapshot, OutputDir: out}); err != nil {
 		return fail(500, err)
 	}
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
 	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
 	args = append(args, "-live-flush-interval=2s")
-	args = append(args, snapshot.liveConnectionArgs()...)
+	args = append(args, modelInputs...)
 	if snapshot.Runtime.LiveHTTPContext {
 		args = append(args, "-http-exchange-ids=true")
 	}

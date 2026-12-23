@@ -157,9 +157,10 @@ type RuntimeConfig struct {
 	CaptureTimeIdleExpiry      bool
 
 	// What traffic models need in Connection records: snapshots at capture-time
-	// intervals, and the L2, DNS name and peer context. Both apply to live
-	// captures and to RecordConnectionSnapshots. A file analysis keeps one
-	// record per connection, because its readers add them up.
+	// intervals, and the L2, DNS name and peer context. An interval also turns
+	// on DNS resolution context. Both apply to live captures and to
+	// RecordConnectionSnapshots. A file analysis keeps one record per
+	// connection, because its readers add them up.
 	ConnectionSnapshotInterval time.Duration
 	ConnectionV09Context       bool
 
