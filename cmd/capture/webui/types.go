@@ -132,6 +132,7 @@ type AnalysisJob struct {
 	captureLane            captureProcessLane
 	postCapture            func()
 	reproductionSource     reproductionSource
+	timeLimit              time.Duration // for decoding, and again for rules; 0 = none
 	SessionID              string
 	InputFile              string
 	OutputDir              string

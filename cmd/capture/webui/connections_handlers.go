@@ -554,6 +554,9 @@ func findConversationFilePath(outDir, srcIP, srcPort, dstIP, dstPort, protocol s
 
 	// Protocol directory (tcp or udp)
 	protoDir := strings.ToLower(protocol)
+	if protoDir != "tcp" && protoDir != "udp" {
+		return "", nil
+	}
 	protoDirPath := filepath.Join(outDir, protoDir)
 
 	// Check if protocol directory exists
@@ -854,7 +857,11 @@ func findNetworkConversationFilePath(outDir, srcIP, dstIP, protocol string) (str
 	connIdent := utils.CleanIdent(flowIdent)
 
 	// Network conversation directory: network/{protocol}/
-	protoDirPath := filepath.Join(outDir, "network", strings.ToLower(protocol))
+	protoDir := strings.ToLower(protocol)
+	if !filepath.IsLocal(protoDir) || filepath.Base(protoDir) != protoDir {
+		return "", nil
+	}
+	protoDirPath := filepath.Join(outDir, "network", protoDir)
 
 	// Check if protocol directory exists
 	if _, err := os.Stat(protoDirPath); os.IsNotExist(err) {

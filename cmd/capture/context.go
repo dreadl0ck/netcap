@@ -177,6 +177,9 @@ var (
 	flagServicePreloadDir              string
 	flagServiceMaxFileSize             int64
 	flagServiceMaxPerHour              int
+	flagServiceMaxActivePerVisitor     int
+	flagServiceMaxActive               int
+	flagServiceAnalysisTimeout         time.Duration
 	flagServiceExpiry                  int
 	flagServiceCleanup                 int
 	flagServiceMaxStorage              int64
@@ -357,6 +360,9 @@ func setFlagsFromContext(c *cli.Command) {
 	flagServicePreloadDir = c.String("service-preload-dir")
 	flagServiceMaxFileSize = c.Int64("service-max-file-size")
 	flagServiceMaxPerHour = c.Int("service-max-per-hour")
+	flagServiceMaxActivePerVisitor = c.Int("service-max-active-per-visitor")
+	flagServiceMaxActive = c.Int("service-max-active")
+	flagServiceAnalysisTimeout = c.Duration("service-analysis-timeout")
 	flagServiceExpiry = c.Int("service-expiry")
 	flagServiceCleanup = c.Int("service-cleanup")
 	flagServiceMaxStorage = c.Int64("service-max-storage")

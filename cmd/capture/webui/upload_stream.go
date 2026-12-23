@@ -51,9 +51,10 @@ func copyCaptureUpload(ctx context.Context, dst io.Writer, src io.Reader) (int64
 	return n, err
 }
 
-// receiveCaptureUpload spools one bounded file without ParseMultipartForm's RAM budget.
-// The caller owns closing and removing the returned private temporary file.
-func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, limit int64) (file *os.File, header *multipart.FileHeader, err error) {
+// receiveCaptureUpload spools one bounded file into dir (default: the system's temporary
+// directory) without ParseMultipartForm's RAM budget. The caller owns closing and
+// removing the returned private temporary file.
+func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, dir string, limit int64) (file *os.File, header *multipart.FileHeader, err error) {
 	if limit <= 0 || limit > localUploadLimit {
 		limit = localUploadLimit
 	}
@@ -89,7 +90,7 @@ func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, limit int64) (
 		if ext != ".pcap" && ext != ".pcapng" {
 			return file, nil, fmt.Errorf("only .pcap and .pcapng files are allowed")
 		}
-		file, err = os.CreateTemp("", "netcap-upload-*")
+		file, err = os.CreateTemp(dir, "netcap-upload-*")
 		if err != nil {
 			return file, nil, err
 		}

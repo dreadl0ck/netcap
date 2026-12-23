@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import secrets
 import socket
 import struct
 import subprocess
@@ -73,7 +74,8 @@ def qualify(args):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith(('NC_', 'DYLD_', 'PKG_CONFIG'))}
-    env.update(HOME=str(output), NC_CONFIG_ROOT=str(output / 'config'), GOMAXPROCS='2', RAYON_NUM_THREADS='2')
+    env.update(HOME=str(output), NC_CONFIG_ROOT=str(output / 'config'), GOMAXPROCS='2', RAYON_NUM_THREADS='2',
+               NETCAP_MCP_ADMIN_TOKEN=secrets.token_hex(24))
     report = dict(schema='netcap-packaged-client/v1', host=platform.platform(), machine=platform.machine(),
                   binary=str(binary), sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                   state='started', bpf='not-requested', yara='not-requested')
@@ -161,7 +163,10 @@ def qualify(args):
                             raise ValueError('packaged native YARA unavailable')
                     for source, expected in [('rule candidate { condition: true }', 200), ('rule broken { condition: }', 400)]:
                         body = ('--candidate\r\nContent-Disposition: form-data; name="file"; filename="candidate.yar"\r\nContent-Type: text/plain\r\n\r\n' + source + '\r\n--candidate--\r\n').encode()
-                        request = Request(base + '/api/yara/rules/upload', data=body, headers={'Content-Type': 'multipart/form-data; boundary=candidate'})
+                        # Service mode takes YARA rules from the administrator only.
+                        request = Request(base + '/api/yara/rules/upload', data=body, headers={
+                            'Content-Type': 'multipart/form-data; boundary=candidate',
+                            'Authorization': 'Bearer ' + env['NETCAP_MCP_ADMIN_TOKEN']})
                         try:
                             with urlopen(request, timeout=15) as response:
                                 status = response.status

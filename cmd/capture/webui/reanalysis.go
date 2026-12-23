@@ -219,7 +219,13 @@ func (s *Server) queueChildAnalysis(w http.ResponseWriter, r *http.Request, inpu
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.sessionManager.AddSession(child)
+		if err := s.admitVisitorSession(r, child); err != nil {
+			http.Error(w, err.Error(), visitorLimitStatus(err))
+			return
+		}
+		if s.serviceConfig != nil {
+			job.timeLimit = s.serviceConfig.AnalysisTimeout
+		}
 	} else {
 		if err := writeChildState(dir, localChildState{Version: 1, Status: StatusQueued}); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

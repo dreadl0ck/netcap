@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -31,6 +32,23 @@ func (s *Server) runPostCapture(job *AnalysisJob) {
 	default:
 		job.postCapture()
 	}
+}
+
+// stopAfter returns a channel that closes when the server stops or, with a
+// limit, once that time has passed. The caller must call the function.
+func (s *Server) stopAfter(limit time.Duration) (<-chan struct{}, context.CancelFunc) {
+	if limit <= 0 {
+		return s.shutdownChan, func() {}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	go func() {
+		select {
+		case <-s.shutdownChan:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx.Done(), cancel
 }
 
 func (s *Server) completeAnalysis(job *AnalysisJob, duration time.Duration) error {

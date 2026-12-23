@@ -5,6 +5,7 @@ import (
 
 	"github.com/dreadl0ck/netcap/defaults"
 	"github.com/dreadl0ck/netcap/internal/auditname"
+	"github.com/dreadl0ck/netcap/types"
 )
 
 // canonicalAuditType maps a requested audit type or file base (VRRP, GTPv1U)
@@ -14,6 +15,13 @@ func canonicalAuditType(name string) string {
 		return typ
 	}
 	return name
+}
+
+// knownAuditType reports whether name is a record type. Only such names may
+// select an audit file.
+func knownAuditType(name string) bool {
+	_, ok := types.Type_value["NC_"+name]
+	return ok
 }
 
 // auditFilePath returns the existing audit file holding auditType in dir, or

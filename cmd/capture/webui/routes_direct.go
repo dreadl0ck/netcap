@@ -2,9 +2,7 @@
 
 package webui
 
-import "net/http"
-
-func registerEditionRoutes(mux *http.ServeMux, s *Server) {
+func registerEditionRoutes(mux routeRegistrar, s *Server) {
 	mux.HandleFunc("/api/dbs", s.handleDatabaseInfo)
 	mux.HandleFunc("/api/dbs/status", s.handleDatabaseStatus)
 	mux.HandleFunc("/api/dbs/geoip", s.handleGeoProviders)
