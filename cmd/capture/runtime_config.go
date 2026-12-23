@@ -52,6 +52,8 @@ func runtimeConfigFromFlags() *webui.RuntimeConfig {
 		MaxAggregateStateBytes:     flagMaxAggregateStateBytes,
 		LinkProfilesPath:           flagLinkProfiles,
 		CaptureTimeIdleExpiry:      flagCaptureTimeIdleExpiry,
+		ConnectionSnapshotInterval: flagConnectionSnapshotInterval,
+		ConnectionV09Context:       flagConnectionV09Context,
 		Proto:                      flagProto,
 		JSON:                       flagJSON,
 		CSV:                        flagCSV,

@@ -156,6 +156,12 @@ type RuntimeConfig struct {
 	LinkProfilesPath           string
 	CaptureTimeIdleExpiry      bool
 
+	// What traffic models need in Connection records: snapshots at capture-time
+	// intervals, and the L2, DNS name and peer context. Zero values leave both
+	// out. They apply to captures that run the Connection decoder.
+	ConnectionSnapshotInterval time.Duration
+	ConnectionV09Context       bool
+
 	// Output Format
 	Proto bool
 	JSON  bool
@@ -1785,6 +1791,7 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	maxRetainedTCPBytes, maxRetainedReassemblyBytes := runtimeSnapshot.MaxRetainedTCPBytes, runtimeSnapshot.MaxRetainedReassemblyBytes
 	incrementalHTTP, captureTimeIdleExpiry := runtimeSnapshot.IncrementalHTTP, runtimeSnapshot.CaptureTimeIdleExpiry
 	maxRetainedTCPStateBytes, maxAggregateStateBytes := runtimeSnapshot.MaxRetainedTCPStateBytes, runtimeSnapshot.MaxAggregateStateBytes
+	connectionInterval, connectionContext := settings.connectionInputs()
 	if job.requireCaptureEvidence {
 		captureEvidence = true
 	}
@@ -1823,6 +1830,9 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		Labels:               "",
 		Scatter:              true,
 		ScatterDuration:      5 * time.Minute,
+
+		ConnectionSnapshotInterval: connectionInterval,
+
 		DecoderConfig: &config.Config{
 			ProtoSearchPaths: protoSettings.Paths, ProtoMessageTypes: protoSettings.Mappings, ProtoShowAlternatives: protoSettings.Alternatives,
 			// As liveReassemblyArgs: a payload budget degrades affected flows
@@ -1835,6 +1845,7 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 			MaxAggregateStateBytes:     maxAggregateStateBytes,
 			LinkProfilesPath:           runtimeSnapshot.LinkProfilesPath,
 			CaptureTimeIdleExpiry:      captureTimeIdleExpiry,
+			ConnectionV09Context:       connectionContext,
 
 			Quiet:            true,
 			PrintProgress:    false,

@@ -359,16 +359,21 @@ func (s *Server) startLivePart(request liveCaptureRequest, out, id string, sessi
 	// Zero leaves TCP connection state unbudgeted, so it cannot cancel the capture.
 	snapshot.Runtime.MaxRetainedTCPStateBytes = 0
 	snapshot.Runtime.MaxAggregateStateBytes = liveAggregateStateBytes
+	decoders := s.loadDecoderConfig()
+	snapshot.IncludeDecoders, snapshot.ExcludeDecoders = decoders.IncludeDecoders, decoders.ExcludeDecoders
 	if _, err := s.settingsForJob(&AnalysisJob{settings: snapshot, OutputDir: out}); err != nil {
 		return fail(500, err)
 	}
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
 	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
 	args = append(args, "-live-flush-interval=2s")
+	if interval, _ := snapshot.connectionInputs(); interval > 0 {
+		args = append(args, "-connection-snapshot-strict=true")
+	}
 	if snapshot.Runtime.LiveHTTPContext {
 		args = append(args, "-http-exchange-ids=true")
 	}
-	args = append(args, "-bpf="+request.BPF, "-include="+s.loadDecoderConfig().IncludeDecoders, "-exclude="+s.loadDecoderConfig().ExcludeDecoders)
+	args = append(args, "-bpf="+request.BPF, "-include="+snapshot.IncludeDecoders, "-exclude="+snapshot.ExcludeDecoders)
 	detection, exclusive, err := s.liveDetectionArgs(snapshot, out, request.Interface)
 	if err != nil {
 		return fail(500, err)
