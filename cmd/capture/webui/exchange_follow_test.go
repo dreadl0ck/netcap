@@ -40,6 +40,7 @@ func TestHTTPContextProjection(t *testing.T) {
 
 // Force publication order to differ from producer order on two independent SSE streams.
 func TestExchangeFollowDelayedHTTP(t *testing.T) {
+	useLiveCommits(t)
 	dir := t.TempDir()
 	open := func(kind string, typ types.Type) netio.AuditRecordWriter {
 		w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: kind, Type: typ, Out: dir, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
