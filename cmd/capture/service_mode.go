@@ -48,6 +48,9 @@ func runServiceMode(command *cli.Command) {
 		MaxStorageBytes:       flagServiceMaxStorage,
 		PreloadLargestN:       flagServicePreloadLargestN,
 		EnforceMaxSizePreload: flagServiceEnforceMaxSizePreload,
+		MaxActivePerVisitor:   flagServiceMaxActivePerVisitor,
+		MaxActiveAnalyses:     flagServiceMaxActive,
+		AnalysisTimeout:       flagServiceAnalysisTimeout,
 	}
 
 	// Set data directory from flag or use default
@@ -63,6 +66,8 @@ func runServiceMode(command *cli.Command) {
 	}
 	fmt.Printf("Max file size: %d bytes\n", serviceConfig.MaxFileSize)
 	fmt.Printf("Max analyses per hour per IP: %d\n", serviceConfig.MaxAnalysisHour)
+	fmt.Printf("Max unfinished analyses: %d per visitor, %d in total\n", serviceConfig.MaxActivePerVisitor, serviceConfig.MaxActiveAnalyses)
+	fmt.Printf("Analysis time limit: %s\n", serviceConfig.AnalysisTimeout)
 	fmt.Printf("Session expiry: %d minutes\n", serviceConfig.SessionExpiry)
 	if serviceConfig.MaxStorageBytes == 0 {
 		fmt.Printf("Max storage per IP: unlimited\n")

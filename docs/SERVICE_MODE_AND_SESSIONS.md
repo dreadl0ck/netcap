@@ -407,9 +407,9 @@ Sessions automatically expire to prevent storage exhaustion.
 
 ### Cleanup Process
 
-1. **Trigger:** Background goroutine runs every `CleanupInterval` minutes
+1. **Trigger:** Background goroutine runs at startup and every `CleanupInterval` minutes
 2. **Expiry Check:** Sessions older than `SessionExpiry` minutes are marked
-3. **Exception:** Preloaded demo sessions never expire (`IsPreloaded = true`)
+3. **Exception:** Preloaded demo sessions never expire (`IsPreloaded = true`); queued or running sessions expire once they end
 4. **File Removal:** Both upload and result directories deleted
 5. **Manager Update:** Session removed from active tracking
 6. **IP Tracker Update:** Old analysis timestamps removed
@@ -423,8 +423,8 @@ func (sm *SessionManager) CleanupExpiredSessions() []string {
 
     // Find expired sessions
     for sessionID, session := range sm.sessions {
-        // Skip preloaded system pcaps
-        if session.IsPreloaded {
+        // Skip preloaded system pcaps and unfinished analyses
+        if session.IsPreloaded || session.unfinished() {
             continue
         }
         

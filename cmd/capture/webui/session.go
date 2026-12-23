@@ -22,6 +22,7 @@ package webui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -93,7 +94,12 @@ type SessionManager struct {
 	maxAnalysisHour       int
 	sessionExpiryMin      int
 	maxIssueReportsPerDay int
+	maxActivePerVisitor   int // see ServiceConfig
+	maxActiveAnalyses     int
 }
+
+// errVisitorLimit reports that a visitor has used up its share of analyses.
+var errVisitorLimit = errors.New("Rate limit exceeded") //nolint:staticcheck // visitors see this text
 
 // NewSessionManager creates a new session manager
 func NewSessionManager(maxAnalysisHour, sessionExpiryMin, maxIssueReportsPerDay int) *SessionManager {
@@ -127,13 +133,56 @@ func (sm *SessionManager) CheckRateLimit(ip string) (allowed bool, remaining int
 
 	remaining = max(sm.maxAnalysisHour-recentCount, 0)
 
-	return recentCount < sm.maxAnalysisHour, remaining
+	return sm.maxAnalysisHour <= 0 || recentCount < sm.maxAnalysisHour, remaining
+}
+
+// CheckActiveLimit reports a reached limit on queued or running analyses, for
+// a visitor known by its token or its address, or for all visitors.
+func (sm *SessionManager) CheckActiveLimit(visitorHash, ip string) error {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.checkActiveLimitLocked(visitorHash, ip)
+}
+
+func (sm *SessionManager) checkActiveLimitLocked(visitorHash, ip string) error {
+	mine, all := 0, 0
+	for _, session := range sm.sessions {
+		if session.IsPreloaded || !session.unfinished() {
+			continue
+		}
+		all++
+		if session.IP == ip || (visitorHash != "" && session.visitorHash == visitorHash) {
+			mine++
+		}
+	}
+	if sm.maxActivePerVisitor > 0 && mine >= sm.maxActivePerVisitor {
+		return errVisitorLimit
+	}
+	if sm.maxActiveAnalyses > 0 && all >= sm.maxActiveAnalyses {
+		return errAnalysisQueueFull
+	}
+	return nil
+}
+
+// AdmitSession adds a visitor's session unless CheckActiveLimit refuses it.
+func (sm *SessionManager) AdmitSession(session *SessionInfo) error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if err := sm.checkActiveLimitLocked(session.visitorHash, session.IP); err != nil {
+		return err
+	}
+	sm.addSessionLocked(session)
+	return nil
 }
 
 // AddSession adds a new session and tracks it for the IP
 func (sm *SessionManager) AddSession(session *SessionInfo) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
+	sm.addSessionLocked(session)
+}
+
+func (sm *SessionManager) addSessionLocked(session *SessionInfo) {
 	session = cloneSession(session)
 
 	sm.sessions[session.SessionID] = session
@@ -163,17 +212,8 @@ func (sm *SessionManager) GetSession(sessionID string) (*SessionInfo, bool) {
 	return cloneSession(session), exists
 }
 
-// GetSessionForIP checks if a session belongs to a specific IP
-func (sm *SessionManager) GetSessionForIP(sessionID, ip string) (*SessionInfo, bool) {
-	sm.mu.RLock()
-	defer sm.mu.RUnlock()
-
-	session, exists := sm.sessions[sessionID]
-	if !exists || session.IP != ip {
-		return nil, false
-	}
-
-	return cloneSession(session), true
+func (session *SessionInfo) unfinished() bool {
+	return session.Status == StatusQueued || session.Status == StatusProcessing
 }
 
 func cloneSession(session *SessionInfo) *SessionInfo {
@@ -284,6 +324,10 @@ func (sm *SessionManager) CleanupExpiredSessions() []string {
 		if session.IsPreloaded {
 			continue
 		}
+		// An unfinished analysis still uses its files; it expires once it ends.
+		if session.unfinished() {
+			continue
+		}
 
 		if session.UploadTimestamp.Before(expiryTime) {
 			expiredSessions = append(expiredSessions, sessionID)
@@ -324,7 +368,7 @@ func (sm *SessionManager) CleanupExpiredSessions() []string {
 // DeleteSession removes one session from the manager and (optionally)
 // from the IP tracker. Returns the removed *SessionInfo or nil if the
 // id wasn't found. Caller is responsible for removing on-disk artefacts
-// (uploads/<sid>, results/<sid>); see Server.deleteSessionArtefacts.
+// (uploads/<sid>, results/<sid>); see Server.deleteSessionFiles.
 func (sm *SessionManager) DeleteSession(sessionID string) *SessionInfo {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
@@ -369,33 +413,6 @@ func (sm *SessionManager) GetSessionsForIP(ip string) []*SessionInfo {
 			sessions = append(sessions, cloneSession(session))
 		}
 	}
-	return sessions
-}
-
-// GetAccessibleSessions returns the sessions a given client may read: its own,
-// plus the preloaded system pcaps that are published to everyone.
-//
-// Use this, not GetAllSessions, for anything that serves data derived from
-// capture files. GetAllSessions ignores ownership, and in service mode the
-// uploads it exposes belong to other visitors -- netcap extracts credentials,
-// DNS queries, certificates and files out of them. Two aggregation paths (the
-// dashboard's "All PCAPs" chart scope and the global geolocation chart) used
-// GetAllSessions and so mixed every visitor's capture into one view.
-//
-// The ownership test is the same one handleListInputFiles applies: match on IP,
-// or accept the session if it is flagged preloaded.
-func (sm *SessionManager) GetAccessibleSessions(ip string) []*SessionInfo {
-	sm.mu.RLock()
-	defer sm.mu.RUnlock()
-
-	sessions := make([]*SessionInfo, 0)
-
-	for _, session := range sm.sessions {
-		if session.IsPreloaded || session.IP == ip {
-			sessions = append(sessions, cloneSession(session))
-		}
-	}
-
 	return sessions
 }
 

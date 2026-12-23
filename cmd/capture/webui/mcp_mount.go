@@ -48,7 +48,7 @@ func (s *Server) mcpAdminCredential() string {
 // The MCP server tools are thin shims that talk to this same webui over
 // loopback. We pass loopbackBase so a single physical webui instance can
 // service browser users and MCP calls; loopback calls retain API authentication.
-func (s *Server) mountMCP(mux *http.ServeMux, loopbackBase string) {
+func (s *Server) mountMCP(mux routeRegistrar, loopbackBase string) {
 	token := s.mcpAdminCredential()
 	if token == "" {
 		return

@@ -23,6 +23,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -168,7 +169,7 @@ func (s *Server) handleSessionSelect(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Preloaded sessions cannot be deleted", 403)
 			return
 		}
-		if session.Status == StatusQueued || session.Status == StatusProcessing {
+		if session.unfinished() {
 			http.Error(w, "Wait for analysis to stop before deletion", 409)
 			return
 		}
@@ -177,7 +178,7 @@ func (s *Server) handleSessionSelect(w http.ResponseWriter, r *http.Request) {
 			respondJSON(w, http.StatusNotFound, map[string]string{"error": "Session not found"})
 			return
 		}
-		removedFiles, errs := s.deleteSessionArtefacts(removed)
+		removedFiles, errs := s.deleteSessionFiles(sessionID)
 		log.Printf("[WebUI] Session %s deleted (%d files removed, %d errors)", sessionID, len(removedFiles), len(errs))
 		respondJSON(w, http.StatusOK, map[string]any{
 			"success":       true,
@@ -192,31 +193,6 @@ func (s *Server) handleSessionSelect(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"session": session,
 	})
-}
-
-// deleteSessionArtefacts removes the session's on-disk uploads/, results/,
-// and any associated error log. Returns the list of paths removed plus
-// any errors encountered (don't abort on individual failures — caller
-// gets the partial cleanup result).
-func (s *Server) deleteSessionArtefacts(session *SessionInfo) ([]string, []string) {
-	var removed []string
-	var errs []string
-	tryRemove := func(p string) {
-		if p == "" {
-			return
-		}
-		if err := os.RemoveAll(p); err != nil {
-			errs = append(errs, p+": "+err.Error())
-			return
-		}
-		removed = append(removed, p)
-	}
-	tryRemove(session.OutputDir)
-	tryRemove(session.InputFile)
-	if session.ErrorLogPath != "" {
-		tryRemove(session.ErrorLogPath)
-	}
-	return removed, errs
 }
 
 // handleViewSession handles shareable session view links
@@ -273,13 +249,27 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if err := s.visitorLimit(r); err != nil {
+		respondVisitorLimit(w, err)
+		return
+	}
+
 	release := s.admitCaptureUpload(w)
 	if release == nil {
 		return
 	}
 	defer release()
 
-	file, header, err := receiveCaptureUpload(w, r, s.serviceConfig.MaxFileSize)
+	// Spool below the data directory, where cleanup finds interrupted uploads.
+	spoolDir := filepath.Join(s.serviceConfig.DataDir, "uploads")
+	if err := os.MkdirAll(spoolDir, 0755); err != nil {
+		log.Printf("[WebUI] Failed to create upload directory: %v", err)
+		respondJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "Failed to create upload directory",
+		})
+		return
+	}
+	file, header, err := receiveCaptureUpload(w, r, spoolDir, s.serviceConfig.MaxFileSize)
 	if err != nil {
 		respondJSON(w, http.StatusBadRequest, map[string]string{
 			"error": err.Error(),
@@ -342,7 +332,7 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 	sessionID := generateSessionID()
 
 	// Create session directories
-	uploadDir := filepath.Join(s.serviceConfig.DataDir, "uploads", sessionID)
+	uploadDir := filepath.Join(spoolDir, sessionID)
 	resultsDir := filepath.Join(s.serviceConfig.DataDir, "results", sessionID)
 
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
@@ -407,7 +397,11 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Add session to manager
-	s.sessionManager.AddSession(session)
+	if err := s.admitVisitorSession(r, session); err != nil {
+		s.deleteSessionFiles(sessionID)
+		respondVisitorLimit(w, err)
+		return
+	}
 
 	// Save session metadata to disk
 	if err := s.sessionManager.SaveSessionMetadata(sessionID); err != nil {
@@ -416,6 +410,7 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 
 	// Create analysis job
 	job := &AnalysisJob{
+		timeLimit:       s.serviceConfig.AnalysisTimeout,
 		SessionID:       sessionID,
 		InputFile:       inputPath,
 		OutputDir:       resultsDir,
@@ -450,6 +445,44 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 }
 
 // Helper functions
+
+// visitorLimit reports a reached limit on a visitor's analyses, per hour or
+// unfinished at the same time. The administrator is exempt.
+func (s *Server) visitorLimit(r *http.Request) error {
+	if captureAdminAuthorized(r) {
+		return nil
+	}
+	ip := s.getUserIP(r)
+	if allowed, _ := s.sessionManager.CheckRateLimit(ip); !allowed {
+		return errVisitorLimit
+	}
+	return s.sessionManager.CheckActiveLimit(visitorDigest(r), ip)
+}
+
+// admitVisitorSession adds a session within the visitor limits.
+func (s *Server) admitVisitorSession(r *http.Request, session *SessionInfo) error {
+	if captureAdminAuthorized(r) {
+		s.sessionManager.AddSession(session)
+		return nil
+	}
+	return s.sessionManager.AdmitSession(session)
+}
+
+// visitorLimitStatus is the HTTP status for a refusal by the visitor limits.
+func visitorLimitStatus(err error) int {
+	if errors.Is(err, errVisitorLimit) {
+		return http.StatusTooManyRequests
+	}
+	return http.StatusServiceUnavailable
+}
+
+func respondVisitorLimit(w http.ResponseWriter, err error) {
+	respondJSON(w, visitorLimitStatus(err), map[string]any{
+		"error":   err.Error(),
+		"message": "Too many unfinished analyses; retry after one has finished",
+		"success": false,
+	})
+}
 
 // respondJSON sends a JSON response
 func respondJSON(w http.ResponseWriter, status int, data any) {

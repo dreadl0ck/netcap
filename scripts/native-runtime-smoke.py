@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import struct
 import subprocess
@@ -25,7 +26,8 @@ def main():
         root = Path(directory).resolve()
         root.chmod(0o777)
         env = {k: v for k, v in os.environ.items() if not k.startswith("NC_")}
-        env.update(HOME=str(root), NC_CONFIG_ROOT=str(root / "config"), GOMAXPROCS="2")
+        env.update(HOME=str(root), NC_CONFIG_ROOT=str(root / "config"), GOMAXPROCS="2",
+                   NETCAP_MCP_ADMIN_TOKEN=secrets.token_hex(24))
 
         def command(options, port=None):
             if args.binary:
@@ -33,7 +35,7 @@ def main():
             base = ["docker", "run", "--rm", "--cpus=2", "--memory=2g", "--pids-limit=256",
                     "--user", f"{os.getuid()}:{os.getgid()}",
                     "--cap-drop=ALL", "--security-opt=no-new-privileges", "-v", f"{root}:{root}",
-                    "-e", "HOME", "-e", "NC_CONFIG_ROOT", "-e", "GOMAXPROCS=2"]
+                    "-e", "HOME", "-e", "NC_CONFIG_ROOT", "-e", "NETCAP_MCP_ADMIN_TOKEN", "-e", "GOMAXPROCS=2"]
             base += ["-p", f"127.0.0.1:{port}:{port}"] if port else ["--network=none"]
             return [*base, "--entrypoint", "/usr/bin/net", args.image, *options]
 
@@ -90,8 +92,10 @@ def main():
             for source, wanted in (("rule qualification { condition: true }", 200), ("rule broken { condition: }", 400)):
                 body = ('--qualification\r\nContent-Disposition: form-data; name="file"; filename="qualification.yar"\r\n'
                         'Content-Type: text/plain\r\n\r\n' + source + '\r\n--qualification--\r\n').encode()
+                # Service mode takes YARA rules from the administrator only.
                 request = urllib.request.Request(url + "/api/yara/rules/upload", data=body,
-                                                 headers={"Content-Type": "multipart/form-data; boundary=qualification"})
+                                                 headers={"Content-Type": "multipart/form-data; boundary=qualification",
+                                                          "Authorization": "Bearer " + env["NETCAP_MCP_ADMIN_TOKEN"]})
                 try:
                     with urllib.request.urlopen(request, timeout=10) as response:
                         code = response.status

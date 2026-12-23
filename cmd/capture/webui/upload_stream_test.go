@@ -250,7 +250,7 @@ func TestBoundedCaptureUpload(t *testing.T) {
 				cancel()
 				r = r.WithContext(ctx)
 			}
-			f, header, err := receiveCaptureUpload(httptest.NewRecorder(), r, 1024)
+			f, header, err := receiveCaptureUpload(httptest.NewRecorder(), r, "", 1024)
 			if (err == nil) != tc.ok {
 				t.Fatalf("success=%v, error=%v", tc.ok, err)
 			}
@@ -281,7 +281,7 @@ func TestCaptureUploadRequestCap(t *testing.T) {
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	r.Header.Set("Content-Length", "999999999")
 	r.ContentLength = 999999999
-	f, _, err := receiveCaptureUpload(httptest.NewRecorder(), r, 1024)
+	f, _, err := receiveCaptureUpload(httptest.NewRecorder(), r, "", 1024)
 	if f != nil {
 		f.Close()
 		os.Remove(f.Name())
@@ -292,7 +292,7 @@ func TestCaptureUploadRequestCap(t *testing.T) {
 	r = httptest.NewRequest(http.MethodPost, "/api/upload", io.MultiReader(bytes.NewReader(body.Bytes()), bytes.NewReader(make([]byte, uploadFormOverhead+1024))))
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	r.ContentLength = -1
-	f, _, err = receiveCaptureUpload(httptest.NewRecorder(), r, 1024)
+	f, _, err = receiveCaptureUpload(httptest.NewRecorder(), r, "", 1024)
 	if f != nil {
 		f.Close()
 		os.Remove(f.Name())

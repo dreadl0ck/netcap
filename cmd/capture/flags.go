@@ -783,6 +783,24 @@ func GetFlags() []cli.Flag {
 			Sources: cli.EnvVars("NC_SERVICE_MAX_PER_HOUR"),
 		},
 		&cli.IntFlag{
+			Name:    "service-max-active-per-visitor",
+			Value:   5,
+			Usage:   "maximum queued or running analyses per visitor in service mode; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_MAX_ACTIVE_PER_VISITOR"),
+		},
+		&cli.IntFlag{
+			Name:    "service-max-active",
+			Value:   50,
+			Usage:   "maximum queued or running analyses of all visitors in service mode; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_MAX_ACTIVE"),
+		},
+		&cli.DurationFlag{
+			Name:    "service-analysis-timeout",
+			Value:   30 * time.Minute,
+			Usage:   "maximum time for decoding a visitor's capture, and again for its detection rules, in service mode; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_ANALYSIS_TIMEOUT"),
+		},
+		&cli.IntFlag{
 			Name:    "service-expiry",
 			Value:   60,
 			Usage:   "session expiry time in minutes for service mode",

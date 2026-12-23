@@ -60,6 +60,10 @@ func HandleChartData(outDir string) http.HandlerFunc {
 			chartHTTPError(w, r, "Missing required parameters: type, field", http.StatusBadRequest)
 			return
 		}
+		if !knownAuditType(auditType) {
+			chartHTTPError(w, r, "Unknown audit type", http.StatusBadRequest)
+			return
+		}
 
 		if chartType == "" {
 			chartType = "line"
@@ -110,6 +114,10 @@ func HandleChartFields(outDir string) http.HandlerFunc {
 		auditType := canonicalAuditType(r.URL.Query().Get("type"))
 		if auditType == "" {
 			chartHTTPError(w, r, "Missing required parameter: type", http.StatusBadRequest)
+			return
+		}
+		if !knownAuditType(auditType) {
+			chartHTTPError(w, r, "Unknown audit type", http.StatusBadRequest)
 			return
 		}
 
@@ -260,7 +268,7 @@ func (s *Server) handleChartData(w http.ResponseWriter, r *http.Request) {
 		chartHTTPError(w, r, "Missing required parameters: type, field", http.StatusBadRequest)
 		return
 	}
-	if _, ok := types.Type_value["NC_"+auditType]; !ok {
+	if !knownAuditType(auditType) {
 		chartHTTPError(w, r, "Unknown audit type", http.StatusBadRequest)
 		return
 	}
@@ -681,6 +689,10 @@ func (s *Server) handleChartFields(w http.ResponseWriter, r *http.Request) {
 	auditType := canonicalAuditType(r.URL.Query().Get("type"))
 	if auditType == "" {
 		chartHTTPError(w, r, "Missing required parameter: type", http.StatusBadRequest)
+		return
+	}
+	if !knownAuditType(auditType) {
+		chartHTTPError(w, r, "Unknown audit type", http.StatusBadRequest)
 		return
 	}
 	scope := r.URL.Query().Get("scope")
