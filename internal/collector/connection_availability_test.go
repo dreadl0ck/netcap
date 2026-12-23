@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -238,6 +239,83 @@ func TestLiveIntervalIdleFlush(t *testing.T) {
 	mark := idle.Checkpoint
 	if mark == nil || mark.Final || !mark.HasWatermark || mark.SnapshotAtNS <= 0 || mark.AvailableInputPacketOrdinal == 0 || mark.Reason != "idle" {
 		t.Fatalf("idle checkpoint: %+v", mark)
+	}
+}
+
+// A quiet link must not add rows, whether its silence or the periodic flush
+// would write them, and must not hold back those of a boundary that has passed.
+func TestStrictLiveScheduleKeepsOfflineBoundaries(t *testing.T) {
+	const interval = 200 * time.Millisecond
+	wire, input := newBookCapture(t)
+	for i, at := range []time.Duration{0, 50, 60, 900, 910} {
+		wire.offset = at*time.Millisecond - time.Duration(i)*100*time.Microsecond
+		wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: uint32(i + 1), Window: 65535}, "x", false)
+	}
+	type row struct {
+		Seq             uint64
+		At, Packets     int64
+		Reason, Subject string
+	}
+	run := func(live bool, seen func(row)) []row {
+		var mu sync.Mutex
+		var rows []row
+		cfg := ultimateCaptureConfig(t.TempDir(), 1, 0)
+		cfg.DecoderConfig.IncludeDecoders = "Connection"
+		cfg.ReassembleConnections = false
+		cfg.ConnectionSnapshotInterval, cfg.ConnectionScheduleStrict = interval, true
+		cfg.LiveMaintenanceInterval, cfg.LiveFlushInterval = -1, 5*time.Millisecond
+		cfg.DecoderConfig.RecordObserver = func(m proto.Message) {
+			c, ok := m.(*types.Connection)
+			if !ok {
+				return
+			}
+			r := row{c.SnapshotSequence, c.Checkpoint.GetSnapshotAtNS(), c.NumPackets64, c.Checkpoint.GetReason(), c.ObservationID}
+			mu.Lock()
+			rows = append(rows, r)
+			mu.Unlock()
+			seen(r)
+		}
+		var err error
+		if c := New(cfg); live {
+			err = c.CollectLive("replay0", "", context.Background())
+		} else {
+			err = c.CollectPcap(input)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+		return rows
+	}
+	offline := run(false, func(row) {})
+
+	inner, err := openCaptureReplay(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &gatingReader{inner: inner, after: 3, paused: make(chan struct{}), release: make(chan struct{})}
+	previous, grace := openLivePackets, strictScheduleGrace
+	openLivePackets = func(string) (livePacketReader, error) { return gate, nil }
+	strictScheduleGrace = 50 * time.Millisecond
+	t.Cleanup(func() { openLivePackets, strictScheduleGrace = previous, grace })
+	crossed := make(chan struct{})
+	go func() {
+		defer close(gate.release)
+		<-gate.paused
+		select {
+		case <-crossed:
+			time.Sleep(interval) // a second boundary has nothing to add
+		case <-time.After(5 * time.Second):
+			t.Error("the first boundary waited for the next packet")
+		}
+	}()
+	var once sync.Once
+	live := run(true, func(r row) {
+		if r.Seq == 2 {
+			once.Do(func() { close(crossed) })
+		}
+	})
+	if len(offline) < 3 || !slices.Equal(offline, live) {
+		t.Fatalf("offline %+v\nlive    %+v", offline, live)
 	}
 }
 

@@ -60,6 +60,14 @@ func (c *Collector) startPeriodicFlush() chan struct{} {
 	return stopChan
 }
 
+// scheduled reports whether an interval schedule writes the state of dec. A
+// wall-clock flush in between would add snapshots with the time of the last
+// boundary, taken while workers still hold packets.
+func (c *Collector) scheduled(dec any) bool {
+	d := c.snapshots.decoder
+	return d != nil && dec == any(d) && c.config.ConnectionSnapshotInterval > 0
+}
+
 // flushAllDecoders flushes all decoder writers and writes current state of accumulating decoders.
 // This is called periodically during live capture to make data visible.
 func (c *Collector) flushAllDecoders() {
@@ -107,6 +115,9 @@ func (c *Collector) flushAllDecoders() {
 
 	// Flush packet decoders (includes accumulating decoders like DeviceProfile, IPProfile, Connection)
 	for _, dec := range c.packetDecoders {
+		if c.scheduled(dec) {
+			continue
+		}
 		numFlushed := dec.FlushCurrentState()
 		totalFlushed += numFlushed
 		if reporter, ok := dec.(interface{ FlushError() error }); ok && reporter.FlushError() != nil {

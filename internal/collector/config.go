@@ -184,6 +184,10 @@ type Config struct {
 	// ConnectionScheduleIdle is the live wall-clock silence after which an interval
 	// schedule flushes the packet-time watermark. Zero selects 50ms. Negative disables it.
 	ConnectionScheduleIdle time.Duration
+	// ConnectionScheduleStrict keeps live interval snapshots on the boundaries an
+	// offline replay of the same packets has. Silence then publishes the next
+	// boundary once wall-clock time has passed it, and nothing in between.
+	ConnectionScheduleStrict bool
 	// ConnectionBarrierLatency, when set, receives each connection checkpoint barrier duration.
 	// It is a test hook and is omitted from the logged configuration.
 	ConnectionBarrierLatency func(time.Duration) `json:"-" yaml:"-"`
