@@ -49,8 +49,9 @@ type Snapshot struct {
 }
 
 type storedStart struct {
-	seq uint64
-	s   Start
+	s Start
+	// The strings of s by number.
+	scope, src, dst, port, proto uint32
 }
 
 // Tracker stores bounded, ordinal-aware connection-start history.
@@ -68,6 +69,12 @@ type Tracker struct {
 	byDst      map[string]*seqDeque
 	byService  map[string]*seqDeque
 	bySNI      map[string]*seqDeque
+
+	hosts, ports, protos, scopes names
+	// Working memory of Lookup.
+	peers, before, seenPorts, seenProtos marks
+	fanout                               []uint32
+	times                                []int64
 }
 
 func New() *Tracker {
@@ -101,7 +108,19 @@ func dequeOf(m map[string]*seqDeque, key string) *seqDeque {
 }
 
 func (t *Tracker) slot(seq uint64) int {
-	return (t.head + int(seq-t.oldestSeq)) % t.limit
+	i := t.head + int(seq-t.oldestSeq)
+	if i >= t.limit {
+		i -= t.limit
+	}
+	return i
+}
+
+// stored returns the start with a sequence number, or nil once it was dropped.
+func (t *Tracker) stored(seq uint64) *storedStart {
+	if seq < t.oldestSeq || seq >= t.nextSeq {
+		return nil
+	}
+	return &t.starts[t.slot(seq)]
 }
 
 func (t *Tracker) startBySeq(seq uint64) (Start, bool) {
@@ -132,7 +151,13 @@ func dropIndex(m map[string]*seqDeque, key string, oldest uint64) {
 }
 
 func (t *Tracker) evictOldest() {
-	old := t.starts[t.head].s
+	e := t.starts[t.head]
+	old := e.s
+	t.scopes.release(e.scope)
+	t.hosts.release(e.src)
+	t.hosts.release(e.dst)
+	t.ports.release(e.port)
+	t.protos.release(e.proto)
 	t.starts[t.head] = storedStart{}
 	t.head = (t.head + 1) % t.limit
 	t.n--
@@ -168,7 +193,10 @@ func (t *Tracker) ObserveStart(s Start) {
 	seq := t.nextSeq
 	t.nextSeq++
 	slot := (t.head + t.n) % t.limit
-	t.starts[slot] = storedStart{seq: seq, s: s}
+	t.starts[slot] = storedStart{
+		s: s, scope: t.scopes.acquire(s.Scope), src: t.hosts.acquire(s.SrcIP), dst: t.hosts.acquire(s.DstIP),
+		port: t.ports.acquire(s.DstPort), proto: t.protos.acquire(s.Proto),
+	}
 	t.n++
 	t.byObs[s.ObsID] = seq
 	dequeOf(t.bySrc, key2(s.Scope, s.SrcIP)).push(seq, s.At)
@@ -193,7 +221,7 @@ func (t *Tracker) NoteSNI(obsID, sni string) {
 	dequeOf(t.bySNI, key3(s.Scope, s.SrcIP, sni)).push(seq, s.At)
 }
 
-func visible(at int64, ordinal uint64, s Start) bool {
+func visible(at int64, ordinal uint64, s *Start) bool {
 	if s.At > at {
 		return false
 	}
@@ -203,7 +231,7 @@ func visible(at int64, ordinal uint64, s Start) bool {
 	return true
 }
 
-func beforeStart(cur, other Start) bool {
+func beforeStart(cur, other *Start) bool {
 	if other.At < cur.At {
 		return true
 	}
@@ -221,23 +249,18 @@ func iatStats(times []int64) (mean, cv float64) {
 		return 0, math.NaN()
 	}
 	n := len(times) - 1
+	gap := func(i int) float64 { return max(0, float64(times[i]-times[i-1])) }
 	var sum float64
-	iats := make([]float64, n)
-	for i := 1; i < len(times); i++ {
-		d := float64(times[i] - times[i-1])
-		if d < 0 {
-			d = 0
-		}
-		iats[i-1] = d
-		sum += d
+	for i := 1; i <= n; i++ {
+		sum += gap(i)
 	}
 	mean = sum / float64(n)
 	if n < 2 || mean == 0 {
 		return mean, math.NaN()
 	}
 	var ss float64
-	for _, v := range iats {
-		d := v - mean
+	for i := 1; i <= n; i++ {
+		d := gap(i) - mean
 		ss += d * d
 	}
 	std := math.Sqrt(ss / float64(n-1))
@@ -245,8 +268,10 @@ func iatStats(times []int64) (mean, cv float64) {
 }
 
 func (t *Tracker) startTime(seq uint64) (int64, bool) {
-	s, ok := t.startBySeq(seq)
-	return s.At, ok
+	if e := t.stored(seq); e != nil {
+		return e.s.At, true
+	}
+	return 0, false
 }
 
 func (t *Tracker) windowSeqs(d *seqDeque, at int64) []uint64 {
@@ -290,105 +315,100 @@ func (t *Tracker) Lookup(obsID string, at int64, ordinal uint64) Snapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	snap.Incomplete = t.incomplete
-	cur, _, ok := t.startByObs(obsID)
-	if !ok || !visible(at, ordinal, cur) {
+	seq, ok := t.byObs[obsID]
+	me := t.stored(seq)
+	if !ok || me == nil || !visible(at, ordinal, &me.s) {
 		return snap
 	}
-	srcUnseen, pairUnseen, serviceUnseen, sniUnseen := true, true, true, cur.SNI != ""
-	var beaconTimes, sniTimes []int64
-	fanout, fanin := map[string]struct{}{}, map[string]struct{}{}
-	ports, protos := map[string]struct{}{}, map[string]struct{}{}
-	newPeers := map[string]struct{}{}
-	seenPeersBeforeWindow := map[string]struct{}{}
+	cur := &me.s
 	windowStart := at - WindowNS
-	srcDeque := t.bySrc[key2(cur.Scope, cur.SrcIP)]
-	for _, seq := range t.prefixSeqs(srcDeque, at) {
-		s, ok := t.startBySeq(seq)
-		if !ok || s.Scope != cur.Scope || s.SrcIP != cur.SrcIP || !visible(at, ordinal, s) {
-			continue
-		}
-		prior := beforeStart(cur, s)
-		if prior {
-			srcUnseen = false
-		}
-		if prior && s.DstIP == cur.DstIP {
-			pairUnseen = false
-		}
-		inWin := s.At > windowStart && s.At <= at
-		if !inWin {
-			if s.At <= windowStart {
-				seenPeersBeforeWindow[s.DstIP] = struct{}{}
+	// each visits the visible starts among seqs.
+	each := func(seqs []uint64, visit func(*storedStart)) {
+		for _, seq := range seqs {
+			if e := t.stored(seq); e != nil && e.scope == me.scope && visible(at, ordinal, &e.s) {
+				visit(e)
 			}
-			continue
+		}
+	}
+	inWindow := func(e *storedStart) bool { return e.s.At > windowStart }
+
+	snap.SrcUnseen, snap.PairUnseen, snap.ServiceUnseen, snap.SNIUnseen = true, true, true, cur.SNI != ""
+	t.peers.reset(len(t.hosts.keys))
+	t.before.reset(len(t.hosts.keys))
+	t.seenPorts.reset(len(t.ports.keys))
+	t.seenProtos.reset(len(t.protos.keys))
+	t.fanout = t.fanout[:0]
+	each(t.prefixSeqs(t.bySrc[key2(cur.Scope, cur.SrcIP)], at), func(e *storedStart) {
+		if e.src != me.src {
+			return
+		}
+		pair := e.dst == me.dst
+		if (snap.SrcUnseen || pair && snap.PairUnseen) && beforeStart(cur, &e.s) {
+			snap.SrcUnseen = false
+			snap.PairUnseen = snap.PairUnseen && !pair
+		}
+		if !inWindow(e) {
+			t.before.add(e.dst)
+			return
 		}
 		snap.SrcStarts300s++
-		fanout[s.DstIP] = struct{}{}
-		ports[s.DstPort] = struct{}{}
-		if s.Proto != "" {
-			protos[s.Proto] = struct{}{}
-		}
-		if s.DstIP == cur.DstIP {
+		if pair {
 			snap.PairStarts300s++
 		}
-	}
-	for _, seq := range t.windowSeqs(t.byDst[key2(cur.Scope, cur.DstIP)], at) {
-		s, ok := t.startBySeq(seq)
-		if !ok || s.Scope != cur.Scope || s.DstIP != cur.DstIP || !visible(at, ordinal, s) {
-			continue
+		if t.peers.add(e.dst) {
+			t.fanout = append(t.fanout, e.dst)
 		}
-		if s.At > windowStart && s.At <= at {
+		t.seenPorts.add(e.port)
+		if e.s.Proto != "" {
+			t.seenProtos.add(e.proto)
+		}
+	})
+	snap.SrcFanout300s, snap.SrcPortDiv300s, snap.SrcProtoDiv300s = t.peers.n, t.seenPorts.n, t.seenProtos.n
+	if snap.SrcStarts300s > 0 {
+		fresh := 0
+		for _, peer := range t.fanout {
+			if !t.before.has(peer) {
+				fresh++
+			}
+		}
+		snap.SrcNewPeerRatio = float64(fresh) / float64(snap.SrcStarts300s)
+	}
+
+	t.peers.reset(len(t.hosts.keys))
+	each(t.windowSeqs(t.byDst[key2(cur.Scope, cur.DstIP)], at), func(e *storedStart) {
+		if e.dst == me.dst && inWindow(e) {
 			snap.DstStarts300s++
-			fanin[s.SrcIP] = struct{}{}
+			t.peers.add(e.src)
 		}
-	}
-	for _, seq := range t.prefixSeqs(t.byService[key5(cur.Scope, cur.SrcIP, cur.DstIP, cur.DstPort, cur.Proto)], at) {
-		s, ok := t.startBySeq(seq)
-		if !ok || s.Scope != cur.Scope || !visible(at, ordinal, s) {
-			continue
+	})
+	snap.DstFanin300s = t.peers.n
+
+	t.times = t.times[:0]
+	each(t.prefixSeqs(t.byService[key5(cur.Scope, cur.SrcIP, cur.DstIP, cur.DstPort, cur.Proto)], at), func(e *storedStart) {
+		if e.src != me.src || e.dst != me.dst || e.port != me.port || e.proto != me.proto {
+			return
 		}
-		if s.SrcIP != cur.SrcIP || s.DstIP != cur.DstIP || s.DstPort != cur.DstPort || s.Proto != cur.Proto {
-			continue
-		}
-		if beforeStart(cur, s) {
-			serviceUnseen = false
-		}
-		beaconTimes = append(beaconTimes, s.At)
-		if s.At > windowStart && s.At <= at {
+		snap.ServiceUnseen = snap.ServiceUnseen && !beforeStart(cur, &e.s)
+		t.times = append(t.times, e.s.At)
+		if inWindow(e) {
 			snap.ServiceStarts300s++
 		}
-	}
+	})
+	slices.Sort(t.times)
+	snap.BeaconCount = uint32(len(t.times))
+	snap.BeaconIATMeanNS, snap.BeaconIATCV = iatStats(t.times)
+
 	if cur.SNI != "" {
-		for _, seq := range t.bySNI[key3(cur.Scope, cur.SrcIP, cur.SNI)].live() {
-			s, ok := t.startBySeq(seq)
-			if !ok || s.Scope != cur.Scope || s.SrcIP != cur.SrcIP || s.SNI != cur.SNI || !visible(at, ordinal, s) {
-				continue
+		t.times = t.times[:0]
+		each(t.bySNI[key3(cur.Scope, cur.SrcIP, cur.SNI)].live(), func(e *storedStart) {
+			if e.src != me.src || e.s.SNI != cur.SNI {
+				return
 			}
-			if beforeStart(cur, s) {
-				sniUnseen = false
-			}
-			sniTimes = append(sniTimes, s.At)
-		}
-	}
-	slices.Sort(beaconTimes)
-	slices.Sort(sniTimes)
-	snap.SrcUnseen = srcUnseen
-	snap.PairUnseen = pairUnseen
-	snap.ServiceUnseen = serviceUnseen
-	snap.SNIUnseen = sniUnseen
-	snap.BeaconCount = uint32(len(beaconTimes))
-	snap.BeaconIATMeanNS, snap.BeaconIATCV = iatStats(beaconTimes)
-	_, snap.SNIIATCV = iatStats(sniTimes)
-	snap.SrcFanout300s = uint32(len(fanout))
-	snap.DstFanin300s = uint32(len(fanin))
-	snap.SrcPortDiv300s = uint32(len(ports))
-	snap.SrcProtoDiv300s = uint32(len(protos))
-	if snap.SrcStarts300s > 0 {
-		for peer := range fanout {
-			if _, seen := seenPeersBeforeWindow[peer]; !seen {
-				newPeers[peer] = struct{}{}
-			}
-		}
-		snap.SrcNewPeerRatio = float64(len(newPeers)) / float64(snap.SrcStarts300s)
+			snap.SNIUnseen = snap.SNIUnseen && !beforeStart(cur, &e.s)
+			t.times = append(t.times, e.s.At)
+		})
+		slices.Sort(t.times)
+		_, snap.SNIIATCV = iatStats(t.times)
 	}
 	return snap
 }
