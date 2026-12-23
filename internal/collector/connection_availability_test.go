@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 	"sort"
 	"sync"
@@ -316,6 +317,44 @@ func TestStrictLiveScheduleKeepsOfflineBoundaries(t *testing.T) {
 	})
 	if len(offline) < 3 || !slices.Equal(offline, live) {
 		t.Fatalf("offline %+v\nlive    %+v", offline, live)
+	}
+}
+
+// Followers of a live audit wait for its first commit.
+func TestScheduledAuditIsCommittedOnAQuietLink(t *testing.T) {
+	wire, input := newBookCapture(t)
+	wire.packet("192.0.2.1", "192.0.2.2", &layers.TCP{SrcPort: 10000, DstPort: 80, ACK: true, Seq: 1, Window: 65535}, "x", false)
+	inner, err := openCaptureReplay(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &gatingReader{inner: inner, paused: make(chan struct{}), release: make(chan struct{})}
+	previous := openLivePackets
+	openLivePackets = func(string) (livePacketReader, error) { return gate, nil }
+	t.Cleanup(func() { openLivePackets = previous })
+	cfg := ultimateCaptureConfig(t.TempDir(), 1, 0)
+	cfg.DecoderConfig.IncludeDecoders = "Connection"
+	cfg.ReassembleConnections = false
+	cfg.ConnectionSnapshotInterval, cfg.ConnectionScheduleStrict = 2*time.Second, true
+	cfg.LiveMaintenanceInterval, cfg.LiveFlushInterval = -1, 5*time.Millisecond
+	commits := filepath.Join(cfg.DecoderConfig.Out, "Connection.ncap*.commit.json")
+	done := make(chan error, 1)
+	go func() { done <- New(cfg).CollectLive("replay0", "", context.Background()) }()
+	<-gate.paused
+	committed := false
+	for range 200 {
+		if found, _ := filepath.Glob(commits); len(found) > 0 {
+			committed = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(gate.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !committed {
+		t.Fatal("no commit before the first packet")
 	}
 }
 

@@ -116,10 +116,11 @@ func (c *Collector) flushAllDecoders() {
 	// Flush packet decoders (includes accumulating decoders like DeviceProfile, IPProfile, Connection)
 	for _, dec := range c.packetDecoders {
 		if c.scheduled(dec) {
-			continue
+			// Followers wait for a first commit, which must not wait for packets.
+			c.snapshots.decoder.FlushWriter()
+		} else {
+			totalFlushed += dec.FlushCurrentState()
 		}
-		numFlushed := dec.FlushCurrentState()
-		totalFlushed += numFlushed
 		if reporter, ok := dec.(interface{ FlushError() error }); ok && reporter.FlushError() != nil {
 			if c.runCancel != nil {
 				c.runCancel()
