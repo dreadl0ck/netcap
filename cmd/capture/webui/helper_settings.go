@@ -2,11 +2,9 @@ package webui
 
 import (
 	"os"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	decoderconfig "github.com/dreadl0ck/netcap/internal/decoder/config"
 )
@@ -40,7 +38,6 @@ func currentProtobufSettings() protobufSettings {
 // Explicit flags override inherited NC_* values, including false/empty settings.
 func (snapshot *jobSettings) helperArgs() []string {
 	rc, dpiEnabled, payloadEnabled := snapshot.Runtime, snapshot.DPI, snapshot.Payload
-	connectionInterval, connectionContext := snapshot.connectionInputs()
 	values := map[string]string{
 		"dpi": strconv.FormatBool(dpiEnabled), "dpi-modules": rc.DPIModules, "payload": strconv.FormatBool(payloadEnabled),
 		"capture-evidence": strconv.FormatBool(rc.CaptureEvidence), "flow-exports": strconv.FormatBool(rc.FlowExports),
@@ -51,7 +48,6 @@ func (snapshot *jobSettings) helperArgs() []string {
 		"incremental-http": strconv.FormatBool(rc.IncrementalHTTP), "capture-time-idle-expiry": strconv.FormatBool(rc.CaptureTimeIdleExpiry),
 		"modbus-rtu-endpoints": rc.ModbusRTUEndpoints, "dnp3-point-map": rc.DNP3PointMap, "flow-export-ports": rc.FlowExportPorts,
 		"network-detection": strconv.FormatBool(snapshot.NetworkDetection), "dns-resolution-context": strconv.FormatBool(snapshot.DNSContext),
-		"connection-snapshot-interval": connectionInterval.String(), "connection-v09-context": strconv.FormatBool(connectionContext),
 	}
 	keys := make([]string, 0, len(values))
 	for k := range values {
@@ -74,18 +70,6 @@ func (snapshot *jobSettings) helperArgs() []string {
 		}
 	}
 	return args
-}
-
-// connectionInputs returns the Connection snapshot interval and context of a
-// job. A schedule without the Connection decoder would fail the capture.
-func (snapshot *jobSettings) connectionInputs() (time.Duration, bool) {
-	listed := func(list string) bool {
-		return slices.ContainsFunc(strings.Split(list, ","), func(name string) bool { return strings.TrimSpace(name) == "Connection" })
-	}
-	if snapshot.IncludeDecoders != "" && !listed(snapshot.IncludeDecoders) || listed(snapshot.ExcludeDecoders) {
-		return 0, false
-	}
-	return snapshot.Runtime.ConnectionSnapshotInterval, snapshot.Runtime.ConnectionV09Context
 }
 
 func helperEnvironment() []string {

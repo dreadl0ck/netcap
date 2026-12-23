@@ -29,6 +29,7 @@ const (
 	captureAuxiliary
 	captureLive
 	captureLiveDraining // a stopped live helper flushing its last part
+	captureSnapshots    // RecordConnectionSnapshots
 	captureProcessKinds
 )
 

@@ -29,6 +29,11 @@ func NewAuditReplay(config *Config, writer AlertWriter) (*AuditReplay, error) {
 }
 
 func (r *AuditReplay) Evaluate(record types.AuditRecord) (int, error) {
+	// An audit with a snapshot schedule also holds earlier states of every
+	// connection. Rules judge the finished one.
+	if c, ok := record.(*types.Connection); ok && c != nil && c.Checkpoint != nil && !c.Checkpoint.Final {
+		return 0, nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !isNilAuditRecord(record) {

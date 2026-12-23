@@ -157,8 +157,9 @@ type RuntimeConfig struct {
 	CaptureTimeIdleExpiry      bool
 
 	// What traffic models need in Connection records: snapshots at capture-time
-	// intervals, and the L2, DNS name and peer context. Zero values leave both
-	// out. They apply to captures that run the Connection decoder.
+	// intervals, and the L2, DNS name and peer context. Both apply to live
+	// captures and to RecordConnectionSnapshots. A file analysis keeps one
+	// record per connection, because its readers add them up.
 	ConnectionSnapshotInterval time.Duration
 	ConnectionV09Context       bool
 
@@ -263,6 +264,7 @@ type Server struct {
 	currentProcessing    *AnalysisJob // Currently processing job (service mode only)
 	auxiliaryProcessing  *AnalysisJob // protected by currentJobMutex
 	captureProcesses     [captureProcessKinds]*os.Process
+	inProcessCapture     sync.Mutex // decoders share package state
 	currentCmdMutex      sync.Mutex
 	alertStreams         int // protected by mu
 	ownedLive            *ownedLiveCapture
@@ -1736,6 +1738,8 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 // Needs more debugging.
 func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	log.Printf("[WebUI] Starting in-process analysis for session %s", job.SessionID)
+	s.inProcessCapture.Lock()
+	defer s.inProcessCapture.Unlock()
 
 	// Add panic recovery as defense in depth
 	defer func() {
@@ -1791,7 +1795,6 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	maxRetainedTCPBytes, maxRetainedReassemblyBytes := runtimeSnapshot.MaxRetainedTCPBytes, runtimeSnapshot.MaxRetainedReassemblyBytes
 	incrementalHTTP, captureTimeIdleExpiry := runtimeSnapshot.IncrementalHTTP, runtimeSnapshot.CaptureTimeIdleExpiry
 	maxRetainedTCPStateBytes, maxAggregateStateBytes := runtimeSnapshot.MaxRetainedTCPStateBytes, runtimeSnapshot.MaxAggregateStateBytes
-	connectionInterval, connectionContext := settings.connectionInputs()
 	if job.requireCaptureEvidence {
 		captureEvidence = true
 	}
@@ -1830,9 +1833,6 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 		Labels:               "",
 		Scatter:              true,
 		ScatterDuration:      5 * time.Minute,
-
-		ConnectionSnapshotInterval: connectionInterval,
-
 		DecoderConfig: &config.Config{
 			ProtoSearchPaths: protoSettings.Paths, ProtoMessageTypes: protoSettings.Mappings, ProtoShowAlternatives: protoSettings.Alternatives,
 			// As liveReassemblyArgs: a payload budget degrades affected flows
@@ -1845,7 +1845,6 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 			MaxAggregateStateBytes:     maxAggregateStateBytes,
 			LinkProfilesPath:           runtimeSnapshot.LinkProfilesPath,
 			CaptureTimeIdleExpiry:      captureTimeIdleExpiry,
-			ConnectionV09Context:       connectionContext,
 
 			Quiet:            true,
 			PrintProgress:    false,

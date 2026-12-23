@@ -367,9 +367,7 @@ func (s *Server) startLivePart(request liveCaptureRequest, out, id string, sessi
 	args := append([]string{"capture", "-iface=" + request.Interface, "-out=" + out, "-http=", "-quiet", "-y", "-promisc=false"}, snapshot.helperArgs()...)
 	args = append(args, liveReassemblyArgs(snapshot.Runtime, defaults.CaptureWorkers())...)
 	args = append(args, "-live-flush-interval=2s")
-	if interval, _ := snapshot.connectionInputs(); interval > 0 {
-		args = append(args, "-connection-snapshot-strict=true")
-	}
+	args = append(args, snapshot.liveConnectionArgs()...)
 	if snapshot.Runtime.LiveHTTPContext {
 		args = append(args, "-http-exchange-ids=true")
 	}
