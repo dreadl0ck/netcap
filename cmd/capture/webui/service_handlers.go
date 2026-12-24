@@ -381,11 +381,12 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 
 	// Create session info
 	shareURL := fmt.Sprintf("/view/%s", sessionID)
+	uploadedAt := time.Now()
 	session := &SessionInfo{
 		visitorHash:     ensureVisitor(w, r),
 		SessionID:       sessionID,
 		IP:              clientIP,
-		UploadTimestamp: time.Now(),
+		UploadTimestamp: uploadedAt,
 		InputFile:       inputPath,
 		InputFilename:   filename,
 		InputFileSize:   header.Size,
@@ -432,6 +433,11 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 	}
 
 	log.Printf("[WebUI] Uploaded file %s for session %s, queued for analysis", filename, sessionID)
+	if err := recordUpload(s.serviceConfig.DataDir, uploadMetadata{
+		UploadedAt: uploadedAt.UTC(), SessionID: sessionID, OriginalFilename: header.OriginalFilename, Size: header.Size,
+	}); err != nil {
+		log.Printf("[WebUI] Failed to record the metadata of upload %s: %v", sessionID, err)
+	}
 
 	// Return response
 	respondJSON(w, http.StatusOK, map[string]any{
