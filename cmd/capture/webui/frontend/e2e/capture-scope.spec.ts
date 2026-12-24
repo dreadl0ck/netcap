@@ -32,6 +32,12 @@ async function mockAPI(page: Page, baseURL: string | undefined, yaraScan?: () =>
       case '/api/yara/status': return route.fulfill({ json: { available: true, enabledRules: 1, totalRules: 1 } });
       case '/api/yara/rules': return route.fulfill({ json: { rules: [{ name: 'fixture', filename: 'fixture.yar', enabled: true, size: 1 }] } });
       case '/api/yara/scan': { const answer = yaraScan?.() ?? { status: 200, json: { results: [], totalFiles: 0, filesScanned: 0, totalMatches: 0, scanTimeMs: 1, state: 'complete' } }; return route.fulfill({ status: answer.status, json: answer.json }); }
+      case '/api/rules': return route.fulfill({ json: { rules: [{ id: 'http-get', name: 'http-get', description: '', type: 'HTTP', expression: 'Method == "GET"', severity: 'high', mitre: [], tags: [], enabled: true }] } });
+      case '/api/rules/offline/packs': return route.fulfill({ status: 404, json: { error: 'not found' } });
+      case '/api/rules/execute':
+      case '/api/rules/execute-all': return route.fulfill({ json: multi
+        ? { success: true, message: 'ok', alertsCount: 3, recordsRead: 5, totalAlerts: 3, totalRecords: 5, executionTimeMs: 4, ruleResults: [{ ruleName: 'http-get', alertsCount: 3, recordsRead: 5, success: true, executionTimeMs: 4 }], captures: [{ id: 'cap-a', name: 'alpha.pcap' }, { id: 'cap-b', name: 'bravo.pcap' }], captureResults: [{ capture: { id: 'cap-a', name: 'alpha.pcap' }, success: true, alertsCount: 2, recordsRead: 3, executionTimeMs: 2 }, { capture: { id: 'cap-b', name: 'bravo.pcap' }, success: true, alertsCount: 1, recordsRead: 2, executionTimeMs: 2 }] }
+        : { success: true, message: 'ok', alertsCount: 2, recordsRead: 3, totalAlerts: 2, totalRecords: 3, executionTimeMs: 2, ruleResults: [{ ruleName: 'http-get', alertsCount: 2, recordsRead: 3, success: true, executionTimeMs: 2 }] } });
       default: return route.fulfill({ json: {} });
     }
   });
@@ -74,6 +80,40 @@ test('ui-mocked: a custom capture set sends one scope per capture', async ({ pag
   await expect(selector).toHaveText(/2 captures/);
   await expect(page.getByRole('cell', { name: '192.0.2.2' })).toBeVisible();
   expect(scopes['/api/hosts'].at(-1)).toEqual(['cap-a', 'cap-b']);
+});
+
+test('ui-mocked: detection rules run across all captures and a custom set', async ({ page, baseURL }) => {
+  const { scopes, errors } = await mockAPI(page, baseURL);
+  await page.goto('/rules');
+  const selector = page.getByTestId('capture-scope-selector');
+  await expect(selector).toHaveText(/alpha\.pcap/);
+  await selector.click();
+  await page.getByRole('menuitem', { name: 'All captures (2)' }).click();
+  await expect(selector).toHaveText(/All captures \(2\)/);
+  await expect(page.getByRole('button', { name: 'Execute All Rules' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Execute All Rules' }).click();
+  await expect(page.getByTestId('rule-capture-results')).toBeVisible();
+  await expect(page.getByTestId('rule-capture-results').getByText('alpha.pcap')).toBeVisible();
+  await expect(page.getByTestId('rule-capture-results').getByText('bravo.pcap')).toBeVisible();
+  await expect(page.getByText('This action works on one capture at a time. Pick one capture in the title bar.')).toHaveCount(0);
+  expect(scopes['/api/rules/execute-all'].at(-1)).toEqual(['all']);
+  const executeRule = page.getByRole('row').filter({ hasText: 'http-get' }).getByRole('button').last();
+  await expect(executeRule).toBeEnabled();
+  await executeRule.click();
+  expect(scopes['/api/rules/execute'].at(-1)).toEqual(['all']);
+  await expect(page.getByTestId('rule-capture-results').getByText('alpha.pcap')).toBeVisible();
+  await selector.click();
+  await page.getByRole('menuitem', { name: 'Custom selection…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select captures' });
+  await dialog.getByRole('checkbox', { name: 'bravo.pcap' }).check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(selector).toHaveText(/2 captures/);
+  await page.getByRole('button', { name: 'Execute All Rules' }).click();
+  expect(scopes['/api/rules/execute-all'].at(-1)).toEqual(['cap-a', 'cap-b']);
+  await executeRule.click();
+  expect(scopes['/api/rules/execute'].at(-1)).toEqual(['cap-a', 'cap-b']);
+  await expect(page.getByTestId('rule-capture-results').getByText('bravo.pcap')).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('ui-mocked: single-capture actions are gated in multi mode and a 409 explains how to pick one capture', async ({ page, baseURL }) => {

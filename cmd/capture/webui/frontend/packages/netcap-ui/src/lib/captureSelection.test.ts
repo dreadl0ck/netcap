@@ -29,6 +29,14 @@ it('sends scope=all and one scope per capture for multi selections, without the 
   setCaptureScope({ mode: 'set', ids: ['a', 'b', 'a'] });
   expect(getCaptureScope().ids).toEqual(['a', 'b']);
   expect(scopes(scopeCaptureURL(`${origin}/api/connections?limit=5`))).toEqual(['a', 'b']);
+  expect(scopes(scopeCaptureURL('/api/rules/execute'))).toEqual(['a', 'b']);
+  expect(scopes(scopeCaptureURL('/api/rules/execute-all'))).toEqual(['a', 'b']);
+  expect(scopeCaptureURL('/api/rules')).toBe('/api/rules');
+  expect(scopeCaptureURL('/api/rules/offline/evaluations')).toBe('/api/rules/offline/evaluations');
+  expect(scopeCaptureURL('/api/rules/offline/execute')).toBe('/api/rules/offline/execute');
+  setSelectedSession('visitor-a');
+  expect(new URL(scopeCaptureURL('/api/rules/offline/evaluations')).searchParams.get('sessionId')).toBe('visitor-a');
+  setSelectedSession(null);
   // Server state describes the active capture whatever the selection.
   expect(scopeCaptureURL('/api/status')).toBe('/api/status');
 });

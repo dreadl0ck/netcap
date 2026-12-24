@@ -1185,6 +1185,23 @@ export interface RulesResponse {
   rules: Rule[];
 }
 
+export interface RuleCaptureResult {
+  capture: CaptureRef;
+  success: boolean;
+  alertsCount: number;
+  recordsRead: number;
+  executionTimeMs: number;
+  error?: string;
+  ruleResults?: Array<{
+    ruleName: string;
+    alertsCount: number;
+    recordsRead: number;
+    success: boolean;
+    error?: string;
+    executionTimeMs: number;
+  }>;
+}
+
 export interface CreateRuleRequest {
   name: string;
   description: string;
@@ -2339,7 +2356,7 @@ function createApiWithBase(apiBase: string, captureId?: string) {
     return res.json();
   },
 
-  async executeRule(ruleId: string): Promise<{success: boolean; message: string; alertsCount: number; recordsRead: number; executionTimeMs: number}> {
+  async executeRule(ruleId: string): Promise<{success: boolean; message: string; alertsCount: number; recordsRead: number; executionTimeMs: number; captures?: CaptureRef[]; captureResults?: RuleCaptureResult[]}> {
     const res = await fetch(`${apiBase}/rules/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2366,6 +2383,8 @@ function createApiWithBase(apiBase: string, captureId?: string) {
       error?: string;
       executionTimeMs: number;
     }>;
+    captures?: CaptureRef[];
+    captureResults?: RuleCaptureResult[];
   }> {
     const res = await fetch(`${apiBase}/rules/execute-all`, {
       method: 'POST',
