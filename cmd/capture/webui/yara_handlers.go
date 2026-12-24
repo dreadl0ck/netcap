@@ -38,13 +38,15 @@ type YaraRuleInfo struct {
 
 // YaraScanResult represents a YARA scan result for a single file.
 type YaraScanResult struct {
-	State      string   `json:"state"`
-	Outcome    string   `json:"outcome,omitempty"`
-	Error      string   `json:"error,omitempty"`
-	FilePath   string   `json:"filePath"`
-	FileName   string   `json:"fileName"`
-	Matches    []string `json:"matches"`
-	ScanTimeMs int64    `json:"scanTimeMs"`
+	State      string       `json:"state"`
+	Outcome    string       `json:"outcome,omitempty"`
+	Error      string       `json:"error,omitempty"`
+	FilePath   string       `json:"filePath"`
+	FileName   string       `json:"fileName"`
+	Matches    []string     `json:"matches"`
+	ScanTimeMs int64        `json:"scanTimeMs"`
+	Capture    *captureRef  `json:"capture,omitempty"`
+	Captures   []captureRef `json:"captures,omitempty"`
 }
 
 // YaraScanResponse represents the response from a YARA scan operation.
@@ -56,6 +58,7 @@ type YaraScanResponse struct {
 	FilesScanned int              `json:"filesScanned"`
 	TotalMatches int              `json:"totalMatches"`
 	ScanTimeMs   int64            `json:"scanTimeMs"`
+	Captures     []captureRef     `json:"captures,omitempty"`
 }
 
 // YaraStatusResponse represents the YARA subsystem status.
@@ -517,12 +520,9 @@ func (s *Server) handleYaraScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesDir, ok := s.artifactDirectory(w, r)
-	if !ok {
-		return
-	}
-	if info, err := os.Lstat(filesDir); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-		artifactAccessError(w, artifactio.ErrPath)
+	sources, err := s.selectedSources(r)
+	if err != nil {
+		writeSelectionError(w, err)
 		return
 	}
 	select {
@@ -534,20 +534,80 @@ func (s *Server) handleYaraScan(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	if _, err := os.Stat(filesDir); os.IsNotExist(err) {
-		RespondJSON(w, http.StatusOK, YaraScanResponse{
-			State:   "not-evaluated",
-			Results: []YaraScanResult{},
-		})
-		return
-	}
 
 	startTime := time.Now()
 	var results []YaraScanResult
-	totalFiles := 0
-	totalMatches := 0
-	failed := 0
-	successful := 0
+	totalFiles, totalMatches, failed, successful := 0, 0, 0, 0
+	evaluated := false
+	for _, src := range sources {
+		filesDir := filepath.Join(src.OutputDir, "files")
+		if info, err := os.Lstat(filesDir); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+			artifactAccessError(w, artifactio.ErrPath)
+			return
+		}
+		if _, err := os.Stat(filesDir); os.IsNotExist(err) {
+			continue
+		}
+		evaluated = true
+		part, walkErr := scanYaraDirectory(ctx, filesDir, scanner)
+		if len(sources) > 1 {
+			ref := src.ref()
+			for i := range part.Results {
+				part.Results[i].Capture = &ref
+				part.Results[i].Captures = []captureRef{ref}
+			}
+		}
+		results = append(results, part.Results...)
+		totalFiles += part.TotalFiles
+		totalMatches += part.TotalMatches
+		failed += part.Failed
+		successful += part.FilesScanned
+		if walkErr != nil {
+			log.Printf("[YARA] Walk error: %v", walkErr)
+			failed++
+		}
+	}
+	if !evaluated {
+		response := YaraScanResponse{
+			State:   "not-evaluated",
+			Results: []YaraScanResult{},
+		}
+		if len(sources) > 1 {
+			response.Captures = captureRefs(sources)
+		}
+		RespondJSON(w, http.StatusOK, response)
+		return
+	}
+	if results == nil {
+		results = []YaraScanResult{}
+	}
+
+	totalScanMs := time.Since(startTime).Milliseconds()
+	log.Printf("[YARA] Scan complete: %d files scanned, %d matches in %dms", totalFiles, totalMatches, totalScanMs)
+
+	response := YaraScanResponse{
+		State: func() string {
+			if failed > 0 {
+				return "partial"
+			}
+			return "complete"
+		}(),
+		Failed:       failed,
+		Results:      results,
+		TotalFiles:   totalFiles,
+		FilesScanned: successful,
+		TotalMatches: totalMatches,
+		ScanTimeMs:   totalScanMs,
+	}
+	if len(sources) > 1 {
+		response.Captures = captureRefs(sources)
+	}
+	RespondJSON(w, http.StatusOK, response)
+}
+
+func scanYaraDirectory(ctx context.Context, filesDir string, scanner *file.YaraScanner) (YaraScanResponse, error) {
+	var results []YaraScanResult
+	totalFiles, totalMatches, failed, successful := 0, 0, 0, 0
 	err := walkYaraArtifacts(ctx, filesDir, 4095, func(rel string) error {
 		if strings.HasPrefix(filepath.Base(rel), ".netcap-artifact-") {
 			return nil
@@ -567,33 +627,21 @@ func (s *Server) handleYaraScan(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-
-	if err != nil {
-		log.Printf("[YARA] Walk error: %v", err)
-		failed++
-	}
-
 	if results == nil {
 		results = []YaraScanResult{}
 	}
-
-	totalScanMs := time.Since(startTime).Milliseconds()
-	log.Printf("[YARA] Scan complete: %d files scanned, %d matches in %dms", totalFiles, totalMatches, totalScanMs)
-
-	RespondJSON(w, http.StatusOK, YaraScanResponse{
-		State: func() string {
-			if failed > 0 {
-				return "partial"
-			}
-			return "complete"
-		}(),
+	state := "complete"
+	if failed > 0 || err != nil {
+		state = "partial"
+	}
+	return YaraScanResponse{
+		State:        state,
 		Failed:       failed,
 		Results:      results,
 		TotalFiles:   totalFiles,
 		FilesScanned: successful,
 		TotalMatches: totalMatches,
-		ScanTimeMs:   totalScanMs,
-	})
+	}, err
 }
 
 func walkYaraArtifacts(ctx context.Context, directory string, remaining int, visit func(string) error) error {
@@ -669,8 +717,9 @@ func (s *Server) handleYaraScanFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesDir, ok := s.artifactDirectory(w, r)
-	if !ok {
+	sources, err := s.selectedSources(r)
+	if err != nil {
+		writeSelectionError(w, err)
 		return
 	}
 	select {
@@ -680,12 +729,42 @@ func (s *Server) handleYaraScanFile(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 409, map[string]any{"error": "analysis capacity busy"})
 		return
 	}
-	result := scanArtifact(r.Context(), filesDir, req.FilePath, scanner)
-	status := 200
-	if result.State != "completed" {
-		status = 422
+	if len(sources) == 1 {
+		result := scanArtifact(r.Context(), filepath.Join(sources[0].OutputDir, "files"), req.FilePath, scanner)
+		status := 200
+		if result.State != "completed" {
+			status = 422
+		}
+		RespondJSON(w, status, result)
+		return
 	}
-	RespondJSON(w, status, result)
+	results := make([]YaraScanResult, 0, len(sources))
+	failed := 0
+	totalMatches := 0
+	for _, src := range sources {
+		result := scanArtifact(r.Context(), filepath.Join(src.OutputDir, "files"), req.FilePath, scanner)
+		ref := src.ref()
+		result.Capture = &ref
+		result.Captures = []captureRef{ref}
+		if result.State != "completed" {
+			failed++
+		}
+		totalMatches += len(result.Matches)
+		results = append(results, result)
+	}
+	state := "complete"
+	if failed > 0 {
+		state = "partial"
+	}
+	RespondJSON(w, http.StatusOK, YaraScanResponse{
+		State:        state,
+		Failed:       failed,
+		Results:      results,
+		TotalFiles:   len(results),
+		FilesScanned: len(results) - failed,
+		TotalMatches: totalMatches,
+		Captures:     captureRefs(sources),
+	})
 }
 
 var manualArtifactScans = make(chan struct{}, 2)
@@ -706,6 +785,9 @@ func scanArtifact(ctx context.Context, directory, name string, scanner *file.Yar
 			result.State = "cancelled"
 		}
 	} else {
+		if result.Matches == nil {
+			result.Matches = []string{}
+		}
 		result.State = "completed"
 		result.Outcome = "no-match"
 		if len(result.Matches) > 0 {

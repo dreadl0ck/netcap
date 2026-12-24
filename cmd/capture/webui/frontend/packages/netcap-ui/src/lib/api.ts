@@ -690,6 +690,8 @@ export interface YaraScanResult {
   fileName: string;
   matches: string[];
   scanTimeMs: number;
+  capture?: CaptureRef;
+  captures?: CaptureRef[];
 }
 
 export interface YaraScanResponse {
@@ -699,6 +701,7 @@ export interface YaraScanResponse {
   filesScanned: number;
   totalMatches: number;
   scanTimeMs: number;
+  captures?: CaptureRef[];
 }
 
 export interface YaraStatusResponse {
@@ -2935,7 +2938,7 @@ function createApiWithBase(apiBase: string, captureId?: string) {
     return res.json();
   },
 
-  async scanFileWithYara(filePath: string): Promise<YaraScanResult> {
+  async scanFileWithYara(filePath: string): Promise<YaraScanResult | YaraScanResponse> {
     const res = await fetch(`${apiBase}/yara/scan-file`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

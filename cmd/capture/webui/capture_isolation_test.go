@@ -41,7 +41,7 @@ func TestCapturesStayWithTheirVisitorOnEveryRoute(t *testing.T) {
 		if w := send(h, http.MethodGet, target+"?sessionId="+other.SessionID, "", visitor); !refused(w) {
 			t.Errorf("GET %s?sessionId=<other>: %d %.200s", target, w.Code, w.Body)
 		}
-		if w := send(h, http.MethodGet, target+"?scope="+own.SessionID+"&scope="+other.SessionID, "", visitor); !refused(w) && !scopeExemptPaths[target] && !strings.HasPrefix(target, "/api/status/") {
+		if w := send(h, http.MethodGet, target+"?scope="+own.SessionID+"&scope="+other.SessionID, "", visitor); !refused(w) && !scopeExempt(target) {
 			t.Errorf("GET %s?scope=<own>&scope=<other>: %d %.200s", target, w.Code, w.Body)
 		}
 	}

@@ -102,12 +102,21 @@ func (s *Server) captureSelectionMiddleware(next http.Handler) http.Handler {
 // Capture-independent routes keep ignoring scope.
 var scopeExemptPaths = map[string]bool{"/api/status": true, "/api/files/input": true, "/api/version": true}
 
+// YARA status and rule files live in the global config directory, not in a capture.
+func yaraGlobalRoute(path string) bool {
+	return path == "/api/yara/status" || path == "/api/yara/rules" || path == "/api/yara/rules/upload" || strings.HasPrefix(path, "/api/yara/rules/")
+}
+
+func scopeExempt(path string) bool {
+	return scopeExemptPaths[path] || strings.HasPrefix(path, "/api/status/") || yaraGlobalRoute(path)
+}
+
 // scopeSelection resolves a scope=all / scope=<id> request. It reports
 // handled=false for requests without a multi scope; on an error it writes the
 // response and returns a nil request.
 func (s *Server) scopeSelection(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	q := r.URL.Query()
-	if !q.Has("scope") || scopeExemptPaths[r.URL.Path] || strings.HasPrefix(r.URL.Path, "/api/status/") {
+	if !q.Has("scope") || scopeExempt(r.URL.Path) {
 		return nil, false
 	}
 	values, err := scopeValues(q)

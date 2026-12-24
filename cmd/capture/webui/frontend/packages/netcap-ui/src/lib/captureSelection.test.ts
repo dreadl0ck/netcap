@@ -34,6 +34,11 @@ it('sends scope=all and one scope per capture for multi selections, without the 
   expect(scopeCaptureURL('/api/rules')).toBe('/api/rules');
   expect(scopeCaptureURL('/api/rules/offline/evaluations')).toBe('/api/rules/offline/evaluations');
   expect(scopeCaptureURL('/api/rules/offline/execute')).toBe('/api/rules/offline/execute');
+  expect(scopeCaptureURL('/api/yara/status')).toBe('/api/yara/status');
+  expect(scopeCaptureURL('/api/yara/rules')).toBe('/api/yara/rules');
+  expect(scopeCaptureURL('/api/yara/rules/upload')).toBe('/api/yara/rules/upload');
+  expect(scopes(scopeCaptureURL('/api/yara/scan'))).toEqual(['a', 'b']);
+  expect(scopes(scopeCaptureURL('/api/yara/scan-file'))).toEqual(['a', 'b']);
   setSelectedSession('visitor-a');
   expect(new URL(scopeCaptureURL('/api/rules/offline/evaluations')).searchParams.get('sessionId')).toBe('visitor-a');
   setSelectedSession(null);
