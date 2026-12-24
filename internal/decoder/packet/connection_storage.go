@@ -20,10 +20,6 @@ import (
 // changed-only flush. Store operations are serialized, so the map needs no lock.
 var storedDirty map[string]struct{}
 
-// storedDecoded keeps the live decoded connection for keys currently held by
-// the aggregate store so snapshot flushes do not unmarshal every dirty row.
-var storedDecoded map[string]*connection
-
 type connectionDiskState struct {
 	Flags, SYNTTL                                                             uint8
 	PacketsClient, PacketsServer                                              int64
@@ -270,35 +266,7 @@ func putStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
 	if err != nil {
 		return err
 	}
-	if err = tx.Put(key, wire); err != nil {
-		return err
-	}
-	if storedDecoded == nil {
-		storedDecoded = make(map[string]*connection)
-	}
-	storedDecoded[key] = c
-	return nil
-}
-
-func loadStoredConnection(key string, wire []byte) (*connection, error) {
-	if storedDecoded != nil {
-		if c := storedDecoded[key]; c != nil {
-			return c, nil
-		}
-	}
-	c, err := unmarshalConnection(wire)
-	if err != nil {
-		return nil, err
-	}
-	if storedDecoded == nil {
-		storedDecoded = make(map[string]*connection)
-	}
-	storedDecoded[key] = c
-	return c, nil
-}
-
-func resetStoredDecoded() {
-	storedDecoded = nil
+	return tx.Put(key, wire)
 }
 
 func putDirtyStoredConnection(tx *aggregate.Tx, key string, c *connection) error {
@@ -323,7 +291,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 		if !found {
 			return putDirtyStoredConnection(tx, key, makeConnection(p, id, ll, nl, tl, 0))
 		}
-		c, err := loadStoredConnection(key, wire)
+		c, err := unmarshalConnection(wire)
 		if err != nil {
 			return err
 		}
@@ -344,7 +312,7 @@ func handleStoredConnection(p gopacket.Packet, id connectionID, ll gopacket.Link
 			}
 			if found {
 				key = historyKey
-				c, err = loadStoredConnection(key, wire)
+				c, err = unmarshalConnection(wire)
 				if err != nil {
 					return err
 				}
@@ -383,7 +351,7 @@ func writeStoredConnection(d *Decoder, tx *aggregate.Tx, key string, wire []byte
 	if changedOnly && storedConnectionFlushed(wire) {
 		return false, nil
 	}
-	c, err := loadStoredConnection(key, wire)
+	c, err := unmarshalConnection(wire)
 	if err != nil {
 		return false, err
 	}
