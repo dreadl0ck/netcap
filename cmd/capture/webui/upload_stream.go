@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,10 +50,17 @@ func copyCaptureUpload(ctx context.Context, dst io.Writer, src io.Reader) (int64
 	return n, err
 }
 
+// captureUpload describes a received capture. Filename is safe to store and show;
+// OriginalFilename is what the client sent.
+type captureUpload struct {
+	Filename, OriginalFilename string
+	Size                       int64
+}
+
 // receiveCaptureUpload spools one bounded file into dir (default: the system's temporary
 // directory) without ParseMultipartForm's RAM budget. The caller owns closing and
 // removing the returned private temporary file.
-func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, dir string, limit int64) (file *os.File, header *multipart.FileHeader, err error) {
+func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, dir string, limit int64) (file *os.File, header *captureUpload, err error) {
 	if limit <= 0 || limit > localUploadLimit {
 		limit = localUploadLimit
 	}
@@ -101,7 +107,7 @@ func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, dir string, li
 		if written == 0 || written > limit {
 			return file, nil, fmt.Errorf("capture must contain 1 to %d bytes", limit)
 		}
-		header = &multipart.FileHeader{Filename: filename, Size: written}
+		header = &captureUpload{Filename: filename, OriginalFilename: part.FileName(), Size: written}
 	}
 	if file == nil {
 		return nil, nil, fmt.Errorf("no file provided")

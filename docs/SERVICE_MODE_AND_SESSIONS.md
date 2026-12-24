@@ -137,6 +137,11 @@ Sessions transition through four states:
    - Files deleted from disk
    - (Preloaded sessions never expire)
 
+`upload-metadata.jsonl` in the data directory keeps one line per upload after
+that: time, session ID, original file name and size. Delete it yourself when you
+no longer need it. File names can be personal data, so your privacy notice should
+mention the list.
+
 ## Key Components
 
 ### 1. SessionManager
