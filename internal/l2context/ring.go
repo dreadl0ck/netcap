@@ -327,7 +327,7 @@ func (s *arpLog) query(at int64, ordinal uint64) (arp, grat uint32) {
 	return s.rangeCount(lo, hi)
 }
 
-func arpLogOf(m map[string]*arpLog, key string) *arpLog {
+func arpLogOf(m map[pairKey]*arpLog, key pairKey) *arpLog {
 	d := m[key]
 	if d == nil {
 		d = &arpLog{}
@@ -377,8 +377,4 @@ func (d *seqDeque) live() []uint64 {
 
 func (d *seqDeque) empty() bool {
 	return d == nil || d.head >= len(d.seqs)
-}
-
-func key2(a, b string) string {
-	return a + "\x00" + b
 }

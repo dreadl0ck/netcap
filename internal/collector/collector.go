@@ -165,6 +165,7 @@ type Collector struct {
 	allProtosAtomic          *decoderutils.AtomicCounterMap
 	files                    map[string]string
 	inputSize                int64
+	inputFileBytes           *atomic.Int64
 	unkownPcapWriterBuffered *bufio.Writer
 	config                   *Config
 	errorMap                 *decoderutils.AtomicCounterMap
@@ -1364,6 +1365,10 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					last = atomic.LoadInt64(&c.numPacketsLast)
 					pps  = int64(float64(curr-last) / c.statsInterval.Seconds())
 				)
+				progressCurr, progressTotal := curr, num
+				if c.inputSize > 0 && c.inputFileBytes != nil {
+					progressCurr, progressTotal = c.inputFileBytes.Load(), c.inputSize
+				}
 
 				// update prometheus metric
 				newPacketsPerSecond.WithLabelValues().Set(float64(pps))
@@ -1379,7 +1384,7 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					c.clearLine()
 					_, _ = fmt.Fprintf(os.Stderr,
 						c.progressString,
-						utils.Progress(curr, num),
+						utils.Progress(progressCurr, progressTotal),
 						// decoder.Flows.Size(), // TODO: fetch this info from stats?
 						// decoder.Connections.Size(), // TODO: fetch this info from stats?
 						packet.DeviceProfiles.Size(),
@@ -1388,7 +1393,7 @@ func (c *Collector) printProgressInterval() chan struct{} {
 						pps,
 					)
 					c.log.Sugar().Infof(c.progressString,
-						utils.Progress(curr, num),
+						utils.Progress(progressCurr, progressTotal),
 						// decoder.Flows.Size(), // TODO: fetch this info from stats?
 						// decoder.Connections.Size(), // TODO: fetch this info from stats?
 						packet.DeviceProfiles.Size(),
@@ -1415,9 +1420,13 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					curr = atomic.LoadInt64(&c.current)
 					num  = atomic.LoadInt64(&c.numPackets)
 				)
+				progressCurr, progressTotal := curr, num
+				if c.inputSize > 0 && c.inputFileBytes != nil {
+					progressCurr, progressTotal = c.inputFileBytes.Load(), c.inputSize
+				}
 
 				if c.netcapLog != nil {
-					c.netcapLog.Printf("progress: %s", utils.Progress(curr, num))
+					c.netcapLog.Printf("progress: %s", utils.Progress(progressCurr, progressTotal))
 				}
 			}
 		}

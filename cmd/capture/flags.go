@@ -45,6 +45,8 @@ func GetFlags() []cli.Flag {
 	return append([]cli.Flag{
 		&cli.BoolFlag{Name: "pcapng-merge-sections", Usage: "treat matching section-local interfaces as continuous across concatenated PCAPNG sections", Sources: cli.EnvVars("NC_PCAPNG_MERGE_SECTIONS")},
 		&cli.BoolFlag{Name: "allow-partial-input", Usage: "accept a truncated or snapshot-truncated final capture record at EOF, keep valid audit records, and exit 0 with a warning", Sources: cli.EnvVars("NC_ALLOW_PARTIAL_INPUT")},
+		&cli.BoolFlag{Name: "stage-input", Usage: "copy the capture onto a local scratch filesystem before extraction; useful when the source is a high-latency mount such as WSL 9p/drvfs", Sources: cli.EnvVars("NC_STAGE_INPUT")},
+		&cli.StringFlag{Name: "input-scratch-dir", Usage: "directory for staged capture copies (default: OS temporary directory)", Sources: cli.EnvVars("NC_INPUT_SCRATCH_DIR")},
 		&cli.StringFlag{Name: "firewall-policy", Usage: "explicit audit-record response policy (retrospective; does not intercept completed transactions)"},
 		&cli.StringFlag{Name: "firewall-effects-config", Usage: "explicit response broker JSON; dispatch only during -iface live capture"},
 		&cli.BoolFlag{Name: "firewall-schema", Usage: "print versioned audit policy field types, sensitivity and projection bounds as JSON, then exit"},
@@ -723,7 +725,7 @@ func GetFlags() []cli.Flag {
 		&cli.StringFlag{Name: "link-profiles", Usage: "path to explicit interface/bus/device profile JSON (maximum 64 KiB; no device model inference)", Sources: cli.EnvVars("NC_LINK_PROFILES")},
 		&cli.Int64Flag{
 			Name: "max-aggregate-state-bytes", Value: defaults.MaxAggregateStateBytes,
-			Usage:   "resident encoded aggregate state, datagrams and deduplication keys; excess spills to private scratch storage (0 = in-memory; excludes decoded records, SQLite cache and RSS)",
+			Usage:   "resident encoded aggregate state, datagrams and deduplication keys; excess spills to private scratch storage (default 1 GiB, 0 = in-memory; excludes decoded records, SQLite cache and RSS). Scratch files default to the OS temporary directory",
 			Sources: cli.EnvVars("NC_MAX_AGGREGATE_STATE_BYTES"),
 			Action: func(_ context.Context, _ *cli.Command, value int64) error {
 				if value < 0 {

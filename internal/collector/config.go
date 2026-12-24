@@ -82,6 +82,9 @@ type Config struct {
 	ReleaseCaches          bool // Drop decoder caches before handing off to another job.
 	MergePCAPNGSections    bool
 	AllowPartialInput      bool // Accept a truncated or snapshot-truncated final record at EOF and keep the valid prefix.
+	StageInput             bool // Copy the capture onto InputScratchDir before reading.
+	InputScratchDir        string
+	ReassemblyDebug        bool
 	NetworkDetection       bool
 	DNSResolutionContext   bool
 	NetworkDetectionConfig string

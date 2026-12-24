@@ -208,6 +208,7 @@ func ResetConnections() {
 	conns.dirty = nil
 	conns.Unlock()
 	storedDirty = nil
+	resetStoredDecoded()
 	resetCausalDevices()
 	resetV09Context()
 	initialSnapshots.Lock()
