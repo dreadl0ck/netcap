@@ -64,8 +64,8 @@ import BlockIcon from '@mui/icons-material/Block';
 import CloseIcon from '@mui/icons-material/Close';
 import { useNetcapRouter, useNetcapApi, useIsMobile } from '../hooks';
 import Layout from '../components/Layout';
-import { SingleCaptureAction, SingleCaptureAlert, useMultiCapture } from '../components/CaptureChips';
-import { isSingleCaptureRequired } from '../lib/api';
+import { SingleCaptureAlert, useMultiCapture } from '../components/CaptureChips';
+import { isSingleCaptureRequired, type RuleCaptureResult } from '../lib/api';
 import { Rule, CreateRuleRequest, UpdateRuleRequest, ResponseAction, formatBytes } from '../lib/api';
 import { parseSearchQuery, matchesSearchTerms } from '../lib/tableSearch';
 
@@ -127,6 +127,7 @@ export default function RulesPage() {
   const [errorDialogOpen, setErrorDialogOpen] = useState(false);
   const [selectedError, setSelectedError] = useState<{ ruleName: string; error: UIMessageText } | null>(null);
   const multiCapture = useMultiCapture();
+  const [captureResults, setCaptureResults] = useState<RuleCaptureResult[]>([]);
   const [singleCaptureError, setSingleCaptureError] = useState<unknown>(null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: UIMessageText; severity: 'success' | 'error' }>({
     open: false,
@@ -136,6 +137,7 @@ export default function RulesPage() {
 
   // Fetch status and input files for capture selector
   const { data: status, mutate: mutateStatus } = useSWR('status', () => api.getStatus());
+  const canExecute = multiCapture || !!status?.activeInputFile;
   const { data: inputFiles } = useSWR('inputFiles', () => api.getInputFiles());
 
   // Fetch rules
@@ -318,7 +320,7 @@ export default function RulesPage() {
   };
 
   const handleExecuteRule = async (ruleId: string) => {
-    if (!status?.activeInputFile) {
+    if (!canExecute) {
       setSnackbar({ open: true, message: i18nMessage("ui:m_b59aadf6be932aff6b2b"), severity: 'error' });
       return;
     }
@@ -335,8 +337,9 @@ export default function RulesPage() {
           lastRun: Date.now(),
         }
       }));
+      setCaptureResults(result.captureResults ?? []);
       
-      setSnackbar({ open: true, message: i18nMessage("ui:m_623ea698e48c29501035", { arg0: result.alertsCount, arg1: result.recordsRead, arg2: result.executionTimeMs }), severity: 'success' });
+      setSnackbar({ open: true, message: i18nMessage("ui:m_623ea698e48c29501035", { arg0: result.alertsCount, arg1: result.recordsRead, arg2: result.executionTimeMs }), severity: result.success ? 'success' : 'error' });
       
       // Refresh alerts to show new ones
       await globalMutate('alertStats');
@@ -359,7 +362,7 @@ export default function RulesPage() {
   };
 
   const handleExecuteAllRules = async () => {
-    if (!status?.activeInputFile) {
+    if (!canExecute) {
       setSnackbar({ open: true, message: i18nMessage("ui:m_b59aadf6be932aff6b2b"), severity: 'error' });
       return;
     }
@@ -384,6 +387,7 @@ export default function RulesPage() {
         };
       }
       setRuleExecutionData(newExecutionData);
+      setCaptureResults(result.captureResults ?? []);
       
       // Show summary message
       const failedRules = result.ruleResults.filter(r => !r.success);
@@ -446,21 +450,29 @@ export default function RulesPage() {
     setPage(0);
   }, [searchQuery, selectedTags]);
 
+  useEffect(() => {
+    setCaptureResults([]);
+  }, [multiCapture]);
+
   return (
     <Layout title={i18nText("ui:m_a6abc207b58ddbf5f8bf")}><Box><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} /><OfflineRulesPanel status={status} /><Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}><Typography variant="body2" color="text.secondary">
             {i18nRichText("ui:m_e6698a56358cd1d80d90", { arg0: rules.length, arg2: rules.filter(r => r.enabled).length })}
-          </Typography><Box sx={{ display: 'flex', gap: 1 }}><SingleCaptureAction><Button data-learn={i18nText("ui:m_99348b55e9b07f9820cf")}
+          </Typography><Box sx={{ display: 'flex', gap: 1 }}><Button data-learn={i18nText("ui:m_99348b55e9b07f9820cf")}
               variant="outlined"
               color="success"
               startIcon={executingAllRules ? <CircularProgress size={20} /> : <PlayArrowIcon />}
               onClick={handleExecuteAllRules}
-              disabled={executingAllRules || !status?.activeInputFile || rules.filter(r => r.enabled).length === 0}>{executingAllRules ? i18nText("ui:m_7b608bec5b5cf9cae5cb") : i18nText("ui:m_cd31817446589ecf9e60")}</Button></SingleCaptureAction><Button data-learn={i18nText("ui:m_b9d6d275c74f2050d6a6")}
+              disabled={executingAllRules || !canExecute || rules.filter(r => r.enabled).length === 0}>{executingAllRules ? i18nText("ui:m_7b608bec5b5cf9cae5cb") : i18nText("ui:m_cd31817446589ecf9e60")}</Button><Button data-learn={i18nText("ui:m_b9d6d275c74f2050d6a6")}
               variant="contained"
               color="primary"
               startIcon={<AddIcon />}
               onClick={() => handleOpenDialog()}>
               {i18nText("ui:m_547415eac67b0ddf2af6")}
-            </Button></Box></Box>{/* Search Input */}<Box sx={{ mb: 3, display: 'flex', flexDirection: 'column', gap: 0.5 }}><SearchInput value={searchQuery}
+            </Button></Box></Box>{captureResults.length > 0 && (
+          <TableContainer component={Paper} sx={{ mb: 3 }} data-testid="rule-capture-results"><Table size="small"><TableHead><TableRow><TableCell>{i18nText("ui:m_45baad4cf1bcf25af795")}</TableCell><TableCell>{i18nText("ui:m_451e6181764a06e7c139")}</TableCell><TableCell>{i18nText("ui:m_414eb95bad5754049d47")}</TableCell><TableCell>{i18nText("ui:m_cf025c2b66b1d8e97700")}</TableCell></TableRow></TableHead><TableBody>{captureResults.map((result) => (
+            <TableRow key={result.capture.id}><TableCell>{result.capture.name}</TableCell><TableCell>{result.alertsCount}</TableCell><TableCell>{result.recordsRead}</TableCell><TableCell>{result.success ? i18nText("ui:m_18a168caf537c3f7737b") : (result.error || i18nText("ui:m_f87e14c01921623b1b00"))}</TableCell></TableRow>
+          ))}</TableBody></Table></TableContainer>
+        )}{/* Search Input */}<Box sx={{ mb: 3, display: 'flex', flexDirection: 'column', gap: 0.5 }}><SearchInput value={searchQuery}
             onChange={setSearchQuery}
             placeholder={i18nText("ui:m_bc23905fb65d891e6407")}
             learnHint={translate("ui:m_6852bc13f0df12576ff5")}
@@ -579,14 +591,14 @@ export default function RulesPage() {
                             e.stopPropagation();
                             handleDelete(rule.id);
                           }} 
-                          color="error"><DeleteIcon /></IconButton></Box></TableCell><TableCell align="right"><Tooltip title={multiCapture ? i18nText("ui:m_f9d809ff87f82ceec27e") : i18nText("ui:m_977bd98675a19d9d0f5e")}><span><IconButton data-learn={i18nText("ui:m_44288451b64a5e152589")}
+                          color="error"><DeleteIcon /></IconButton></Box></TableCell><TableCell align="right"><Tooltip title={i18nText("ui:m_977bd98675a19d9d0f5e")}><span><IconButton data-learn={i18nText("ui:m_44288451b64a5e152589")}
                             size="small" 
                             onClick={(e) => {
                               e.stopPropagation();
                               handleExecuteRule(rule.id);
                             }} 
                             color="success"
-                            disabled={multiCapture || !rule.enabled || executingRule === rule.id || !status?.activeInputFile}>{executingRule === rule.id ? (
+                            disabled={!rule.enabled || executingRule === rule.id || !canExecute}>{executingRule === rule.id ? (
                               <CircularProgress size={20} />
                             ) : (
                               <PlayArrowIcon />

@@ -29,6 +29,20 @@ it('titles the YARA page once', async () => {
   mount(<YaraPage />, { getStatus: async () => ({}), getYaraStatus: async () => ({ available: true, enabledRules: 0, totalRules: 0 }), getYaraRules: async () => ({ rules: [] }) });
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('YARA Rules'));
   expect(screen.getAllByText('YARA Rules')).toHaveLength(1);
+  expect(screen.queryByTestId('yara-compiled-out')).toBeNull();
+  expect(screen.queryByTestId('yara-status-error')).toBeNull();
+});
+
+it('shows a failed YARA status request without claiming the build lacks YARA', async () => {
+  mount(<YaraPage />, { getStatus: async () => ({}), getYaraStatus: async () => { throw new Error('Failed to fetch YARA status'); }, getYaraRules: async () => ({ rules: [] }) });
+  await waitFor(() => expect(screen.getByTestId('yara-status-error')).toHaveTextContent('Failed to fetch YARA status'));
+  expect(screen.queryByTestId('yara-compiled-out')).toBeNull();
+});
+
+it('shows the compiled-out warning only when status reports YARA unavailable', async () => {
+  mount(<YaraPage />, { getStatus: async () => ({}), getYaraStatus: async () => ({ available: false, enabledRules: 0, totalRules: 0 }), getYaraRules: async () => ({ rules: [] }) });
+  await waitFor(() => expect(screen.getByTestId('yara-compiled-out')).toBeVisible());
+  expect(screen.queryByTestId('yara-status-error')).toBeNull();
 });
 
 it('lists PCAPs without the view hint chip', async () => {

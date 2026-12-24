@@ -894,12 +894,25 @@ type ExecuteRuleRequest struct {
 
 // ExecuteRuleResponse represents the response from executing a rule
 type ExecuteRuleResponse struct {
-	Success       bool      `json:"success"`
-	Message       string    `json:"message"`
-	MessageI18n   UIMessage `json:"messageI18n"`
-	AlertsCount   int       `json:"alertsCount"`
-	RecordsRead   int       `json:"recordsRead"`
-	ExecutionTime int64     `json:"executionTimeMs"`
+	Success        bool                `json:"success"`
+	Message        string              `json:"message"`
+	MessageI18n    UIMessage           `json:"messageI18n"`
+	AlertsCount    int                 `json:"alertsCount"`
+	RecordsRead    int                 `json:"recordsRead"`
+	ExecutionTime  int64               `json:"executionTimeMs"`
+	Captures       []captureRef        `json:"captures,omitempty"`
+	CaptureResults []RuleCaptureResult `json:"captureResults,omitempty"`
+}
+
+// RuleCaptureResult is one capture's outcome of a multi-capture rule run.
+type RuleCaptureResult struct {
+	Capture       captureRef       `json:"capture"`
+	Success       bool             `json:"success"`
+	AlertsCount   int              `json:"alertsCount"`
+	RecordsRead   int              `json:"recordsRead"`
+	ExecutionTime int64            `json:"executionTimeMs"`
+	Error         string           `json:"error,omitempty"`
+	RuleResults   []RuleExecResult `json:"ruleResults,omitempty"`
 }
 
 // handleExecuteRule executes a specific rule on demand against the current capture's audit records
@@ -924,38 +937,30 @@ func (s *Server) handleExecuteRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Determine the output directory
-	outDir, _ := s.resolveOutDirFromRequest(r)
-
-	if outDir == "" {
+	sources, err := s.ruleExecutionSources(r)
+	if err != nil {
 		RespondJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"error": "No output directory selected",
 		})
 		return
 	}
+	if len(sources) > 1 {
+		s.executeRuleAcrossCaptures(w, r, req.RuleID, sources)
+		return
+	}
+	outDir := sources[0].OutputDir
 
-	// Load rules config
-	config, err := s.loadRulesConfig()
+	targetRule, err := s.findRule(req.RuleID)
 	if err != nil {
+		if errors.Is(err, errRuleNotFound) {
+			RespondJSON(w, http.StatusNotFound, map[string]any{
+				"error": "Rule not found",
+			})
+			return
+		}
 		log.Printf("[WebUI] Failed to load rules config: %v", err)
 		RespondJSON(w, http.StatusInternalServerError, map[string]any{
 			"error": fmt.Sprintf("Failed to load rules: %v", err),
-		})
-		return
-	}
-
-	// Find the specific rule
-	var targetRule *rules.Rule
-	for _, rule := range config.Rules {
-		if rule.Name == req.RuleID {
-			targetRule = rule
-			break
-		}
-	}
-
-	if targetRule == nil {
-		RespondJSON(w, http.StatusNotFound, map[string]any{
-			"error": "Rule not found",
 		})
 		return
 	}
@@ -992,13 +997,15 @@ func (s *Server) handleExecuteRule(w http.ResponseWriter, r *http.Request) {
 
 // ExecuteAllRulesResponse represents the response from executing all rules
 type ExecuteAllRulesResponse struct {
-	Success       bool             `json:"success"`
-	Message       string           `json:"message"`
-	MessageI18n   UIMessage        `json:"messageI18n"`
-	TotalAlerts   int              `json:"totalAlerts"`
-	TotalRecords  int              `json:"totalRecords"`
-	ExecutionTime int64            `json:"executionTimeMs"`
-	RuleResults   []RuleExecResult `json:"ruleResults"`
+	Success        bool                `json:"success"`
+	Message        string              `json:"message"`
+	MessageI18n    UIMessage           `json:"messageI18n"`
+	TotalAlerts    int                 `json:"totalAlerts"`
+	TotalRecords   int                 `json:"totalRecords"`
+	ExecutionTime  int64               `json:"executionTimeMs"`
+	RuleResults    []RuleExecResult    `json:"ruleResults"`
+	Captures       []captureRef        `json:"captures,omitempty"`
+	CaptureResults []RuleCaptureResult `json:"captureResults,omitempty"`
 }
 
 // RuleExecResult represents the result of executing a single rule
@@ -1018,15 +1025,18 @@ func (s *Server) handleExecuteAllRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Determine the output directory
-	outDir, _ := s.resolveOutDirFromRequest(r)
-
-	if outDir == "" {
+	sources, srcErr := s.ruleExecutionSources(r)
+	if srcErr != nil {
 		RespondJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"error": "No output directory selected",
 		})
 		return
 	}
+	if len(sources) > 1 {
+		s.executeAllRulesAcrossCaptures(w, r, sources)
+		return
+	}
+	outDir := sources[0].OutputDir
 
 	// Load rules config
 	config, err := s.loadRulesConfig()

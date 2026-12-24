@@ -353,7 +353,7 @@ commands:
             Runs the service mode backend with air for hot-reloading and the frontend
             in Next.js dev mode. Both processes run concurrently.
             
-            Backend: http://localhost:8080 (via air with -tags nodpi,noyara for fast rebuilds)
+            Backend: http://localhost:8080 (via air with YARA-X from .native/yara-x)
             Frontend: Proxied through Next.js dev server
             
             Requirements:

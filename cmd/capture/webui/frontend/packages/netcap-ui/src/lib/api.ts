@@ -690,6 +690,8 @@ export interface YaraScanResult {
   fileName: string;
   matches: string[];
   scanTimeMs: number;
+  capture?: CaptureRef;
+  captures?: CaptureRef[];
 }
 
 export interface YaraScanResponse {
@@ -699,6 +701,7 @@ export interface YaraScanResponse {
   filesScanned: number;
   totalMatches: number;
   scanTimeMs: number;
+  captures?: CaptureRef[];
 }
 
 export interface YaraStatusResponse {
@@ -1183,6 +1186,23 @@ export interface Rule {
 
 export interface RulesResponse {
   rules: Rule[];
+}
+
+export interface RuleCaptureResult {
+  capture: CaptureRef;
+  success: boolean;
+  alertsCount: number;
+  recordsRead: number;
+  executionTimeMs: number;
+  error?: string;
+  ruleResults?: Array<{
+    ruleName: string;
+    alertsCount: number;
+    recordsRead: number;
+    success: boolean;
+    error?: string;
+    executionTimeMs: number;
+  }>;
 }
 
 export interface CreateRuleRequest {
@@ -2339,7 +2359,7 @@ function createApiWithBase(apiBase: string, captureId?: string) {
     return res.json();
   },
 
-  async executeRule(ruleId: string): Promise<{success: boolean; message: string; alertsCount: number; recordsRead: number; executionTimeMs: number}> {
+  async executeRule(ruleId: string): Promise<{success: boolean; message: string; alertsCount: number; recordsRead: number; executionTimeMs: number; captures?: CaptureRef[]; captureResults?: RuleCaptureResult[]}> {
     const res = await fetch(`${apiBase}/rules/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2366,6 +2386,8 @@ function createApiWithBase(apiBase: string, captureId?: string) {
       error?: string;
       executionTimeMs: number;
     }>;
+    captures?: CaptureRef[];
+    captureResults?: RuleCaptureResult[];
   }> {
     const res = await fetch(`${apiBase}/rules/execute-all`, {
       method: 'POST',
@@ -2916,7 +2938,7 @@ function createApiWithBase(apiBase: string, captureId?: string) {
     return res.json();
   },
 
-  async scanFileWithYara(filePath: string): Promise<YaraScanResult> {
+  async scanFileWithYara(filePath: string): Promise<YaraScanResult | YaraScanResponse> {
     const res = await fetch(`${apiBase}/yara/scan-file`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

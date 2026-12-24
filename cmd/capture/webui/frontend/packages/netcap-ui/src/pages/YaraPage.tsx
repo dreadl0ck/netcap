@@ -4,7 +4,7 @@
  * License: GNU General Public License v3.0
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   Alert,
   Box,
@@ -41,7 +41,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNetcapRouter, useNetcapApi } from '../hooks';
 import Layout from '../components/Layout';
 import PageTabs from '../components/PageTabs';
-import { SingleCaptureAction, SingleCaptureAlert } from '../components/CaptureChips';
+import { CaptureCell, CaptureHeaderCell, SingleCaptureAlert, useMultiCapture } from '../components/CaptureChips';
 import { isSingleCaptureRequired, YaraRuleInfo, YaraScanResult } from '../lib/api';
 
 import { translate as i18nText, richText as i18nRichText, renderText as i18nRenderText, type MessageText as UIMessageText, useLocale as useUILocale } from "../lib/i18n";
@@ -61,6 +61,7 @@ export default function YaraPage() {
   const __uiLocale = useUILocale();
   const router = useNetcapRouter();
   const api = useNetcapApi();
+  const multiCapture = useMultiCapture();
   const [tabIndex, setTabIndex] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [singleCaptureError, setSingleCaptureError] = useState<unknown>(null);
@@ -69,9 +70,15 @@ export default function YaraPage() {
   const [viewDialog, setViewDialog] = useState<{ open: boolean; filename: string; content: string }>({ open: false, filename: '', content: '' });
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: UIMessageText; severity: 'success' | 'error' | 'warning' }>({ open: false, message: '', severity: 'success' });
 
-  const { data: status } = useSWR('yara-status', () => api.getYaraStatus());
+  const { data: status, error: statusError } = useSWR('yara-status', () => api.getYaraStatus());
   const { data: rulesData } = useSWR('yara-rules', () => api.getYaraRules());
   const rules = rulesData?.rules ?? [];
+
+  useEffect(() => {
+    setScanResults([]);
+    setScanStats(null);
+    setSingleCaptureError(null);
+  }, [multiCapture]);
 
   const showSnackbar = (message: MessageText, severity: 'success' | 'error' | 'warning') => {
     setSnackbar({ open: true, message, severity });
@@ -144,12 +151,17 @@ export default function YaraPage() {
     }
   }, [api]);
 
-  const available = status?.available ?? false;
+  const available = status?.available === true;
+  const compiledOut = status?.available === false;
   const hasRules = rules.length > 0;
 
   return (
-    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ minWidth: 0 }}><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} />{!available && (
-          <Alert severity="warning" sx={{ mb: 2 }}>
+    <Layout title={i18nText("removed:m_cf9dce7499c811b57829")}><Box sx={{ minWidth: 0 }}><SingleCaptureAlert error={singleCaptureError} onClose={() => setSingleCaptureError(null)} />{statusError && (
+          <Alert severity="error" sx={{ mb: 2 }} data-testid="yara-status-error">
+            {i18nRenderText(errorText(statusError) || message("removed:m_eb02a71aad916d7b78d7"))}
+          </Alert>
+        )}{compiledOut && (
+          <Alert severity="warning" sx={{ mb: 2 }} data-testid="yara-compiled-out">
             {((__codeValues: Record<string, unknown>) => i18nRichText("removed:m_48b14d0e9cbc3dcb961f", { ...__codeValues, code0: rawCode("noyara", __codeValues), code1: rawCode("libyara_x_capi", __codeValues) }))({ tag0: (chunks: import('react').ReactNode[]) => <code>{chunks}</code>, tag1: (chunks: import('react').ReactNode[]) => <code>{chunks}</code> })}
           </Alert>
         )}<PageTabs value={tabIndex} onChange={(_, v) => setTabIndex(v)}><Tab label={i18nText("removed:m_0669d31220e647cb9221")} /><Tab label={i18nText("removed:m_3c638989bce6640cdc65")} /></PageTabs>{/* Rules Tab */}{tabIndex === 0 && (
@@ -165,20 +177,20 @@ export default function YaraPage() {
                 ))}</Grid>
             )}</Box>
         )}{/* Scan Results Tab */}{tabIndex === 1 && (
-          <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><SingleCaptureAction><Button variant="contained"
+          <Box><Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}><Button variant="contained"
                 startIcon={scanning ? <CircularProgress size={20} color="inherit" /> : <PlayArrowIcon />}
                 onClick={handleScan}
-                disabled={!available || !hasRules || scanning}>{scanning ? i18nText("removed:m_9ae638b2de63c6ee0914") : i18nText("removed:m_86a2c95d6cffa4b0e8f2")}</Button></SingleCaptureAction>{!hasRules && available && (
+                disabled={!available || !hasRules || scanning}>{scanning ? i18nText("removed:m_9ae638b2de63c6ee0914") : i18nText("removed:m_86a2c95d6cffa4b0e8f2")}</Button>{!hasRules && available && (
                 <Typography variant="body2" color="text.secondary">{i18nText("removed:m_7f97987bac5d5ee0adb0")}</Typography>
               )}</Box>{scanning && <LinearProgress sx={{ mb: 2 }} />}{scanStats && (
               <Alert severity={scanStats.state !== 'complete' || scanStats.totalMatches > 0 ? 'warning' : 'success'} sx={{ mb: 2 }}>
                 {i18nRichText("removed:m_b0e067602a93a729d22b", { arg0: scanStats.state, arg1: scanStats.filesScanned, arg2: scanStats.totalFiles, arg3: scanStats.scanTimeMs, arg4: scanStats.totalMatches, arg5: scanStats.failed })}
               </Alert>
             )}{scanResults.length > 0 && (
-              <TableContainer><Table size="small"><TableHead><TableRow><TableCell>{i18nText("removed:m_de894275a403ef797d92")}</TableCell><TableCell>{i18nText("removed:m_58b38fc01db34a4285a1")}</TableCell><TableCell>{i18nText("removed:m_f215e6103d218b17d0fc")}</TableCell><TableCell align="right">{i18nText("removed:m_169d7684a8979db9dcf9")}</TableCell></TableRow></TableHead><TableBody>{scanResults.map((result, i) => (
+              <TableContainer><Table size="small"><TableHead><TableRow><TableCell>{i18nText("removed:m_de894275a403ef797d92")}</TableCell><TableCell>{i18nText("removed:m_58b38fc01db34a4285a1")}</TableCell><TableCell>{i18nText("removed:m_f215e6103d218b17d0fc")}</TableCell><TableCell align="right">{i18nText("removed:m_169d7684a8979db9dcf9")}</TableCell><CaptureHeaderCell /></TableRow></TableHead><TableBody>{scanResults.map((result, i) => (
                       <TableRow key={i}><TableCell><Typography variant="body2" fontFamily="monospace">{result.fileName}</Typography><Typography variant="caption" color="text.secondary">{result.filePath}</Typography></TableCell><TableCell>{result.state || i18nText("removed:m_ddddc9fec2c62ce5d4b3")}{result.outcome ? ` · ${result.outcome}` : ''}{result.error ? ` · ${result.error}` : ''}</TableCell><TableCell><Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{result.matches.map((m) => (
                               <Chip key={m} label={m} size="small" color="error" variant="outlined" />
-                            ))}</Box></TableCell><TableCell align="right">{result.scanTimeMs}ms</TableCell></TableRow>
+                            ))}</Box></TableCell><TableCell align="right">{result.scanTimeMs}ms</TableCell><CaptureCell captures={result.captures} /></TableRow>
                     ))}</TableBody></Table></TableContainer>
             )}{scanStats && scanResults.length === 0 && (
               <Typography color="text.secondary">{scanStats.state === 'complete' && scanStats.filesScanned > 0 ? i18nText("removed:m_9ef1dfea537b99eb8e6c") : i18nText("removed:m_b1edc9aa01b9f1d36ef0")}</Typography>
