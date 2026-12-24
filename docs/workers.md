@@ -2,6 +2,8 @@
 
 `net capture` runs `max(1, GOMAXPROCS)` workers by default. Use `-workers` to change that. Packets of one flow go to the same worker when a flow key exists; other packets use a fallback.
 
+Offline captures are read in a single pass. Progress uses the input file byte offset against the file size, including gzip and pcapng. Capture files are buffered at 4 MiB. When the source sits on a high-latency mount such as WSL 9p/drvfs, `-stage-input` copies it to `-input-scratch-dir` (default: the OS temporary directory) before extraction and removes the copy afterwards. `-reassembly-debug` restores Info-level reassembly logs; errors stay at Warn without that flag.
+
 ```sh
 net capture -read traffic.pcap -out four-workers -workers 4 -dpi=false
 ```

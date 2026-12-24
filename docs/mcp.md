@@ -98,7 +98,7 @@ Tool responses are capped at 256 KiB. When a response is cut off, page through t
 net mcp --pcap /captures/office.pcap --retain-packets \
   --packet-segment-mb 32 --packet-retention-mb 512 \
   --max-retained-tcp-mb 64 --max-retained-reassembly-mb 256 \
-  --max-retained-tcp-state-mb 64 --max-aggregate-state-mb 96 \
+  --max-retained-tcp-state-mb 64 --max-aggregate-state-mb 1024 \
   --incremental-http --capture-time-idle-expiry \
   --flow-exports --dns-resolution-context --behavior
 ```

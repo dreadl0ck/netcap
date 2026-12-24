@@ -59,7 +59,9 @@ func (d delayedReader) Read(p []byte) (int, error) {
 }
 
 func BenchmarkCaptureReadSlowFilesystem(b *testing.B) {
-	path := writeBenchPCAP(b, 4000)
+	// Larger than 8 MiB so each candidate buffer size issues a different
+	// number of delayed reads. 200000 * (16+64) + 24 = 16,000,024 bytes.
+	path := writeBenchPCAP(b, 200000)
 	for _, size := range []int{4 << 10, 1 << 20, 4 << 20, 8 << 20} {
 		b.Run(itoaBenchSize(size), func(b *testing.B) {
 			b.ResetTimer()

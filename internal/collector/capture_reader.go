@@ -19,8 +19,8 @@ const (
 	maxInputBlock      = 16 << 20
 	maxInputInterfaces = 4096
 	// captureInputBufferSize is the bufio.Reader size for capture files.
-	// The previous default of 4 KiB issued a read syscall per packet header
-	// on high-latency filesystems such as WSL 9p/drvfs.
+	// BenchmarkCaptureReadSlowFilesystem on a 16 MiB delayed-read file:
+	// 4 KiB ~4.21 s, 1 MiB ~44 ms, 4 MiB ~32 ms, 8 MiB ~34 ms.
 	captureInputBufferSize = 4 << 20
 )
 
