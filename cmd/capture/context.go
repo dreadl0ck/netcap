@@ -35,6 +35,8 @@ var (
 	flagInput                          string
 	flagMergePCAPNGSections            bool
 	flagAllowPartialInput              bool
+	flagStageInput                     bool
+	flagInputScratchDir                string
 	flagMetricsAddr                    string
 	flagOutDir                         string
 	flagTimeout                        time.Duration
@@ -205,6 +207,13 @@ func setFlagsFromContext(c *cli.Command) {
 	flagInput = c.String("read")
 	flagMergePCAPNGSections = c.Bool("pcapng-merge-sections")
 	flagAllowPartialInput = c.Bool("allow-partial-input")
+	flagStageInput = c.Bool("stage-input")
+	flagInputScratchDir = c.String("input-scratch-dir")
+	if flagInputScratchDir != "" {
+		if absolute, err := filepath.Abs(flagInputScratchDir); err == nil {
+			flagInputScratchDir = absolute
+		}
+	}
 	flagMetricsAddr = c.String("metrics")
 	flagOutDir = c.String("out")
 	flagTimeout = c.Duration("timeout")

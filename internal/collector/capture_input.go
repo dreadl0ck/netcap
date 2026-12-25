@@ -316,7 +316,19 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 			resultErr = errors.Join(resultErr, c.writeCaptureInputReport(written))
 		}
 	}()
-	stat, err := os.Stat(path)
+	readPath := path
+	if c.config != nil && c.config.StageInput {
+		staged, cleanup, stageErr := stageCaptureInput(path, c.config.InputScratchDir)
+		if stageErr != nil {
+			return stageErr
+		}
+		defer cleanup()
+		readPath = staged
+		if staged != path {
+			c.printlnStdOut("staged capture input to", staged)
+		}
+	}
+	stat, err := os.Stat(readPath)
 	if err != nil {
 		return err
 	}
@@ -326,17 +338,16 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 	c.inputSize = stat.Size()
 	c.config.DecoderConfig.TLSSecrets = tlsdecrypt.NewSecrets()
 	allowPartialInput := c.config != nil && c.config.AllowPartialInput
-	count, countErr := countCaptureInputWithSections(ctx, path, ng, c.config.MergePCAPNGSections, allowPartialInput, c.config.DecoderConfig.TLSSecrets)
-	atomic.StoreInt64(&c.numPackets, count)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	r, f, err := openCaptureInput(path, ng, c.config.MergePCAPNGSections)
+	r, f, err := openCaptureInput(readPath, ng, c.config.MergePCAPNGSections)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 	defer interruptCapture(ctx, ctx, func() { _ = f.Close() })()
+	c.inputFileBytes = captureFileBytes(r)
 	c.captureLinkType = r.LinkType()
 	var filter *captureBPF
 	if bpf != "" {
@@ -355,11 +366,7 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 	if reader, ok := r.(*scopedNgReader); ok {
 		reader.keyLog = c.config.DecoderConfig.TLSSecrets.Add
 	}
-	c.printlnStdOut("counted", count, "readable packets in", path)
-	if countErr != nil {
-		c.printlnStdOut("counting found incomplete input; processing readable records:", countErr)
-	}
-	report := CaptureInputReport{Format: "pcap", CountedPackets: count, BPFFilter: bpf}
+	report := CaptureInputReport{Format: "pcap", BPFFilter: bpf}
 	if ng {
 		report.Format = "pcapng"
 	}
@@ -405,10 +412,8 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 		}
 		return c.handlePacket(p)
 	})
-	if report.ReachedEOF && report.ProcessedPackets != count {
-		report.ReadErrors++
-		report.issue(0, "read", "packet count changed between count and processing passes", false)
-	}
+	report.CountedPackets = report.ProcessedPackets
+	atomic.StoreInt64(&c.numPackets, report.ProcessedPackets)
 	if allowPartialInput {
 		for _, issue := range report.Issues {
 			if issue.Kind == "truncated-eof" {
@@ -436,6 +441,16 @@ func (c *Collector) collectCaptureInput(path string, ng bool, bpf string) (resul
 	}
 	c.printlnStdOut("capture input status:", report.Status, "processed:", report.ProcessedPackets, "skipped:", report.SkippedRecords)
 	return errors.Join(resultErr, err)
+}
+
+func captureFileBytes(r captureReader) *atomic.Int64 {
+	switch reader := r.(type) {
+	case *boundedPCAPReader:
+		return reader.fileBytes
+	case *scopedNgReader:
+		return reader.fileBytes
+	}
+	return nil
 }
 
 // CaptureInputFile is the per-run input coverage report in the output directory.

@@ -22,6 +22,7 @@ package collector
 import (
 	"fmt"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"os"
 	"path/filepath"
 
@@ -110,9 +111,13 @@ func (c *Collector) initLogging() error {
 	db.SetLogger(lDB)
 
 	// setup logger for reassembly pkg with atomic level
-	lReassembly, reassemblyLogFile, reassemblyLevel, err := logger.InitZapLoggerWithAtomicLevel(c.config.DecoderConfig.Out, "reassembly", c.config.DecoderConfig.Debug)
+	reassemblyDebug := c.config.DecoderConfig.Debug || c.config.ReassemblyDebug
+	lReassembly, reassemblyLogFile, reassemblyLevel, err := logger.InitZapLoggerWithAtomicLevel(c.config.DecoderConfig.Out, "reassembly", reassemblyDebug)
 	if err != nil {
 		return err
+	}
+	if !reassemblyDebug {
+		reassemblyLevel.SetLevel(zapcore.WarnLevel)
 	}
 
 	if c.config.DecoderConfig.ObservationProfile == "numerical" {

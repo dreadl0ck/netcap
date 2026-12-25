@@ -9,6 +9,7 @@ const (
 	MaxRetainedTCPBytes        int64 = 1 << 30
 	MaxRetainedReassemblyBytes int64 = 0
 	MaxRetainedTCPStateBytes   int64 = 0
-	// Holds the nodpi peak of sec-macof (58 MB) and ooo30k (82 MB) in memory.
-	MaxAggregateStateBytes int64 = 96 << 20
+	// Holds large offline captures in memory so rerun-style jobs spill less.
+	// Scratch files still default to the OS temporary directory.
+	MaxAggregateStateBytes int64 = 1 << 30
 )

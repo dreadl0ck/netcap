@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/dreadl0ck/netcap/internal/evidence"
@@ -17,6 +18,10 @@ const (
 	maxInputPacket     = 1 << 20
 	maxInputBlock      = 16 << 20
 	maxInputInterfaces = 4096
+	// captureInputBufferSize is the bufio.Reader size for capture files.
+	// BenchmarkCaptureReadSlowFilesystem on a 16 MiB delayed-read file:
+	// 4 KiB ~4.21 s, 1 MiB ~44 ms, 4 MiB ~32 ms, 8 MiB ~34 ms.
+	captureInputBufferSize = 4 << 20
 )
 
 // Offsets refer to the decompressed stream. Recoverable means the entire bounded
@@ -50,23 +55,56 @@ type captureReader interface {
 	LinkType() layers.LinkType
 }
 
+type countingReader struct {
+	r io.Reader
+	n atomic.Int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.n.Add(int64(n))
+	}
+	return n, err
+}
+
 type captureStream struct {
-	r      io.Reader
-	offset int64
-	failed error
+	r         io.Reader
+	offset    int64
+	failed    error
+	fileBytes *atomic.Int64
 }
 
 func newCaptureStream(input io.Reader) (*captureStream, error) {
-	r := bufio.NewReader(input)
+	return newCaptureStreamSize(input, captureInputBufferSize)
+}
+
+func newCaptureStreamSize(input io.Reader, size int) (*captureStream, error) {
+	if size < 4096 {
+		size = 4096
+	}
+	counter, ok := input.(*countingReader)
+	if !ok {
+		counter = &countingReader{r: input}
+		input = counter
+	}
+	r := bufio.NewReaderSize(input, size)
 	magic, _ := r.Peek(2)
 	if len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
 		gz, err := gzip.NewReader(r)
 		if err != nil {
 			return nil, err
 		}
-		return &captureStream{r: gz}, nil
+		return &captureStream{r: gz, fileBytes: &counter.n}, nil
 	}
-	return &captureStream{r: r}, nil
+	return &captureStream{r: r, fileBytes: &counter.n}, nil
+}
+
+func (s *captureStream) consumedFileBytes() int64 {
+	if s == nil || s.fileBytes == nil {
+		return 0
+	}
+	return s.fileBytes.Load()
 }
 
 func (s *captureStream) read(data []byte) error {
