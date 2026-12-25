@@ -8,6 +8,8 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+
+	"github.com/dreadl0ck/netcap/types"
 )
 
 func v09Setup(t *testing.T) {
@@ -171,6 +173,45 @@ func TestV09PeerHistoryBeaconAndNovelty(t *testing.T) {
 	}
 	if third.PeerHistory.BeaconIATCV != 0 {
 		t.Fatalf("regular IAT CV=%v", third.PeerHistory.BeaconIATCV)
+	}
+}
+
+func TestV09InitialSnapshotKeepsDNSAndPeerHistory(t *testing.T) {
+	v09Setup(t)
+	EnableInitialSnapshots(true)
+	t.Cleanup(func() { EnableInitialSnapshots(false) })
+	base := time.Unix(1700000000, 0)
+	handlePacket(dnsPkt(t, base, "192.0.2.10", "192.0.2.53", 53000, 53, false, "init.example.com", layers.DNSTypeA, 0))
+	handlePacket(tcpPkt(t, base.Add(time.Second), "192.0.2.10", "198.51.100.20", 40000, 443))
+
+	w := &connectionTestWriter{}
+	d := &Decoder{Writer: w, Checkpoint: &types.ConnectionCheckpoint{Reason: "interval", SnapshotAtNS: base.Add(2 * time.Second).UnixNano(), AvailableInputPacketOrdinal: 2}}
+	if _, err := writeInitialSnapshots(d); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.records) != 2 {
+		t.Fatalf("initial rows=%d, want 2", len(w.records))
+	}
+	var dnsRow, tcpRow *types.Connection
+	for _, rec := range w.records {
+		if rec.DstPort == "53" {
+			dnsRow = rec
+		}
+		if rec.DstPort == "443" {
+			tcpRow = rec
+		}
+	}
+	if dnsRow == nil || dnsRow.DNSQuery == nil || !dnsRow.DNSQuery.Present || dnsRow.DNSQuery.QueryCount != 1 {
+		t.Fatalf("initial DNS snapshot missing query context: %+v", dnsRow)
+	}
+	if dnsRow.PeerHistory == nil || dnsRow.L2Context == nil {
+		t.Fatalf("initial DNS snapshot missing restamped v0.9 fields: peer=%v l2=%v", dnsRow.PeerHistory, dnsRow.L2Context)
+	}
+	if tcpRow == nil || tcpRow.PeerHistory == nil || tcpRow.L2Context == nil {
+		t.Fatalf("initial TCP snapshot missing restamped v0.9 fields: %+v", tcpRow)
+	}
+	if tcpRow.PeerHistory.SrcStarts300S != 2 {
+		t.Fatalf("initial TCP peer history=%+v", tcpRow.PeerHistory)
 	}
 }
 

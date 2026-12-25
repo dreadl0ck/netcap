@@ -20,6 +20,10 @@ func (t *internTable) id(s string) uint32 {
 	return id
 }
 
+func (t *internTable) size() int {
+	return len(t.ids) + 1
+}
+
 type pairKey struct {
 	a, b uint32
 }

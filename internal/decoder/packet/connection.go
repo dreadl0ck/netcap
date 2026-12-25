@@ -281,7 +281,10 @@ func queueInitialSnapshot(c *connection) {
 	}
 	finishObservation(c, false)
 	calculateJA4L(c)
-	stampV09At(c.Connection, c.clientIP, c.startedAt, activityOrdinal(c), c.dnsQuery)
+	// DNS lexical state is cloned onto the pending initial row here.
+	// L2 and peer-history are stamped later in writeInitialSnapshots, which
+	// overwrites those fields after any SNI or out-of-order history arrives.
+	stampV09DNS(c.Connection, c.clientIP, c.startedAt, activityOrdinal(c), c.dnsQuery)
 	s := initialSnapshot{record: proto.Clone(c.Connection).(*types.Connection), clientIP: c.clientIP, clientPort: c.clientPort, sni: c.sni,
 		pktsC2S: c.packetsClientToServer, pktsS2C: c.packetsServerToClient, at: c.startedAt, generation: c.generation, timestamps: true}
 	if len(c.applications) > 0 {
