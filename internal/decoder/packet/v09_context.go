@@ -176,6 +176,31 @@ func stampV09Context(record *types.Connection, clientIP string, decoder *Decoder
 	stampV09At(record, clientIP, at, ordinal, flow)
 }
 
+func stampV09DNS(record *types.Connection, clientIP string, at int64, ordinal uint64, flow *dnsquery.FlowState) {
+	if !v09Enabled || record == nil || flow == nil {
+		return
+	}
+	sum := flow.Snapshot()
+	if !sum.Present {
+		return
+	}
+	host := clientIP
+	if host == "" {
+		host = record.SrcIP
+	}
+	sum.HostUniqueSubdomains300 = dnsHostTrack.UniqueSubdomains(record.NetworkScope, host, sum.BaseDomain, at, ordinal)
+	record.DNSQuery = &types.ConnectionDNSQuery{
+		Present: true, QNameEntropy: sum.QNameEntropy, SubdomainEntropy: sum.SubdomainEntropy,
+		MaxLabelLen: sum.MaxLabelLen, MeanLabelLen: sum.MeanLabelLen, LabelCount: sum.LabelCount,
+		DigitRatio: sum.DigitRatio, HexRatio: sum.HexRatio, UpperRatio: sum.UpperRatio, ConsonantRatio: sum.ConsonantRatio,
+		UniqueQNames: sum.UniqueQNames, UniqueSubdomains: sum.UniqueSubdomains, SubdomainRatio: sum.SubdomainRatio,
+		HostUniqueSubdomains300S: sum.HostUniqueSubdomains300,
+		TXT:                      sum.TXT, NULL: sum.NULL, CNAME: sum.CNAME, ANY: sum.ANY,
+		NXDomainRate: sum.NXDomainRate, QueryLenMean: sum.QueryLenMean, LenAsymmetry: sum.LenAsymmetry,
+		QueryCount: sum.QueryCount, ResponseCount: sum.ResponseCount,
+	}
+}
+
 func stampV09At(record *types.Connection, clientIP string, at int64, ordinal uint64, flow *dnsquery.FlowState) {
 	if !v09Enabled || record == nil {
 		return
@@ -191,26 +216,7 @@ func stampV09At(record *types.Connection, clientIP string, at int64, ordinal uin
 		ARPReply300S: l2.ARPReply300s, UnsolicitedARP300S: l2.UnsolicitedARP300s,
 		SrcMACMismatch: l2.SrcMACMismatch, Incomplete: l2.Incomplete,
 	}
-	if flow != nil {
-		sum := flow.Snapshot()
-		if sum.Present {
-			host := clientIP
-			if host == "" {
-				host = record.SrcIP
-			}
-			sum.HostUniqueSubdomains300 = dnsHostTrack.UniqueSubdomains(record.NetworkScope, host, sum.BaseDomain, at, ordinal)
-			record.DNSQuery = &types.ConnectionDNSQuery{
-				Present: true, QNameEntropy: sum.QNameEntropy, SubdomainEntropy: sum.SubdomainEntropy,
-				MaxLabelLen: sum.MaxLabelLen, MeanLabelLen: sum.MeanLabelLen, LabelCount: sum.LabelCount,
-				DigitRatio: sum.DigitRatio, HexRatio: sum.HexRatio, UpperRatio: sum.UpperRatio, ConsonantRatio: sum.ConsonantRatio,
-				UniqueQNames: sum.UniqueQNames, UniqueSubdomains: sum.UniqueSubdomains, SubdomainRatio: sum.SubdomainRatio,
-				HostUniqueSubdomains300S: sum.HostUniqueSubdomains300,
-				TXT:                      sum.TXT, NULL: sum.NULL, CNAME: sum.CNAME, ANY: sum.ANY,
-				NXDomainRate: sum.NXDomainRate, QueryLenMean: sum.QueryLenMean, LenAsymmetry: sum.LenAsymmetry,
-				QueryCount: sum.QueryCount, ResponseCount: sum.ResponseCount,
-			}
-		}
-	}
+	stampV09DNS(record, clientIP, at, ordinal, flow)
 	peer := peerTracker.Lookup(record.ObservationID, at, ordinal)
 	record.PeerHistory = &types.ConnectionPeerHistory{
 		SrcUnseen: peer.SrcUnseen, PairUnseen: peer.PairUnseen, ServiceUnseen: peer.ServiceUnseen, SNIUnseen: peer.SNIUnseen,
