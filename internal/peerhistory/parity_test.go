@@ -6,17 +6,12 @@ import (
 	"testing"
 )
 
-func compareLookupPaths(t *testing.T, tr *Tracker, oracle *oracleTracker, id string, at int64, ordinal uint64, label string) {
+func compareOracle(t *testing.T, got *Tracker, want *oracleTracker, id string, at int64, ordinal uint64, label string) {
 	t.Helper()
-	got := tr.Lookup(id, at, ordinal)
-	ref := tr.lookupReference(id, at, ordinal)
-	comparePeer(t, got, ref, label+" reference")
-	if oracle != nil {
-		comparePeer(t, got, oracle.Lookup(id, at, ordinal), label+" oracle")
-	}
+	comparePeer(t, got.Lookup(id, at, ordinal), want.Lookup(id, at, ordinal), label)
 }
 
-func TestLookupMatchesReferenceDenseScanner(t *testing.T) {
+func TestLookupMatchesOracleDenseScanner(t *testing.T) {
 	limit := 4096
 	got := newWithLimit(limit)
 	want := newOracle(limit)
@@ -36,8 +31,8 @@ func TestLookupMatchesReferenceDenseScanner(t *testing.T) {
 		want.ObserveStart(s)
 		ids[i] = s.ObsID
 		if i%64 == 0 || i == n-1 {
-			compareLookupPaths(t, got, want, s.ObsID, s.At, s.Ordinal, fmt.Sprintf("dense live %d", i))
-			compareLookupPaths(t, got, want, ids[0], s.At, s.Ordinal, fmt.Sprintf("dense first at %d", i))
+			compareOracle(t, got, want, s.ObsID, s.At, s.Ordinal, fmt.Sprintf("dense live %d", i))
+			compareOracle(t, got, want, ids[0], s.At, s.Ordinal, fmt.Sprintf("dense first at %d", i))
 		}
 	}
 	// Repeat visits to earlier peers after the 300s window has moved.
@@ -49,11 +44,11 @@ func TestLookupMatchesReferenceDenseScanner(t *testing.T) {
 		}
 		got.ObserveStart(s)
 		want.ObserveStart(s)
-		compareLookupPaths(t, got, want, s.ObsID, s.At, s.Ordinal, fmt.Sprintf("revisit %d", i))
+		compareOracle(t, got, want, s.ObsID, s.At, s.Ordinal, fmt.Sprintf("revisit %d", i))
 	}
 }
 
-func TestLookupMatchesReferenceOutOfOrder(t *testing.T) {
+func TestLookupMatchesOracleOutOfOrder(t *testing.T) {
 	limit := 128
 	got := newWithLimit(limit)
 	want := newOracle(limit)
@@ -82,12 +77,12 @@ func TestLookupMatchesReferenceOutOfOrder(t *testing.T) {
 	ids := []string{"late-first", "early-second", "same-ts", "other-src", "empty-port", "zero-ord", "missing"}
 	for _, id := range ids {
 		for _, c := range clocks {
-			compareLookupPaths(t, got, want, id, c.at, c.ordinal, fmt.Sprintf("ooo %s at=%d ord=%d", id, c.at, c.ordinal))
+			compareOracle(t, got, want, id, c.at, c.ordinal, fmt.Sprintf("ooo %s at=%d ord=%d", id, c.at, c.ordinal))
 		}
 	}
 }
 
-func TestLookupMatchesReferenceWraparound(t *testing.T) {
+func TestLookupMatchesOracleWraparound(t *testing.T) {
 	limit := 64
 	got := newWithLimit(limit)
 	want := newOracle(limit)
@@ -114,13 +109,13 @@ func TestLookupMatchesReferenceWraparound(t *testing.T) {
 	for i := limit * 2; i < limit*3; i++ {
 		id := fmt.Sprintf("w%d", i)
 		at := int64(i) * 2e9
-		compareLookupPaths(t, got, want, id, at, uint64(i+1), id+" live")
-		compareLookupPaths(t, got, want, id, at+WindowNS, 0, id+" later")
-		compareLookupPaths(t, got, want, fmt.Sprintf("w%d", i-limit), at, uint64(i+1), id+" evicted")
+		compareOracle(t, got, want, id, at, uint64(i+1), id+" live")
+		compareOracle(t, got, want, id, at+WindowNS, 0, id+" later")
+		compareOracle(t, got, want, fmt.Sprintf("w%d", i-limit), at, uint64(i+1), id+" evicted")
 	}
 }
 
-func TestLookupMatchesReferenceRandomDense(t *testing.T) {
+func TestLookupMatchesOracleRandomDense(t *testing.T) {
 	rng := rand.New(rand.NewSource(99))
 	limit := 512
 	got := newWithLimit(limit)
@@ -150,22 +145,16 @@ func TestLookupMatchesReferenceRandomDense(t *testing.T) {
 		id := ids[rng.Intn(len(ids))]
 		at := int64(rng.Intn(900)) * 1e9
 		ord := uint64(rng.Intn(100))
-		compareLookupPaths(t, got, want, id, at, ord, fmt.Sprintf("random dense %d", i))
+		compareOracle(t, got, want, id, at, ord, fmt.Sprintf("random dense %d", i))
 	}
 }
 
-func TestIDStampWrapAndDistinctCounts(t *testing.T) {
-	var s idStamp
-	s.reset(4)
-	if !s.add(0) || !s.add(3) || s.add(3) || s.n != 2 || !s.has(0) || s.has(1) {
-		t.Fatalf("distinct stamp: n=%d has0=%v has1=%v has3=%v", s.n, s.has(0), s.has(1), s.has(3))
+func TestNamesAreFreedWithTheirStarts(t *testing.T) {
+	tr := newWithLimit(16)
+	for i := range 1000 {
+		tr.ObserveStart(Start{At: int64(i), Scope: "s", SrcIP: fmt.Sprintf("src%d", i), DstIP: fmt.Sprintf("dst%d", i), DstPort: fmt.Sprint(i), Proto: "TCP", ObsID: fmt.Sprint(i)})
 	}
-	s.cur = ^uint32(0)
-	s.reset(4)
-	if s.n != 0 || s.has(0) || s.has(3) {
-		t.Fatalf("wrapped stamp leaked previous generation: n=%d", s.n)
-	}
-	if !s.add(1) || s.n != 1 {
-		t.Fatalf("stamp after wrap: n=%d", s.n)
+	if hosts, ports := len(tr.hosts.keys), len(tr.ports.keys); hosts > 2*17 || ports > 17 {
+		t.Fatalf("16 stored starts keep %d hosts and %d ports", hosts, ports)
 	}
 }

@@ -157,6 +157,14 @@ type RuntimeConfig struct {
 	LinkProfilesPath           string
 	CaptureTimeIdleExpiry      bool
 
+	// What traffic models need in Connection records: snapshots at capture-time
+	// intervals, and the L2, DNS name and peer context. An interval also turns
+	// on DNS resolution context. Both apply to live captures and to
+	// RecordConnectionSnapshots. A file analysis keeps one record per
+	// connection, because its readers add them up.
+	ConnectionSnapshotInterval time.Duration
+	ConnectionV09Context       bool
+
 	// Output Format
 	Proto bool
 	JSON  bool
@@ -258,6 +266,7 @@ type Server struct {
 	currentProcessing    *AnalysisJob // Currently processing job (service mode only)
 	auxiliaryProcessing  *AnalysisJob // protected by currentJobMutex
 	captureProcesses     [captureProcessKinds]*os.Process
+	inProcessCapture     sync.Mutex // decoders share package state
 	currentCmdMutex      sync.Mutex
 	alertStreams         int // protected by mu
 	ownedLive            *ownedLiveCapture
@@ -1750,6 +1759,8 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 // Needs more debugging.
 func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	log.Printf("[WebUI] Starting in-process analysis for session %s", job.SessionID)
+	s.inProcessCapture.Lock()
+	defer s.inProcessCapture.Unlock()
 
 	// Add panic recovery as defense in depth
 	defer func() {

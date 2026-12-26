@@ -32,6 +32,12 @@ Use `net capture -read trace.pcap -connection-snapshot-interval 2s` for capture-
 
 The first timestamp anchors the intervals. A packet at or beyond a boundary enters the next interval. Late packets never rewind the clock. Each packet-count checkpoint includes the Nth admitted packet. Only changed observations emit at checkpoints; teardown emits a final cumulative record even when counters did not change.
 
+A live capture takes the interval as well. It then also writes changed connections after 50 ms of silence. `-connection-snapshot-strict` leaves those out: rows appear only at the boundaries a replay of the same packets has, at most about a second later. While an interval is set, `-live-flush-interval` does not write Connection records.
+
+`-connection-v09-context` adds L2, DNS name and peer history. A program that embeds `webui.Server` requests the interval and the context with `ConnectionSnapshotInterval` and `ConnectionV09Context` in its `RuntimeConfig`. Live captures then record both and are strict. The analysis of a file still writes one record per connection, because charts and graphs add records up; `Server.RecordConnectionSnapshots` writes the scheduled audit separately.
+
+Replaying rules over a scheduled audit judges the final record of each connection and skips earlier ones.
+
 `Connection.Checkpoint` records the input ordinal, tuple generation, reason and final flag. Use `SnapshotAtNS` and `WatermarkNS` only when `HasWatermark` is true. `Final` marks teardown; check capture health separately for partial input. Reconcile by `ObservationID` and `SnapshotSequence` before summing bytes.
 
 ## Lifecycle, timing and duration

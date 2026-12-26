@@ -701,6 +701,7 @@ func GetFlags() []cli.Flag {
 		&cli.BoolFlag{Name: "local-retained-payload-loss", Usage: "continue offline or live capture when the TCP payload budget refuses an allocation; qualify incomplete reconstruction and exit 2"},
 		&cli.BoolFlag{Name: "local-completion-state-loss", Usage: "continue offline capture after an application completion working-state refusal and exit 2 for partial coverage; TCP connection-pool exhaustion still fails capture"},
 		&cli.DurationFlag{Name: "connection-snapshot-interval", Usage: "flush changed connections at capture-time intervals (e.g. 2s) during file or live capture"},
+		&cli.BoolFlag{Name: "connection-snapshot-strict", Usage: "live capture: write interval snapshots only at the boundaries an offline replay has, instead of also after 50ms of silence"},
 		&cli.Uint64Flag{Name: "connection-snapshot-packets", Usage: "flush changed offline connections after each N admitted packets instead of a time interval"},
 		&cli.IntFlag{Name: "connection-prefix", Usage: "record the first N packets (at most 64) of each Connection observation"},
 		&cli.BoolFlag{Name: "connection-statistics", Usage: "add bounded size, gap, burst and idle statistics to Connection records"},

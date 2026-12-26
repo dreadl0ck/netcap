@@ -215,6 +215,17 @@ func TestV09InitialSnapshotKeepsDNSAndPeerHistory(t *testing.T) {
 	}
 }
 
+// Without further packets the live record is written again as it stands.
+func TestV09FirstPacketStampsTheLiveRecord(t *testing.T) {
+	v09Setup(t)
+	EnableInitialSnapshots(true)
+	t.Cleanup(func() { EnableInitialSnapshots(false) })
+	handlePacket(tcpPkt(t, time.Unix(1700000000, 0), "192.0.2.10", "198.51.100.20", 40000, 443))
+	if c := connBySrcPort(t, "40000"); c.PeerHistory == nil || c.L2Context == nil {
+		t.Fatalf("single-packet connection has no context: peer=%v l2=%v", c.PeerHistory, c.L2Context)
+	}
+}
+
 func TestV09StampIsDeterministic(t *testing.T) {
 	v09Setup(t)
 	handlePacket(tcpPkt(t, time.Unix(1700000000, 0), "192.0.2.10", "198.51.100.20", 40000, 443))

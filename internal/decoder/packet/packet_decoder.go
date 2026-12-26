@@ -430,11 +430,16 @@ func (pd *Decoder) FlushCurrentState() int64 {
 	} else if pd.FlushState != nil {
 		numFlushed = pd.FlushState(pd)
 	}
+	pd.FlushWriter()
+
+	return numFlushed
+}
+
+// FlushWriter commits what was written, without writing current state.
+func (pd *Decoder) FlushWriter() {
 	if pd.Writer != nil && pd.FlushError() == nil {
 		pd.recordFlushError(pd.Writer.Flush())
 	}
-
-	return numFlushed
 }
 
 func (pd *Decoder) recordFlushError(err error) {

@@ -217,6 +217,13 @@ func stampV09At(record *types.Connection, clientIP string, at int64, ordinal uin
 		SrcMACMismatch: l2.SrcMACMismatch, Incomplete: l2.Incomplete,
 	}
 	stampV09DNS(record, clientIP, at, ordinal, flow)
+	if flow == nil && record.DNSQuery != nil && record.Activity != nil {
+		// The first packet was counted while other workers might still have
+		// held earlier queries of the host.
+		if n, ok := dnsHostTrack.Settle(record.Activity.FirstPacketOrdinal); ok {
+			record.DNSQuery.HostUniqueSubdomains300S = n
+		}
+	}
 	peer := peerTracker.Lookup(record.ObservationID, at, ordinal)
 	record.PeerHistory = &types.ConnectionPeerHistory{
 		SrcUnseen: peer.SrcUnseen, PairUnseen: peer.PairUnseen, ServiceUnseen: peer.ServiceUnseen, SNIUnseen: peer.SNIUnseen,

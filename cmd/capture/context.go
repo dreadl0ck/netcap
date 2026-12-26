@@ -133,6 +133,7 @@ var (
 	flagLiveMaintenanceInterval        time.Duration
 	flagLiveFlushInterval              time.Duration
 	flagConnectionSnapshotInterval     time.Duration
+	flagConnectionSnapshotStrict       bool
 	flagConnectionSnapshotPackets      uint64
 	flagConnectionPrefix               int
 	flagConnectionStatistics           bool
@@ -310,6 +311,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagLiveMaintenanceInterval = c.Duration("live-maintenance-interval")
 	flagLiveFlushInterval = c.Duration("live-flush-interval")
 	flagConnectionSnapshotInterval = c.Duration("connection-snapshot-interval")
+	flagConnectionSnapshotStrict = c.Bool("connection-snapshot-strict")
 	flagConnectionSnapshotPackets = c.Uint64("connection-snapshot-packets")
 	flagConnectionPrefix = c.Int("connection-prefix")
 	flagConnectionStatistics = c.Bool("connection-statistics")

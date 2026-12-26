@@ -92,8 +92,18 @@ func TestLookupMatchesOracleAfterEviction(t *testing.T) {
 }
 
 func TestLookupMatchesOracleRandom(t *testing.T) {
-	rng := rand.New(rand.NewSource(11))
-	limit := 48
+	for seed := range int64(100) {
+		matchOracle(t, seed, seed%2 == 0)
+	}
+}
+
+// matchOracle feeds random starts in time order or not. Order decides whether
+// lookups may search instead of scan.
+func matchOracle(t *testing.T, seed int64, ordered bool) {
+	t.Helper()
+	rng := rand.New(rand.NewSource(seed))
+	limit := 8 + rng.Intn(120)
+	var clock int64
 	got := newWithLimit(limit)
 	want := newOracle(limit)
 	ids := make([]string, 0, 200)
@@ -103,6 +113,10 @@ func TestLookupMatchesOracleRandom(t *testing.T) {
 			SrcIP: fmt.Sprintf("10.0.0.%d", 1+rng.Intn(4)), DstIP: fmt.Sprintf("10.0.1.%d", 1+rng.Intn(4)),
 			DstPort: []string{"80", "443", "53"}[rng.Intn(3)], Proto: []string{"TCP", "UDP"}[rng.Intn(2)],
 			ObsID: fmt.Sprintf("r%d", i),
+		}
+		if ordered {
+			clock += int64(rng.Intn(9)) * 1e9
+			s.At, s.Ordinal = clock, uint64(i+1)
 		}
 		if rng.Intn(3) == 0 {
 			s.SNI = []string{"a.example", "b.example"}[rng.Intn(2)]
@@ -117,7 +131,10 @@ func TestLookupMatchesOracleRandom(t *testing.T) {
 		id := ids[rng.Intn(len(ids))]
 		at := int64(rng.Intn(450)) * 1e9
 		ord := uint64(rng.Intn(70))
-		comparePeer(t, got.Lookup(id, at, ord), want.Lookup(id, at, ord), fmt.Sprintf("random %d", i))
+		if ordered {
+			at, ord = clock-int64(rng.Intn(3))*1e9, uint64(rng.Intn(i+2))
+		}
+		comparePeer(t, got.Lookup(id, at, ord), want.Lookup(id, at, ord), fmt.Sprintf("seed %d, step %d", seed, i))
 	}
 }
 

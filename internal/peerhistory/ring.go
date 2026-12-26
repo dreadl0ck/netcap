@@ -55,3 +55,15 @@ func (d *seqDeque) removeSeq(seq uint64) {
 		return
 	}
 }
+
+func key2(a, b string) string {
+	return a + "\x00" + b
+}
+
+func key3(a, b, c string) string {
+	return a + "\x00" + b + "\x00" + c
+}
+
+func key5(a, b, c, d, e string) string {
+	return a + "\x00" + b + "\x00" + c + "\x00" + d + "\x00" + e
+}

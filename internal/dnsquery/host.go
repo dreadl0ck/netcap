@@ -30,6 +30,19 @@ type HostTracker struct {
 	limit      int
 	incomplete bool
 	byHostBase map[string]*seqDeque
+
+	// lookups by the ordinal of the packet they were made for, and the oldest
+	// ordinals first.
+	lookups map[uint64]hostLookup
+	asked   []uint64
+}
+
+// hostLookup is a call of UniqueSubdomains and, once settled, its result.
+type hostLookup struct {
+	scope, host, base string
+	at                int64
+	n                 uint32
+	settled           bool
 }
 
 func NewHostTracker() *HostTracker {
@@ -46,6 +59,7 @@ func newHostTrackerWithLimit(limit int) *HostTracker {
 		oldestSeq:  1,
 		limit:      limit,
 		byHostBase: map[string]*seqDeque{},
+		lookups:    map[uint64]hostLookup{},
 	}
 }
 
@@ -125,12 +139,52 @@ func (t *HostTracker) windowSeqs(d *seqDeque, at int64) []uint64 {
 	return seqs[lo:hi]
 }
 
+// UniqueSubdomains counts what the queries observed so far show. Workers handle
+// packets concurrently, so earlier queries may still be missing; Settle repeats
+// the lookup when they no longer can be.
 func (t *HostTracker) UniqueSubdomains(scope, host, base string, at int64, ordinal uint64) uint32 {
 	if t == nil || host == "" || base == "" {
 		return 0
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if _, known := t.lookups[ordinal]; !known && ordinal > 0 {
+		if len(t.asked) >= t.limit {
+			delete(t.lookups, t.asked[0])
+			t.asked = t.asked[1:]
+		}
+		t.asked = append(t.asked, ordinal)
+	}
+	if ordinal > 0 {
+		t.lookups[ordinal] = hostLookup{scope: scope, host: host, base: base, at: at}
+	}
+	return t.unique(scope, host, base, at, ordinal)
+}
+
+// Settle returns the result of the lookup made for the packet with this
+// ordinal. Call it once every worker is past that packet. It fails if the
+// lookup is unknown or queries that might count were dropped since.
+func (t *HostTracker) Settle(ordinal uint64) (uint32, bool) {
+	if t == nil {
+		return 0, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	q, ok := t.lookups[ordinal]
+	if !ok {
+		return 0, false
+	}
+	if !q.settled {
+		if t.incomplete && t.events[t.head].ev.at > q.at-WindowNS {
+			return 0, false
+		}
+		q.n, q.settled = t.unique(q.scope, q.host, q.base, q.at, ordinal), true
+		t.lookups[ordinal] = q
+	}
+	return q.n, true
+}
+
+func (t *HostTracker) unique(scope, host, base string, at int64, ordinal uint64) uint32 {
 	seen := map[string]struct{}{}
 	windowStart := at - WindowNS
 	d := t.byHostBase[hostKey(scope, host, base)]
