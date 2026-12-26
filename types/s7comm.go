@@ -123,7 +123,7 @@ var fieldsS7Comm = []string{
 	fieldS7CommS7PlusOpcode,
 	fieldS7CommS7PlusOpcodeName,
 	fieldS7CommS7PlusFunction,
-	"Assembly", "SZLID", "SZLIndex", "SZLRecords",
+	"Assembly", "SZLID", "SZLIndex", "SZLRecords", "OrderNumber", "FirmwareVersion",
 	"CommunityID",
 }
 
@@ -187,7 +187,7 @@ func (s *S7Comm) csvValues() []string {
 		formatInt32(s.S7PlusOpcode),
 		s.S7PlusOpcodeName,
 		formatInt32(s.S7PlusFunction),
-		dnp3JSONCell(s.Assembly), formatUint32(s.SZLID), formatUint32(s.SZLIndex), formatUint32(s.SZLRecords),
+		dnp3JSONCell(s.Assembly), formatUint32(s.SZLID), formatUint32(s.SZLIndex), formatUint32(s.SZLRecords), s.OrderNumber, s.FirmwareVersion,
 		s.CommunityID,
 	}
 }
@@ -210,12 +210,12 @@ var s7commMetric = prometheus.NewCounterVec(
 		Name: strings.ToLower(Type_NC_S7Comm.String()),
 		Help: Type_NC_S7Comm.String() + " audit records",
 	},
-	legacyOTLabels(fieldsS7Comm, 4),
+	legacyOTLabels(fieldsS7Comm, 6),
 )
 
 // Inc increments the metrics for the audit record.
 func (s *S7Comm) Inc() {
-	s7commMetric.WithLabelValues(legacyOTLabels(s.csvValues(), 4)...).Inc()
+	s7commMetric.WithLabelValues(legacyOTLabels(s.csvValues(), 6)...).Inc()
 }
 
 // SetPacketContext sets the associated packet context for the audit record.
@@ -290,6 +290,7 @@ func (s *S7Comm) Encode() []string {
 		s7commEncoder.String(fieldS7CommS7PlusOpcodeName, s.S7PlusOpcodeName),
 		s7commEncoder.Int32(fieldS7CommS7PlusFunction, s.S7PlusFunction),
 		s7commEncoder.String("Assembly", s.Assembly.GetStatus()), s7commEncoder.Uint32("SZLID", s.SZLID), s7commEncoder.Uint32("SZLIndex", s.SZLIndex), s7commEncoder.Uint32("SZLRecords", s.SZLRecords),
+		s7commEncoder.String("OrderNumber", s.OrderNumber), s7commEncoder.String("FirmwareVersion", s.FirmwareVersion),
 		formatInt(len(s.Decoded.GetFields())),
 		s7commEncoder.String("CommunityID", s.CommunityID),
 	})

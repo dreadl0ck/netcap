@@ -1,6 +1,8 @@
-const captureEndpoints = /^\/api\/(?:status$|stats$|audit-stats$|showcase-story$|files\/(?:logs|audit|extracted)|extracted-files(?:\/|$)|audit\/|timeline\/|flows\/|evidence\/|logs(?:\/|$)|menu-counts|alerts(?:\/|-|$)|chart\/|visualize\/|hosts(?:\/|-|$)|devices(?:\/|-|$)|connections(?:\/|-|$)|domains(?:\/|-|$)|services(?:\/|-|$)|software(?:\/|-|$)|http(?:\/|-|$)|fingerprints(?:\/|-|$)|certificates(?:\/|-|$)|secrets(?:\/|-|$)|auth-activity$|vulnerabilities(?:\/|-|$)|network-detection|artifact-analysis|investigation\/|behavior(?:\/|-|$)|config$|conversation|rules\/offline\/(?:evaluations|execute)|yara\/)/;
+const captureEndpoints = /^\/api\/(?:status$|stats$|audit-stats$|showcase-story$|files\/(?:logs|audit|extracted)|extracted-files(?:\/|$)|audit\/|timeline\/|flows\/|evidence\/|logs(?:\/|$)|menu-counts|alerts(?:\/|-|$)|chart\/|visualize\/|hosts(?:\/|-|$)|devices(?:\/|-|$)|connections(?:\/|-|$)|domains(?:\/|-|$)|services(?:\/|-|$)|software(?:\/|-|$)|http(?:\/|-|$)|fingerprints(?:\/|-|$)|certificates(?:\/|-|$)|secrets(?:\/|-|$)|auth-activity$|vulnerabilities(?:\/|-|$)|network-detection|artifact-analysis|investigation\/|behavior(?:\/|-|$)|config$|conversation|rules\/execute(?:-all)?$|rules\/offline\/(?:evaluations|execute)|yara\/scan(?:-file)?$)/;
 // Server state that always describes the one active capture, whatever the selection.
 const activeCaptureState = /^\/api\/(?:status|config)$/;
+// Offline packs stay on the active capture; a multi selection must not send scope=.
+const singleCaptureEndpoints = /^\/api\/rules\/offline\/(?:evaluations|execute)$/;
 
 /**
  * 'single' is the active capture, 'all' every completed capture, 'set' the captures in `ids` (FileInfo.id).
@@ -125,7 +127,7 @@ export function scopeCaptureURL(input: string, captureId?: string): string {
   }
   if (explicitScope) return input;
   const id = selectedSession();
-  if (current.mode !== 'single' && !id && !explicitCapture && !activeCaptureState.test(url.pathname)) {
+  if (current.mode !== 'single' && !id && !explicitCapture && !activeCaptureState.test(url.pathname) && !singleCaptureEndpoints.test(url.pathname)) {
     url.searchParams.delete('scope');
     if (current.mode === 'all') url.searchParams.set('scope', 'all');
     else current.ids.forEach(id => url.searchParams.append('scope', id));

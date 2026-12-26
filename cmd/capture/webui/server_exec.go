@@ -237,10 +237,14 @@ func (s *Server) runOfflineCaptureHelper(job *AnalysisJob, executable string, ar
 		return
 	}
 	startTime := time.Now()
+	limit, limitExceeded := job.timeLimit, "Analysis exceeded its %s time limit"
+	if job.captureLane == captureAuxiliary && (limit <= 0 || auxiliaryTimeout < limit) {
+		limit, limitExceeded = auxiliaryTimeout, "Auxiliary capture exceeded its %s execution limit"
+	}
 	ctx := context.Background()
-	if job.captureLane == captureAuxiliary {
+	if limit > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, auxiliaryTimeout)
+		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
@@ -300,7 +304,7 @@ func (s *Server) runOfflineCaptureHelper(job *AnalysisJob, executable string, ar
 		// was all the UI ever showed.
 		message := summariseAnalysisFailure(err, errorLogPath)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			message = fmt.Sprintf("Auxiliary capture exceeded its %s execution limit", auxiliaryTimeout)
+			message = fmt.Sprintf(limitExceeded, limit)
 		}
 		s.recordAnalysisFailure(job, message, errorLogPath)
 

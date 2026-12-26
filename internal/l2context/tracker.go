@@ -55,13 +55,18 @@ type bindEvent struct {
 	scope   string
 	ip      string
 	mac     string
+	scopeID uint32
+	ipID    uint32
+	macID   uint32
 }
 
 type storedObs struct {
-	seq uint64
-	obs Observation
-	ips [3]string
-	nip uint8
+	seq     uint64
+	obs     Observation
+	ips     [3]string
+	nip     uint8
+	scopeID uint32
+	ipIDs   [3]uint32
 }
 
 type storedBind struct {
@@ -85,10 +90,13 @@ type Tracker struct {
 	limit      int
 	bindLimit  int
 	incomplete bool
-	byScope    map[string]*scopeLog
-	byScopeIP  map[string]*arpLog
-	byBindIP   map[string]*seqDeque
-	byBindMAC  map[string]*seqDeque
+	intern     internTable
+	byScope    map[uint32]*scopeLog
+	byScopeIP  map[pairKey]*arpLog
+	byBindIP   map[pairKey]*seqDeque
+	byBindMAC  map[pairKey]*seqDeque
+	seenMAC    map[uint32]struct{}
+	seenIP     map[uint32]struct{}
 }
 
 func New() *Tracker {
@@ -111,10 +119,13 @@ func newWithLimits(eventLimit, bindLimit int) *Tracker {
 		oldestBind: 1,
 		limit:      eventLimit,
 		bindLimit:  bindLimit,
-		byScope:    map[string]*scopeLog{},
-		byScopeIP:  map[string]*arpLog{},
-		byBindIP:   map[string]*seqDeque{},
-		byBindMAC:  map[string]*seqDeque{},
+		intern:     newInternTable(),
+		byScope:    map[uint32]*scopeLog{},
+		byScopeIP:  map[pairKey]*arpLog{},
+		byBindIP:   map[pairKey]*seqDeque{},
+		byBindMAC:  map[pairKey]*seqDeque{},
+		seenMAC:    map[uint32]struct{}{},
+		seenIP:     map[uint32]struct{}{},
 	}
 }
 
@@ -149,7 +160,7 @@ func namedIPs(obs Observation) (ips [3]string, n uint8) {
 	return ips, n
 }
 
-func dequeOf(m map[string]*seqDeque, key string) *seqDeque {
+func dequeOf(m map[pairKey]*seqDeque, key pairKey) *seqDeque {
 	d := m[key]
 	if d == nil {
 		d = &seqDeque{}
@@ -158,7 +169,7 @@ func dequeOf(m map[string]*seqDeque, key string) *seqDeque {
 	return d
 }
 
-func scopeLogOf(m map[string]*scopeLog, key string) *scopeLog {
+func scopeLogOf(m map[uint32]*scopeLog, key uint32) *scopeLog {
 	d := m[key]
 	if d == nil {
 		d = &scopeLog{}
@@ -185,14 +196,14 @@ func (t *Tracker) evictOldestEvent() {
 	t.eventN--
 	t.oldestSeq++
 	t.incomplete = true
-	if d := t.byScope[old.obs.Scope]; d != nil {
+	if d := t.byScope[old.scopeID]; d != nil {
 		d.dropOlderThan(t.oldestSeq)
 		if d.empty() {
-			delete(t.byScope, old.obs.Scope)
+			delete(t.byScope, old.scopeID)
 		}
 	}
 	for i := uint8(0); i < old.nip; i++ {
-		k := key2(old.obs.Scope, old.ips[i])
+		k := pairKey{old.scopeID, old.ipIDs[i]}
 		if d := t.byScopeIP[k]; d != nil {
 			d.dropOlderThan(t.oldestSeq)
 			if d.empty() {
@@ -209,14 +220,14 @@ func (t *Tracker) evictOldestBind() {
 	t.bindN--
 	t.oldestBind++
 	t.incomplete = true
-	ipKey := key2(old.bind.scope, old.bind.ip)
+	ipKey := pairKey{old.bind.scopeID, old.bind.ipID}
 	if d := t.byBindIP[ipKey]; d != nil {
 		d.dropOlderThan(t.oldestBind)
 		if d.empty() {
 			delete(t.byBindIP, ipKey)
 		}
 	}
-	macKey := key2(old.bind.scope, old.bind.mac)
+	macKey := pairKey{old.bind.scopeID, old.bind.macID}
 	if d := t.byBindMAC[macKey]; d != nil {
 		d.dropOlderThan(t.oldestBind)
 		if d.empty() {
@@ -240,17 +251,22 @@ func (t *Tracker) Observe(obs Observation) {
 	seq := t.nextSeq
 	t.nextSeq++
 	ips, nip := namedIPs(obs)
+	scopeID := t.intern.id(obs.Scope)
+	var ipIDs [3]uint32
+	for i := uint8(0); i < nip; i++ {
+		ipIDs[i] = t.intern.id(ips[i])
+	}
 	slot := (t.eventHead + t.eventN) % t.limit
-	t.events[slot] = storedObs{seq: seq, obs: obs, ips: ips, nip: nip}
+	t.events[slot] = storedObs{seq: seq, obs: obs, ips: ips, nip: nip, scopeID: scopeID, ipIDs: ipIDs}
 	t.eventN++
-	scopeLogOf(t.byScope, obs.Scope).push(scopeRec{
+	scopeLogOf(t.byScope, scopeID).push(scopeRec{
 		seq: seq, at: obs.At, ordinal: obs.Ordinal,
 		broadcast: obs.Broadcast, arpReply: obs.ARPOp == 2,
 		unsolicited: obs.Gratuitous,
 	})
 	if obs.ARPOp != 0 {
 		for i := uint8(0); i < nip; i++ {
-			arpLogOf(t.byScopeIP, key2(obs.Scope, ips[i])).push(arpRec{
+			arpLogOf(t.byScopeIP, pairKey{scopeID, ipIDs[i]}).push(arpRec{
 				seq: seq, at: obs.At, ordinal: obs.Ordinal,
 				gratuitous: obs.Gratuitous && obs.ARPSPA == ips[i],
 			})
@@ -263,11 +279,11 @@ func (t *Tracker) Observe(obs Observation) {
 		bseq := t.nextBind
 		t.nextBind++
 		bslot := (t.bindHead + t.bindN) % t.bindLimit
-		bind := bindEvent{at: obs.At, ordinal: obs.Ordinal, scope: obs.Scope, ip: obs.ARPSPA, mac: obs.ARPSHA}
+		bind := bindEvent{at: obs.At, ordinal: obs.Ordinal, scope: obs.Scope, ip: obs.ARPSPA, mac: obs.ARPSHA, scopeID: scopeID, ipID: t.intern.id(obs.ARPSPA), macID: t.intern.id(obs.ARPSHA)}
 		t.binds[bslot] = storedBind{seq: bseq, bind: bind}
 		t.bindN++
-		dequeOf(t.byBindIP, key2(obs.Scope, bind.ip)).push(bseq, bind.at)
-		dequeOf(t.byBindMAC, key2(obs.Scope, bind.mac)).push(bseq, bind.at)
+		dequeOf(t.byBindIP, pairKey{bind.scopeID, bind.ipID}).push(bseq, bind.at)
+		dequeOf(t.byBindMAC, pairKey{bind.scopeID, bind.macID}).push(bseq, bind.at)
 	}
 }
 
@@ -295,12 +311,13 @@ func (t *Tracker) Lookup(scope, srcIP, dstIP, srcMAC, dstMAC string, at int64, o
 	defer t.mu.Unlock()
 	var snap Snapshot
 	snap.Incomplete = t.incomplete
+	scopeID := t.intern.id(scope)
 	var win scopeWindow
-	if log := t.byScope[scope]; log != nil {
+	if log := t.byScope[scopeID]; log != nil {
 		win = log.query(at, ordinal)
 	}
-	t.countARP(&snap, scope, srcIP, at, ordinal, true)
-	t.countARP(&snap, scope, dstIP, at, ordinal, false)
+	t.countARP(&snap, scopeID, srcIP, at, ordinal, true)
+	t.countARP(&snap, scopeID, dstIP, at, ordinal, false)
 	snap.Broadcast300s = win.broadcasts
 	snap.ARPReply300s = win.replies
 	snap.UnsolicitedARP300s = win.unsol
@@ -309,18 +326,18 @@ func (t *Tracker) Lookup(scope, srcIP, dstIP, srcMAC, dstMAC string, at int64, o
 	} else if win.broadcasts > 0 {
 		snap.BroadcastRate = float64(win.broadcasts)
 	}
-	snap.SrcMACsPerIP, snap.SrcMACChurn300s, snap.SrcMACMismatch = t.ipMACLocked(scope, srcIP, srcMAC, at, ordinal)
-	snap.DstMACsPerIP, snap.DstMACChurn300s, _ = t.ipMACLocked(scope, dstIP, dstMAC, at, ordinal)
-	snap.SrcIPsPerMAC = t.macIPLocked(scope, srcMAC, at, ordinal)
-	snap.DstIPsPerMAC = t.macIPLocked(scope, dstMAC, at, ordinal)
+	snap.SrcMACsPerIP, snap.SrcMACChurn300s, snap.SrcMACMismatch = t.ipMACLocked(scopeID, srcIP, srcMAC, at, ordinal)
+	snap.DstMACsPerIP, snap.DstMACChurn300s, _ = t.ipMACLocked(scopeID, dstIP, dstMAC, at, ordinal)
+	snap.SrcIPsPerMAC = t.macIPLocked(scopeID, srcMAC, at, ordinal)
+	snap.DstIPsPerMAC = t.macIPLocked(scopeID, dstMAC, at, ordinal)
 	return snap
 }
 
-func (t *Tracker) countARP(snap *Snapshot, scope, ip string, at int64, ordinal uint64, src bool) {
+func (t *Tracker) countARP(snap *Snapshot, scopeID uint32, ip string, at int64, ordinal uint64, src bool) {
 	if ip == "" {
 		return
 	}
-	arp, grat := t.byScopeIP[key2(scope, ip)].query(at, ordinal)
+	arp, grat := t.byScopeIP[pairKey{scopeID, t.intern.id(ip)}].query(at, ordinal)
 	if src {
 		snap.SrcARP300s = arp
 		snap.SrcGratuitousARP300s = grat
@@ -330,40 +347,43 @@ func (t *Tracker) countARP(snap *Snapshot, scope, ip string, at int64, ordinal u
 	snap.DstGratuitousARP300s = grat
 }
 
-func (t *Tracker) ipMACLocked(scope, ip, connMAC string, at int64, ordinal uint64) (macs, churn uint32, mismatch bool) {
+func (t *Tracker) ipMACLocked(scopeID uint32, ip, connMAC string, at int64, ordinal uint64) (macs, churn uint32, mismatch bool) {
 	if ip == "" {
 		return 0, 0, false
 	}
-	seen := map[string]struct{}{}
-	last := ""
-	for _, seq := range t.byBindIP[key2(scope, ip)].live() {
+	ipID := t.intern.id(ip)
+	connMACID := t.intern.id(connMAC)
+	clear(t.seenMAC)
+	var last uint32
+	for _, seq := range t.byBindIP[pairKey{scopeID, ipID}].live() {
 		b, ok := t.bindBySeq(seq)
-		if !ok || b.scope != scope || b.ip != ip || !visible(at, ordinal, b.at, b.ordinal) {
+		if !ok || b.scopeID != scopeID || b.ipID != ipID || !visible(at, ordinal, b.at, b.ordinal) {
 			continue
 		}
-		seen[b.mac] = struct{}{}
-		if last != "" && last != b.mac && inWindow(at, b.at) {
+		t.seenMAC[b.macID] = struct{}{}
+		if last != 0 && last != b.macID && inWindow(at, b.at) {
 			churn++
 		}
-		last = b.mac
+		last = b.macID
 	}
-	if connMAC != "" && last != "" && connMAC != last {
+	if connMACID != 0 && last != 0 && connMACID != last {
 		mismatch = true
 	}
-	return uint32(len(seen)), churn, mismatch
+	return uint32(len(t.seenMAC)), churn, mismatch
 }
 
-func (t *Tracker) macIPLocked(scope, mac string, at int64, ordinal uint64) uint32 {
+func (t *Tracker) macIPLocked(scopeID uint32, mac string, at int64, ordinal uint64) uint32 {
 	if mac == "" {
 		return 0
 	}
-	seen := map[string]struct{}{}
-	for _, seq := range t.byBindMAC[key2(scope, mac)].live() {
+	macID := t.intern.id(mac)
+	clear(t.seenIP)
+	for _, seq := range t.byBindMAC[pairKey{scopeID, macID}].live() {
 		b, ok := t.bindBySeq(seq)
-		if !ok || b.scope != scope || b.mac != mac || !visible(at, ordinal, b.at, b.ordinal) {
+		if !ok || b.scopeID != scopeID || b.macID != macID || !visible(at, ordinal, b.at, b.ordinal) {
 			continue
 		}
-		seen[b.ip] = struct{}{}
+		t.seenIP[b.ipID] = struct{}{}
 	}
-	return uint32(len(seen))
+	return uint32(len(t.seenIP))
 }

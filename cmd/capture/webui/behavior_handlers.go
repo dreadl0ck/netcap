@@ -59,10 +59,11 @@ func (s *Server) handleBehaviorChange(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	dir, ok := s.behaviorDirectory(w, r)
+	selected, ok := s.writableCapture(w, r)
 	if !ok {
 		return
 	}
+	dir := selected.OutputDir
 	var request struct {
 		Action    string                  `json:"action"`
 		IDs       []string                `json:"ids"`

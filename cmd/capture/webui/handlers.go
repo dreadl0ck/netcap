@@ -873,6 +873,12 @@ func (s *Server) handleReanalyze(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// A reanalysis counts like an upload.
+		if err := s.visitorLimit(r); err != nil {
+			http.Error(w, err.Error(), visitorLimitStatus(err))
+			return
+		}
+
 		release, available := leaseOfflineMutation(session.OutputDir)
 		if !available {
 			http.Error(w, "Capture output is busy", http.StatusConflict)
@@ -2046,7 +2052,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	if s.isServiceMode {
 		limit = 200 << 20
 	}
-	file, header, err := receiveCaptureUpload(w, r, limit)
+	file, header, err := receiveCaptureUpload(w, r, "", limit)
 	if err != nil {
 		respondJSON(w, http.StatusBadRequest, map[string]any{
 			"error":   err.Error(),

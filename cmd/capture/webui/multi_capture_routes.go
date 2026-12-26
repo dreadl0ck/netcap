@@ -36,6 +36,10 @@ var multiCaptureMergers = map[string]multiMerger{
 	// Paths stay relative to their capture; downloads name it with scope=<id>.
 	"/api/extracted-files":      recordMerge{list: "files", totals: []string{"totalCount"}, drop: []string{"filesDir"}}.merger(),
 	"/api/alerts":               recordMerge{list: "alerts", order: timestampOrder("timestamp", true), totals: []string{"totalCount", "skippedOversizedAlerts"}, paged: true, defaultLimit: 100}.merger(),
+	"/api/rules/execute":        nativeMulti,
+	"/api/rules/execute-all":    nativeMulti,
+	"/api/yara/scan":            nativeMulti,
+	"/api/yara/scan-file":       nativeMulti,
 	"/api/alerts/grouped":       groupedAlertsMerge,
 	"/api/alerts/stats":         alertStatsMerge,
 	"/api/hosts/top-talkers":    displayChartMerge,

@@ -136,6 +136,7 @@ func (s *Assembly) Observe(conv *core.ConversationInfo, u otframe.TSDU, setup bo
 					r.Assembly.Status, r.Assembly.Reason = "incomplete", joined.DecodeErr.Error()
 				} else if joined.SZL != nil {
 					r.SZLID, r.SZLIndex, r.SZLRecords = uint32(joined.SZL.ID), uint32(joined.SZL.Index), uint32(joined.SZL.RecordCount)
+					identify(r, joined.SZL)
 				}
 				if s.uncertain && joined.Fragments > 0 && !ok {
 					r.Assembly.Status = "incomplete"

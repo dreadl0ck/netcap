@@ -27,6 +27,7 @@ func TestShowcaseAlertHistoryReadOnly(t *testing.T) {
 		{"/api/alerts/resolve?sessionId=shared", `{"alertId":"fixture"}`, s.handleResolveAlert},
 		{"/api/alerts/unresolve?sessionId=shared", `{"alertId":"fixture"}`, s.handleUnresolveAlert},
 		{"/api/rules/offline/execute", `{"sessionId":"shared"}`, s.handleOfflineExecute},
+		{"/api/behavior/change?sessionId=shared", `{"action":"pause","version":1}`, s.handleBehaviorChange},
 	} {
 		for _, visitor := range []string{"a", "b"} {
 			r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))

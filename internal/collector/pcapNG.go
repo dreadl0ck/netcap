@@ -36,7 +36,7 @@ func countPacketsNG(path string) (int64, error) {
 	return countCaptureInput(context.Background(), path, true)
 }
 
-// CollectPcapNG shares the bounded count/process policy with CollectPcap.
+// CollectPcapNG shares the bounded single-pass reader with CollectPcap.
 func (c *Collector) CollectPcapNG(path string) error {
 	return c.collectCaptureInput(path, true, "")
 }

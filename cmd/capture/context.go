@@ -35,6 +35,8 @@ var (
 	flagInput                          string
 	flagMergePCAPNGSections            bool
 	flagAllowPartialInput              bool
+	flagStageInput                     bool
+	flagInputScratchDir                string
 	flagMetricsAddr                    string
 	flagOutDir                         string
 	flagTimeout                        time.Duration
@@ -178,6 +180,9 @@ var (
 	flagServicePreloadDir              string
 	flagServiceMaxFileSize             int64
 	flagServiceMaxPerHour              int
+	flagServiceMaxActivePerVisitor     int
+	flagServiceMaxActive               int
+	flagServiceAnalysisTimeout         time.Duration
 	flagServiceExpiry                  int
 	flagServiceCleanup                 int
 	flagServiceMaxStorage              int64
@@ -203,6 +208,13 @@ func setFlagsFromContext(c *cli.Command) {
 	flagInput = c.String("read")
 	flagMergePCAPNGSections = c.Bool("pcapng-merge-sections")
 	flagAllowPartialInput = c.Bool("allow-partial-input")
+	flagStageInput = c.Bool("stage-input")
+	flagInputScratchDir = c.String("input-scratch-dir")
+	if flagInputScratchDir != "" {
+		if absolute, err := filepath.Abs(flagInputScratchDir); err == nil {
+			flagInputScratchDir = absolute
+		}
+	}
 	flagMetricsAddr = c.String("metrics")
 	flagOutDir = c.String("out")
 	flagTimeout = c.Duration("timeout")
@@ -359,6 +371,9 @@ func setFlagsFromContext(c *cli.Command) {
 	flagServicePreloadDir = c.String("service-preload-dir")
 	flagServiceMaxFileSize = c.Int64("service-max-file-size")
 	flagServiceMaxPerHour = c.Int("service-max-per-hour")
+	flagServiceMaxActivePerVisitor = c.Int("service-max-active-per-visitor")
+	flagServiceMaxActive = c.Int("service-max-active")
+	flagServiceAnalysisTimeout = c.Duration("service-analysis-timeout")
 	flagServiceExpiry = c.Int("service-expiry")
 	flagServiceCleanup = c.Int("service-cleanup")
 	flagServiceMaxStorage = c.Int64("service-max-storage")

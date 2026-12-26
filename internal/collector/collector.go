@@ -165,6 +165,7 @@ type Collector struct {
 	allProtosAtomic          *decoderutils.AtomicCounterMap
 	files                    map[string]string
 	inputSize                int64
+	inputFileBytes           *atomic.Int64
 	unkownPcapWriterBuffered *bufio.Writer
 	config                   *Config
 	errorMap                 *decoderutils.AtomicCounterMap
@@ -1364,6 +1365,7 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					last = atomic.LoadInt64(&c.numPacketsLast)
 					pps  = int64(float64(curr-last) / c.statsInterval.Seconds())
 				)
+				progressCurr, progressTotal := c.progressCounts(curr, num)
 
 				// update prometheus metric
 				newPacketsPerSecond.WithLabelValues().Set(float64(pps))
@@ -1379,7 +1381,7 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					c.clearLine()
 					_, _ = fmt.Fprintf(os.Stderr,
 						c.progressString,
-						utils.Progress(curr, num),
+						utils.Progress(progressCurr, progressTotal),
 						// decoder.Flows.Size(), // TODO: fetch this info from stats?
 						// decoder.Connections.Size(), // TODO: fetch this info from stats?
 						packet.DeviceProfiles.Size(),
@@ -1388,7 +1390,7 @@ func (c *Collector) printProgressInterval() chan struct{} {
 						pps,
 					)
 					c.log.Sugar().Infof(c.progressString,
-						utils.Progress(curr, num),
+						utils.Progress(progressCurr, progressTotal),
 						// decoder.Flows.Size(), // TODO: fetch this info from stats?
 						// decoder.Connections.Size(), // TODO: fetch this info from stats?
 						packet.DeviceProfiles.Size(),
@@ -1415,9 +1417,10 @@ func (c *Collector) printProgressInterval() chan struct{} {
 					curr = atomic.LoadInt64(&c.current)
 					num  = atomic.LoadInt64(&c.numPackets)
 				)
+				progressCurr, progressTotal := c.progressCounts(curr, num)
 
 				if c.netcapLog != nil {
-					c.netcapLog.Printf("progress: %s", utils.Progress(curr, num))
+					c.netcapLog.Printf("progress: %s", utils.Progress(progressCurr, progressTotal))
 				}
 			}
 		}
@@ -1434,6 +1437,15 @@ func (c *Collector) buildProgressString() {
 // GetNumPackets returns the current number of processed packets.
 func (c *Collector) GetNumPackets() int64 {
 	return atomic.LoadInt64(&c.current)
+}
+
+// progressCounts reports file-byte progress for offline captures and packet
+// counts otherwise. Live capture and the pre-open path keep packet totals.
+func (c *Collector) progressCounts(curr, num int64) (int64, int64) {
+	if c.inputSize > 0 && c.inputFileBytes != nil {
+		return c.inputFileBytes.Load(), c.inputSize
+	}
+	return curr, num
 }
 
 // FreeOSMemory forces freeing memory periodically until context is cancelled.

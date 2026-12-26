@@ -281,6 +281,8 @@ func queueInitialSnapshot(c *connection) {
 	}
 	finishObservation(c, false)
 	calculateJA4L(c)
+	// Stamp the live record in full: a connection without further packets is
+	// written again as it stands here.
 	stampV09At(c.Connection, c.clientIP, c.startedAt, activityOrdinal(c), c.dnsQuery)
 	s := initialSnapshot{record: proto.Clone(c.Connection).(*types.Connection), clientIP: c.clientIP, clientPort: c.clientPort, sni: c.sni,
 		pktsC2S: c.packetsClientToServer, pktsS2C: c.packetsServerToClient, at: c.startedAt, generation: c.generation, timestamps: true}

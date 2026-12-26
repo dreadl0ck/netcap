@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	stdio "io"
+	"io/fs"
 	"log"
 	"maps"
 	"net"
@@ -358,6 +359,8 @@ func NewServer(addr, outDir string, inputFiles []string, assetsPath string, debu
 			serviceConfig.SessionExpiry,
 			serviceConfig.MaxIssueReportsPerDay,
 		)
+		s.sessionManager.maxActivePerVisitor = serviceConfig.MaxActivePerVisitor
+		s.sessionManager.maxActiveAnalyses = serviceConfig.MaxActiveAnalyses
 		s.jobQueue = make(chan *AnalysisJob, 1000)
 		s.captureQueueSlots = make(chan struct{}, cap(s.jobQueue))
 		s.shutdownChan = make(chan struct{})
@@ -607,7 +610,13 @@ func (s *Server) Start() error {
 		s.addr = net.JoinHostPort(host, boundPort)
 	}
 	mux := http.NewServeMux()
+	s.registerRoutes(mux)
+	s.serve(listener, mux)
+	return nil
+}
 
+// registerRoutes adds every endpoint of the server to mux.
+func (s *Server) registerRoutes(mux routeRegistrar) {
 	// API endpoints
 	s.handleAPI(mux, "/api/status", s.handleStatus)
 	s.handleAPI(mux, "/api/mcp/operator/bindings", s.handleOperatorBindings)
@@ -842,10 +851,18 @@ func (s *Server) Start() error {
 
 	// Static files - frontend SPA with fallback to index.html for client-side routing
 	mux.Handle("/", s.handleStatic())
+}
 
+// middleware wraps the registered routes with the checks every request passes.
+func (s *Server) middleware(mux *http.ServeMux) http.Handler {
+	return s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(retryAfterMiddleware(s.serviceWriteGate(mux, s.captureSelectionMiddleware(mux))))))
+}
+
+// serve starts the HTTP server and its background workers.
+func (s *Server) serve(listener net.Listener, mux *http.ServeMux) {
 	s.httpServer = &http.Server{
 		Addr:         s.addr,
-		Handler:      s.localSecurityMiddleware(gzipMiddleware(s.corsMiddleware(retryAfterMiddleware(s.captureSelectionMiddleware(mux))))),
+		Handler:      s.middleware(mux),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 5 * time.Minute,
 		IdleTimeout:  120 * time.Second,
@@ -883,8 +900,6 @@ func (s *Server) Start() error {
 	if s.isServiceMode && s.jobQueue != nil {
 		s.startProcessingWork(s.loadPreloadedPcaps)
 	}
-
-	return nil
 }
 
 // handleDecodersRouter routes decoder-related requests to the appropriate handler
@@ -1728,7 +1743,12 @@ func (s *Server) executeRulesForJob(job *AnalysisJob) (resultErr error) {
 		}
 	}()
 
-	totalAlerts, err := ReplayCaptureRules(job.OutputDir, config, s.shutdownChan, alertWriter)
+	stop, cancel := s.stopAfter(job.timeLimit)
+	defer cancel()
+	totalAlerts, err := ReplayCaptureRules(job.OutputDir, config, stop, alertWriter)
+	if errors.Is(err, errAnalysisStopping) && !ruleReplayCanceled(s.shutdownChan, nil) {
+		err = fmt.Errorf("exceeded the %s time limit", job.timeLimit)
+	}
 	log.Printf("%s Rule execution completed for session %s: %d rules, %d alerts (took %v)",
 		mode, job.SessionID, len(enabledRules), totalAlerts, time.Since(startTime))
 	return err
@@ -2056,7 +2076,12 @@ func (s *Server) runAnalysisInProcess(job *AnalysisJob) {
 	s.finishCaptureJob(job, duration)
 }
 
-// cleanupRoutine periodically cleans up expired sessions (service mode only)
+// serviceStorage lists the directories below the data directory that hold one
+// entry per session.
+var serviceStorage = [...]string{"uploads", "results"}
+
+// cleanupRoutine removes expired sessions and stale files at startup and then
+// periodically (service mode only).
 func (s *Server) cleanupRoutine() {
 	defer s.wg.Done()
 
@@ -2068,35 +2093,11 @@ func (s *Server) cleanupRoutine() {
 	defer ticker.Stop()
 
 	for {
+		s.removeExpiredSessions()
+		s.removeStaleFiles()
+
 		select {
 		case <-ticker.C:
-			if s.sessionManager != nil {
-				// 1. Clean up expired sessions tracked in memory
-				expiredSessions := s.sessionManager.CleanupExpiredSessions()
-				if len(expiredSessions) > 0 {
-					log.Printf("[WebUI] Cleaned up %d expired sessions from memory", len(expiredSessions))
-
-					// Remove session files from disk
-					for _, sessionID := range expiredSessions {
-						sessionDir := filepath.Join(s.serviceConfig.DataDir, "results", sessionID)
-						if err := os.RemoveAll(sessionDir); err != nil {
-							log.Printf("[WebUI] Error removing session directory %s: %v", sessionDir, err)
-						}
-
-						// Also remove upload file if it exists
-						uploadFile := filepath.Join(s.serviceConfig.DataDir, "uploads", sessionID+".pcap")
-						if err := os.Remove(uploadFile); err != nil && !os.IsNotExist(err) {
-							log.Printf("[WebUI] Error removing upload file %s: %v", uploadFile, err)
-						}
-					}
-				}
-
-				// 2. Clean up orphaned directories on disk (not tracked in memory)
-				orphanedCount := s.cleanupOrphanedResultDirectories()
-				if orphanedCount > 0 {
-					log.Printf("[WebUI] Cleaned up %d orphaned result directories from disk", orphanedCount)
-				}
-			}
 		case <-s.shutdownChan:
 			log.Println("[WebUI] Cleanup routine shutting down")
 			return
@@ -2104,66 +2105,101 @@ func (s *Server) cleanupRoutine() {
 	}
 }
 
-// cleanupOrphanedResultDirectories scans the results directory and removes expired
-// session directories that are not tracked in memory (e.g., from previous server runs)
-func (s *Server) cleanupOrphanedResultDirectories() int {
-	resultsDir := filepath.Join(s.serviceConfig.DataDir, "results")
+// removeExpiredSessions drops expired sessions together with their files.
+func (s *Server) removeExpiredSessions() {
+	if s.sessionManager == nil {
+		return
+	}
+	expired := s.sessionManager.CleanupExpiredSessions()
+	for _, sessionID := range expired {
+		_, errs := s.deleteSessionFiles(sessionID)
+		for _, err := range errs {
+			log.Printf("[WebUI] Error removing expired session: %s", err)
+		}
+	}
+	if len(expired) > 0 {
+		log.Printf("[WebUI] Cleaned up %d expired sessions", len(expired))
+	}
+}
 
-	entries, err := os.ReadDir(resultsDir)
+// deleteSessionFiles removes a session's upload and derived output. It returns
+// the removed paths and any errors. os.Root keeps the removal inside the
+// storage directories; symlinks are removed, never followed.
+func (s *Server) deleteSessionFiles(sessionID string) (removed, errs []string) {
+	for _, dir := range serviceStorage {
+		base := filepath.Join(s.serviceConfig.DataDir, dir)
+		path := filepath.Join(base, sessionID)
+		root, err := os.OpenRoot(base)
+		if err == nil {
+			err = root.RemoveAll(sessionID)
+			root.Close()
+		}
+		if err != nil {
+			errs = append(errs, path+": "+err.Error())
+			continue
+		}
+		removed = append(removed, path)
+	}
+	clearOwnedAnalysisCaches(filepath.Join(s.serviceConfig.DataDir, "results", sessionID))
+	s.mu.Lock()
+	delete(s.failedReproductions, failureReproductionKey(true, sessionID, ""))
+	s.mu.Unlock()
+	return removed, errs
+}
+
+// removeStaleFiles removes stored entries that belong to no session, such as
+// those of earlier runs, once they are older than the retention time.
+func (s *Server) removeStaleFiles() {
+	// An upload has files shortly before it has a session.
+	retention := max(time.Duration(s.serviceConfig.SessionExpiry)*time.Minute, time.Minute)
+	cutoff := time.Now().Add(-retention)
+	for _, dir := range serviceStorage {
+		root, err := os.OpenRoot(filepath.Join(s.serviceConfig.DataDir, dir))
+		if err != nil {
+			log.Printf("[WebUI] Cannot open %s for cleanup: %v", dir, err)
+			continue
+		}
+		if removed := s.removeStaleEntries(root, cutoff); removed > 0 {
+			log.Printf("[WebUI] Cleaned up %d stale entries in %s", removed, dir)
+		}
+		root.Close()
+	}
+}
+
+func (s *Server) removeStaleEntries(root *os.Root, cutoff time.Time) int {
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
-		log.Printf("[WebUI] Failed to read results directory for orphan cleanup: %v", err)
+		log.Printf("[WebUI] Cannot list %s for cleanup: %v", root.Name(), err)
 		return 0
 	}
-
-	expiryTime := time.Now().Add(-time.Duration(s.serviceConfig.SessionExpiry) * time.Minute)
-	cleanedCount := 0
-
+	removed := 0
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+		if ruleReplayCanceled(s.shutdownChan, nil) {
+			break
 		}
-
-		sessionID := entry.Name()
-
-		// Skip if this session is currently tracked in memory (already handled above)
-		if _, exists := s.sessionManager.GetSession(sessionID); exists {
-			continue
-		}
-
-		sessionDir := filepath.Join(resultsDir, sessionID)
-		metadataPath := filepath.Join(sessionDir, "session.json")
-
-		// Try to load session metadata from disk
-		session, err := loadSessionMetadata(metadataPath)
-		if err != nil {
-			// No valid metadata - check directory modification time instead
-			info, err := entry.Info()
-			if err != nil {
+		name := entry.Name()
+		if s.sessionManager != nil {
+			if _, tracked := s.sessionManager.GetSession(name); tracked {
 				continue
 			}
-			// If directory is old enough, remove it
-			if info.ModTime().Before(expiryTime) {
-				if err := os.RemoveAll(sessionDir); err != nil {
-					log.Printf("[WebUI] Error removing orphaned directory %s: %v", sessionID, err)
-				} else {
-					cleanedCount++
-				}
-			}
+		}
+		info, err := root.Lstat(name)
+		if err != nil {
 			continue
 		}
-
-		// Check if this session is expired based on its upload timestamp
-		if session.UploadTimestamp.Before(expiryTime) {
-			if err := os.RemoveAll(sessionDir); err != nil {
-				log.Printf("[WebUI] Error removing expired orphaned session %s: %v", sessionID, err)
-			} else {
-				cleanedCount++
-				// Also try to remove upload file if it exists
-				uploadFile := filepath.Join(s.serviceConfig.DataDir, "uploads", sessionID+".pcap")
-				_ = os.Remove(uploadFile) // Ignore error if doesn't exist
-			}
+		stored := info.ModTime()
+		var session SessionInfo
+		if info.IsDir() && readRootJSON(root, filepath.Join(name, "session.json"), &session) == nil {
+			stored = session.UploadTimestamp
 		}
+		if !stored.Before(cutoff) {
+			continue
+		}
+		if err := root.RemoveAll(name); err != nil {
+			log.Printf("[WebUI] Error removing stale entry %s: %v", name, err)
+			continue
+		}
+		removed++
 	}
-
-	return cleanedCount
+	return removed
 }

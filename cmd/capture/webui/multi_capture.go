@@ -750,7 +750,7 @@ func objectSumMerge(w http.ResponseWriter, r *http.Request, sources []captureSou
 
 // handleAPI registers an API route, routing multi-capture selections to the
 // route's merger when it has one.
-func (s *Server) handleAPI(mux *http.ServeMux, pattern string, h http.HandlerFunc) {
+func (s *Server) handleAPI(mux routeRegistrar, pattern string, h http.HandlerFunc) {
 	if _, ok := multiCaptureMergers[pattern]; ok {
 		h = s.multiCapture(pattern, h)
 	}

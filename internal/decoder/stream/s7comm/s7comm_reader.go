@@ -681,9 +681,6 @@ func (s *s7commReader) parseSZLResponse(msg *types.S7Comm, data []byte) {
 
 	// Extract meaningful information based on SZL ID
 	switch szlID {
-	case SZLIDModuleID, SZLIDCPUType, SZLIDComponentID:
-		// These SZLs contain text information about the PLC
-		s.parseSZLModuleInfo(msg, data[8:], szlID)
 	case SZLIDCPUStatus:
 		// CPU operating status
 		s.parseSZLCPUStatus(msg, data[8:])
@@ -693,56 +690,6 @@ func (s *s7commReader) parseSZLResponse(msg *types.S7Comm, data []byte) {
 		zap.Int("szlID", szlID),
 		zap.String("szlName", getSZLIDName(szlID)),
 	)
-}
-
-// parseSZLModuleInfo extracts module/CPU identification from SZL data.
-func (s *s7commReader) parseSZLModuleInfo(msg *types.S7Comm, data []byte, szlID int) {
-	// SZL record format depends on the specific SZL ID
-	// Common format for module identification:
-	// Bytes 0-1: Record length
-	// Bytes 2-3: Record count
-	// Following: Records with text fields
-
-	if len(data) < 4 {
-		return
-	}
-
-	recordLen := int(binary.BigEndian.Uint16(data[0:2]))
-	if recordLen == 0 || len(data) < 4+recordLen {
-		return
-	}
-
-	// Try to extract text from the record
-	recordData := data[4:]
-	if len(recordData) >= recordLen {
-		// Look for null-terminated strings in the record
-		for i := 0; i < len(recordData) && i < recordLen; i++ {
-			if recordData[i] == 0 {
-				if i > 0 {
-					text := string(recordData[:i])
-					// Clean up the text (remove non-printable characters)
-					cleanText := cleanString(text)
-					if len(cleanText) > 0 {
-						switch szlID {
-						case SZLIDModuleID:
-							if msg.ModuleTypeName == "" {
-								msg.ModuleTypeName = cleanText
-							}
-						case SZLIDCPUType:
-							if msg.CPUType == "" {
-								msg.CPUType = cleanText
-							}
-						case SZLIDComponentID:
-							if msg.PlantIdentification == "" {
-								msg.PlantIdentification = cleanText
-							}
-						}
-					}
-				}
-				break
-			}
-		}
-	}
 }
 
 // parseSZLCPUStatus extracts CPU status information.

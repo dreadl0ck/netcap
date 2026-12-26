@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,9 +50,17 @@ func copyCaptureUpload(ctx context.Context, dst io.Writer, src io.Reader) (int64
 	return n, err
 }
 
-// receiveCaptureUpload spools one bounded file without ParseMultipartForm's RAM budget.
-// The caller owns closing and removing the returned private temporary file.
-func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, limit int64) (file *os.File, header *multipart.FileHeader, err error) {
+// captureUpload describes a received capture. Filename is safe to store and show;
+// OriginalFilename is what the client sent.
+type captureUpload struct {
+	Filename, OriginalFilename string
+	Size                       int64
+}
+
+// receiveCaptureUpload spools one bounded file into dir (default: the system's temporary
+// directory) without ParseMultipartForm's RAM budget. The caller owns closing and
+// removing the returned private temporary file.
+func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, dir string, limit int64) (file *os.File, header *captureUpload, err error) {
 	if limit <= 0 || limit > localUploadLimit {
 		limit = localUploadLimit
 	}
@@ -89,7 +96,7 @@ func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, limit int64) (
 		if ext != ".pcap" && ext != ".pcapng" {
 			return file, nil, fmt.Errorf("only .pcap and .pcapng files are allowed")
 		}
-		file, err = os.CreateTemp("", "netcap-upload-*")
+		file, err = os.CreateTemp(dir, "netcap-upload-*")
 		if err != nil {
 			return file, nil, err
 		}
@@ -100,7 +107,7 @@ func receiveCaptureUpload(w http.ResponseWriter, r *http.Request, limit int64) (
 		if written == 0 || written > limit {
 			return file, nil, fmt.Errorf("capture must contain 1 to %d bytes", limit)
 		}
-		header = &multipart.FileHeader{Filename: filename, Size: written}
+		header = &captureUpload{Filename: filename, OriginalFilename: part.FileName(), Size: written}
 	}
 	if file == nil {
 		return nil, nil, fmt.Errorf("no file provided")

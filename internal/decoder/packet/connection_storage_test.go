@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dreadl0ck/netcap/internal/aggregate"
+	"github.com/dreadl0ck/netcap/internal/dnsquery"
 	"github.com/dreadl0ck/netcap/types"
 	"github.com/gogo/protobuf/proto"
 	"github.com/gopacket/gopacket"
@@ -121,5 +122,26 @@ func TestConnectionStorageRejectsTruncatedOrTrailingState(t *testing.T) {
 	}
 	if _, err = unmarshalConnection(append(wire, 0)); err == nil {
 		t.Fatal("trailing state accepted")
+	}
+}
+
+func TestMarshalConnectionDropsLiveDNSQueryState(t *testing.T) {
+	connectionConcurrencySetup(t)
+	p := connectionBenchmarkPackets(t, 1)[0]
+	id := connectionID{Tuple: "test", IPProtocol: 6}
+	c := makeConnection(p, id, p.LinkLayer(), p.NetworkLayer(), p.TransportLayer(), 9)
+	c.dnsQuery = &dnsquery.FlowState{}
+	c.dnsQuery.ObserveQuery("example.test", 1, 64)
+	c.dnsQuery.ObserveResponse(0, 80)
+	wire, err := marshalConnection(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := unmarshalConnection(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.dnsQuery != nil {
+		t.Fatal("decoded store state retained live DNS query flow; snapshots must match the marshaled encoding")
 	}
 }

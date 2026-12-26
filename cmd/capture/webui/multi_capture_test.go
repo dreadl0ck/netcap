@@ -325,8 +325,8 @@ func TestMultiCaptureSingleOnlyEndpoints(t *testing.T) {
 		}
 	}
 	// Capture-independent routes ignore scope.
-	if !scopeExemptPaths["/api/status"] {
-		t.Fatal("status must ignore scope")
+	if !scopeExempt("/api/status") || !scopeExempt("/api/yara/status") || !scopeExempt("/api/yara/rules/fixture.yar") {
+		t.Fatal("status and YARA rule routes must ignore scope")
 	}
 }
 
@@ -397,8 +397,13 @@ func TestMultiCaptureRoutesAreRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	direct, err := os.ReadFile("routes_direct.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := string(data) + string(direct)
 	for pattern := range multiCaptureMergers {
-		if !strings.Contains(string(data), `s.handleAPI(mux, "`+pattern+`"`) {
+		if !strings.Contains(registered, `s.handleAPI(mux, "`+pattern+`"`) {
 			t.Errorf("multi-capture merger for unregistered route %s", pattern)
 		}
 	}
