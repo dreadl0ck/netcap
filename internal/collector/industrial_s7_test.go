@@ -72,3 +72,35 @@ func TestIndustrialS7Transfers(t *testing.T) {
 		t.Fatalf("terminal records: %v", seen)
 	}
 }
+
+// Replies of a Siemens IM151-8 PN/DP CPU to SZL 0x0011 and 0x001C, the second in two parts.
+const (
+	s7ModuleReply = "0300009902f080320700001100000c007c000112081284010200000000ff09007800110000001c0004000136455337203135312d38414230312d304142302000c000030001000636455337203135312d38414230312d304142302000c0000300010007202020202020202020202020202020202020202000c0560302060081426f6f74204c6f61646572202020202020202020000041200909"
+	s7NamesFirst  = "030000f702f080320700001400000c00da000112081284010206010000ff0900d6001c00000022000a0001494d3135312d382d4350550000000000000000000000000000000000000000000002494d3135312d3820504e2f4450204350550000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000044f726967696e616c205369656d656e732045717569706d656e7400000000000000055320432d433654573734383832303132000000000000000000000000000000000007494d3135312d3820504e2f4450204350550000000000000000000000000000000008"
+	s7NamesLast   = "030000a702f080320700001500000c008a000112081284010206000000ff0900864d4d4320323930304643314100000000000000000000000000000000000000000009002af60000010000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000000b0000000000000000000000000000000000000000000000000000000000000000"
+)
+
+func TestS7ModuleIdentification(t *testing.T) {
+	b, path := newBookCapture(t)
+	reply := func(s string) bookMessage { return bookMessage{server: true, text: string(industrialHex(t, s))} }
+	module, first := reply(s7ModuleReply), reply(s7NamesFirst)
+	b.conversation("192.0.2.1", "192.0.2.2", 41020, 102, false, module, first, reply(s7NamesLast))
+	// The first part alone names nothing: the transfer never completes.
+	b.conversation("192.0.2.1", "192.0.2.3", 41021, 102, false, first)
+	out := runVoIP(t, path, "S7Comm", 2)
+
+	type identity struct{ order, firmware, cpu, module, serial string }
+	got := map[string][]identity{}
+	for _, r := range bookRecords(t, out, "S7Comm", func() *types.S7Comm { return new(types.S7Comm) }) {
+		if id := (identity{r.OrderNumber, r.FirmwareVersion, r.CPUType, r.ModuleTypeName, r.PLCSerialNumber}); id != (identity{}) {
+			got[r.SrcIP] = append(got[r.SrcIP], id)
+		}
+	}
+	want := []identity{
+		{order: "6ES7 151-8AB01-0AB0", firmware: "3.2.6"},
+		{cpu: "IM151-8 PN/DP CPU", module: "IM151-8 PN/DP CPU", serial: "S C-C6TW74882012"},
+	}
+	if len(got) != 1 || len(got["192.0.2.2"]) != 2 || got["192.0.2.2"][0] != want[0] || got["192.0.2.2"][1] != want[1] {
+		t.Fatalf("identification = %+v, want %+v", got, want)
+	}
+}

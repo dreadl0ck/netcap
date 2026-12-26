@@ -4566,6 +4566,8 @@ message S7Comm {
   uint32 SZLID = 54;
   uint32 SZLIndex = 55;
   uint32 SZLRecords = 56;
+  string OrderNumber = 57;        // Siemens order number (MLFB), e.g. "6ES7 315-2EH14-0AB0"
+  string FirmwareVersion = 58;    // Basic firmware version, e.g. "3.2.6"
   ProtocolEvidence Evidence = 195;
   string CommunityID = 52;
   int64 Timestamp = 1;            // Timestamp of the message
@@ -4623,7 +4625,7 @@ message S7Comm {
   // CPU Info fields (for Read SZL)
   string CPUType = 36;            // CPU type (e.g., "CPU 315-2 DP")
   string PLCSerialNumber = 37;    // PLC serial number
-  string ModuleTypeName = 38;     // Module type name
+  string ModuleTypeName = 38;     // Name of the module, set in its configuration
   string PlantIdentification = 39; // Plant identification
 
   // UserData function fields
