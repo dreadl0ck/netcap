@@ -27,7 +27,7 @@ RUN GOPACKET_VERSION=$(go list -m -f '{{.Version}}{{with .Replace}}+{{.Version}}
 RUN ls -la /netcap
 RUN file /netcap/bin/net
 
-FROM --platform=linux/amd64 alpine:3.24.4@sha256:93b41ef40b1677fce8fcc64ff4af09daddfacf5040afde618bc46c1e2d1cc7d4
+FROM --platform=linux/amd64 alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG IPV6_SUPPORT=true
 RUN apk add --no-cache ca-certificates iptables libpcap libnetfilter_queue tcpdump curl gcompat libgcc ${IPV6_SUPPORT:+ip6tables}
 
