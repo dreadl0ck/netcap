@@ -893,8 +893,15 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 		return false
 	}
 
+	timedOut := func() bool {
+		if !errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+			return false
+		}
+		sendError("Record scan exceeded its time limit")
+		return true
+	}
 	for {
-		if r.Context().Err() != nil {
+		if timedOut() || r.Context().Err() != nil {
 			return
 		}
 		var record proto.Message
@@ -919,7 +926,9 @@ func HandleAuditStream(w http.ResponseWriter, r *http.Request, filePath, auditTy
 			break
 		}
 		if err != nil {
-			sendError(err.Error())
+			if !timedOut() {
+				sendError(err.Error())
+			}
 			return
 		}
 

@@ -111,6 +111,10 @@ func (s *Server) runAnalysis(job *AnalysisJob) {
 		}
 		job.ArtifactConfig = snapshot
 	}
+	if err := s.limitExtraction(job); err != nil {
+		s.recordAnalysisFailure(job, err.Error(), "")
+		return
+	}
 	artifactConfigPath := filepath.Join(job.OutputDir, "artifact-config.yml")
 	if err := os.WriteFile(artifactConfigPath, job.ArtifactConfig, 0600); err != nil {
 		s.recordAnalysisFailure(job, "Cannot persist artifact configuration: "+err.Error(), "")
@@ -247,6 +251,8 @@ func (s *Server) runOfflineCaptureHelper(job *AnalysisJob, executable string, ar
 		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
+	ctx, stopWatching := s.watchStorage(ctx, job)
+	defer stopWatching()
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Env = helperEnvironment()
 	if job.captureLane == captureAuxiliary {
@@ -305,6 +311,11 @@ func (s *Server) runOfflineCaptureHelper(job *AnalysisJob, executable string, ar
 		message := summariseAnalysisFailure(err, errorLogPath)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			message = fmt.Sprintf(limitExceeded, limit)
+		} else if errors.Is(context.Cause(ctx), errStorageFull) {
+			message = errStorageFull.Error()
+			if err := discardOutput(job.OutputDir); err != nil {
+				log.Printf("[Service] Failed to discard output of session %s: %v", job.SessionID, err)
+			}
 		}
 		s.recordAnalysisFailure(job, message, errorLogPath)
 

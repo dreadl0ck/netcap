@@ -808,6 +808,24 @@ func GetFlags() []cli.Flag {
 			Usage:   "maximum time for decoding a visitor's capture, and again for its detection rules, in service mode; 0 = unlimited",
 			Sources: cli.EnvVars("NC_SERVICE_ANALYSIS_TIMEOUT"),
 		},
+		&cli.Int64Flag{
+			Name:    "service-max-extracted-bytes",
+			Value:   512 << 20,
+			Usage:   "maximum bytes of files extracted from one visitor capture in service mode; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_MAX_EXTRACTED_BYTES"),
+		},
+		&cli.IntFlag{
+			Name:    "service-max-extracted-files",
+			Value:   50000,
+			Usage:   "maximum number of files extracted from one visitor capture in service mode; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_MAX_EXTRACTED_FILES"),
+		},
+		&cli.DurationFlag{
+			Name:    "service-issue-retention",
+			Value:   30 * 24 * time.Hour,
+			Usage:   "time to keep captures that visitors reported in service mode",
+			Sources: cli.EnvVars("NC_SERVICE_ISSUE_RETENTION"),
+		},
 		&cli.IntFlag{
 			Name:    "service-expiry",
 			Value:   60,
@@ -823,7 +841,7 @@ func GetFlags() []cli.Flag {
 		&cli.Int64Flag{
 			Name:    "service-max-storage",
 			Value:   10 * 1024 * 1024 * 1024,
-			Usage:   "maximum total storage in bytes for service mode; 0 = unlimited",
+			Usage:   "maximum total size of visitor files in bytes for service mode; 0 = unlimited",
 			Sources: cli.EnvVars("NC_SERVICE_MAX_STORAGE"),
 		},
 		&cli.IntFlag{

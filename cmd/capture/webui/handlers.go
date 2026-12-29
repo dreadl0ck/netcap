@@ -504,6 +504,11 @@ func (s *Server) handleAuditRecords(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r, cancel, ok := s.boundAuditRequest(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
 	HandleAuditRecords(selected.OutputDir)(w, r)
 }
 
@@ -874,7 +879,11 @@ func (s *Server) handleReanalyze(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// A reanalysis counts like an upload.
-		if err := s.visitorLimit(r); err != nil {
+		err := s.visitorLimit(r)
+		if err == nil {
+			err = s.checkStorage(0)
+		}
+		if err != nil {
 			http.Error(w, err.Error(), visitorLimitStatus(err))
 			return
 		}
@@ -2043,7 +2052,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	release := s.admitCaptureUpload(w)
+	release := s.admitCaptureUpload(w, s.getUserIP(r), maxConcurrentCaptureUploads)
 	if release == nil {
 		return
 	}
@@ -2375,11 +2384,20 @@ func (s *Server) handleServiceModeIssueReport(w http.ResponseWriter, req ReportI
 		return
 	}
 
+	incoming := session.InputFileSize
+	if session.IsPreloaded {
+		incoming = 0
+	}
+	if err := s.checkStorage(incoming); err != nil {
+		RespondJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "success": false})
+		return
+	}
+
 	// Generate issue ID
 	issueID := generateSessionID()
 
 	// Create issues directory structure
-	issuesBaseDir := filepath.Join(s.serviceConfig.DataDir, "issues")
+	issuesBaseDir := filepath.Join(s.serviceConfig.DataDir, issuesDir)
 	issueDir := filepath.Join(issuesBaseDir, issueID)
 
 	if err := os.MkdirAll(issueDir, 0755); err != nil {
@@ -2434,48 +2452,52 @@ func (s *Server) handleServiceModeIssueReport(w http.ResponseWriter, req ReportI
 		return
 	}
 
-	// Copy PCAP file to issue directory
-	pcapDestPath := filepath.Join(issueDir, filepath.Base(session.InputFile))
-	if err := copyFile(session.InputFile, pcapDestPath); err != nil {
-		log.Printf("[Service] Failed to copy PCAP file: %v", err)
-		// Not fatal, continue
-	}
-
-	// Copy all netcap audit records from output directory to issue directory
-	netcapDataDir := filepath.Join(issueDir, "netcap-data")
-	if err := os.MkdirAll(netcapDataDir, 0755); err != nil {
-		log.Printf("[Service] Failed to create netcap data directory: %v", err)
-		// Not fatal, continue
-	} else {
-		// Copy all .ncap.gz files from session output directory
-		err = filepath.Walk(session.OutputDir, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-
-			if info.IsDir() {
-				return nil
-			}
-
-			// Only copy .ncap.gz files
-			if !strings.HasSuffix(info.Name(), ".ncap.gz") {
-				return nil
-			}
-
-			destPath := filepath.Join(netcapDataDir, info.Name())
-			return copyFile(path, destPath)
-		})
-
-		if err != nil {
-			log.Printf("[Service] Warning: Failed to copy some netcap data: %v", err)
+	// Demo captures stay on the server and are the same for every visitor.
+	if !session.IsPreloaded {
+		// Copy PCAP file to issue directory
+		pcapDestPath := filepath.Join(issueDir, filepath.Base(session.InputFile))
+		if err := copyFile(session.InputFile, pcapDestPath); err != nil {
+			log.Printf("[Service] Failed to copy PCAP file: %v", err)
 			// Not fatal, continue
+		}
+
+		// Copy all netcap audit records from output directory to issue directory
+		netcapDataDir := filepath.Join(issueDir, "netcap-data")
+		if err := os.MkdirAll(netcapDataDir, 0755); err != nil {
+			log.Printf("[Service] Failed to create netcap data directory: %v", err)
+			// Not fatal, continue
+		} else {
+			// Copy all .ncap.gz files from session output directory
+			err = filepath.Walk(session.OutputDir, func(path string, info os.FileInfo, err error) error {
+				if err != nil {
+					return err
+				}
+
+				if info.IsDir() {
+					return nil
+				}
+
+				// Only copy .ncap.gz files
+				if !strings.HasSuffix(info.Name(), ".ncap.gz") {
+					return nil
+				}
+
+				destPath := filepath.Join(netcapDataDir, info.Name())
+				return copyFile(path, destPath)
+			})
+
+			if err != nil {
+				log.Printf("[Service] Warning: Failed to copy some netcap data: %v", err)
+				// Not fatal, continue
+			}
 		}
 	}
 
 	log.Printf("[Service] Issue report created: issueId=%s, sessionId=%s, reportedBy=%s", issueID, session.SessionID, clientIP)
 
-	// Mark session as having reported issue
-	s.sessionManager.MarkSessionIssueReported(session.SessionID)
+	if !session.IsPreloaded {
+		s.sessionManager.MarkSessionIssueReported(session.SessionID)
+	}
 
 	// Record issue report for rate limiting
 	s.sessionManager.RecordIssueReport(clientIP)

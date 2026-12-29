@@ -72,6 +72,18 @@ func (snapshot *jobSettings) helperArgs() []string {
 	return args
 }
 
+// helperVariables are the variables a helper gets besides netcap's own settings.
+var helperVariables = map[string]bool{
+	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "TMPDIR": true, "TMP": true, "TEMP": true,
+	"LANG": true, "TZ": true, "LD_LIBRARY_PATH": true, "SSL_CERT_FILE": true, "SSL_CERT_DIR": true,
+	"XDG_CONFIG_HOME": true, "XDG_CACHE_HOME": true, "XDG_DATA_HOME": true,
+	"GOMEMLIMIT": true, "GOMAXPROCS": true, "GOGC": true, "GODEBUG": true, "GOTRACEBACK": true,
+	"SYSTEMROOT": true, "WINDIR": true, "SYSTEMDRIVE": true, "PATHEXT": true, "COMSPEC": true,
+	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true, "PROGRAMDATA": true,
+}
+
+// helperEnvironment is the environment of capture helpers, which parse
+// untrusted packets: no secrets, and no settings the service handles itself.
 func helperEnvironment() []string {
 	result := []string{}
 	for _, item := range os.Environ() {
@@ -79,7 +91,20 @@ func helperEnvironment() []string {
 		if key == "NC_RULES" || key == "NC_PROTO_PATHS" || key == "NC_PROTO_MESSAGE_TYPES" || key == "NC_PROTO_SHOW_ALTERNATIVES" {
 			continue
 		}
-		result = append(result, item)
+		name := strings.ToUpper(key)
+		own := strings.HasPrefix(name, "NC_") || strings.HasPrefix(name, "NETCAP_") && !strings.HasPrefix(name, "NETCAP_MCP_")
+		if own && !secretVariable(name) || helperVariables[name] || strings.HasPrefix(name, "LC_") {
+			result = append(result, item)
+		}
 	}
 	return result
+}
+
+func secretVariable(name string) bool {
+	for _, word := range []string{"TOKEN", "SECRET", "PASS", "KEY", "CREDENTIAL", "AUTH", "DSN"} {
+		if strings.Contains(name, word) {
+			return true
+		}
+	}
+	return false
 }
