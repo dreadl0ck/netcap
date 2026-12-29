@@ -172,13 +172,8 @@ func TestStorageLimitRefusesNewWork(t *testing.T) {
 	if w := uploadCapture(t, h, "x.pcap", asVisitor("b")); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "Storage limit") {
 		t.Errorf("upload: %d %s", w.Code, w.Body)
 	}
-	for path, body := range map[string]string{
-		"/api/reanalyze":    `{"sessionId":"` + session.SessionID + `"}`,
-		"/api/report-issue": `{"sessionId":"` + session.SessionID + `","description":"x"}`,
-	} {
-		if w := send(h, http.MethodPost, path, body, asVisitor("a")); w.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s: %d %s", path, w.Code, w.Body)
-		}
+	if w := send(h, http.MethodPost, "/api/reanalyze", `{"sessionId":"`+session.SessionID+`"}`, asVisitor("a")); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("reanalysis: %d %s", w.Code, w.Body)
 	}
 	// Demo captures do not use up the visitors' space.
 	s.sessionManager.mu.Lock()

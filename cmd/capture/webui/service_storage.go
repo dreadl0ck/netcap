@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dreadl0ck/netcap/internal/decoder/stream/file"
@@ -18,9 +19,13 @@ var errStorageFull = errors.New("Storage limit reached; retry later") //nolint:s
 
 var storageCheckInterval = 2 * time.Second
 
-// visitorStorage returns the disk space of all visitor files. Every entry
-// counts as at least one block, so many tiny files count too.
-func (s *Server) visitorStorage() int64 {
+// visitorStorage returns the disk space of all visitor sessions.
+func (s *Server) visitorStorage() int64 { return s.diskUsage(serviceStorage[:]...) }
+
+// diskUsage returns the disk space of directories below the data directory,
+// without preloaded captures. Every entry counts as at least one block, so many
+// tiny files count too.
+func (s *Server) diskUsage(dirs ...string) int64 {
 	exempt := make(map[string]bool)
 	for _, session := range s.sessionManager.GetAllSessions() {
 		if session.IsPreloaded {
@@ -28,7 +33,7 @@ func (s *Server) visitorStorage() int64 {
 		}
 	}
 	var total int64
-	for _, dir := range append([]string{issuesDir}, serviceStorage[:]...) {
+	for _, dir := range dirs {
 		_ = filepath.WalkDir(filepath.Join(s.serviceConfig.DataDir, dir), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return nil // removed while walking
@@ -54,6 +59,33 @@ func (s *Server) checkStorage(incoming int64) error {
 		return nil
 	}
 	if s.visitorStorage()+incoming > s.serviceConfig.MaxStorageBytes {
+		return errStorageFull
+	}
+	return nil
+}
+
+// checkIssueStorage refuses a report that would exceed the storage limit of
+// reports. It is separate, so that reports, which are kept for longer, cannot
+// block uploads. The caller holds issueStorageMu until the report is stored.
+func (s *Server) checkIssueStorage(session *SessionInfo) error {
+	limit := s.serviceConfig.MaxIssueStorageBytes
+	if limit <= 0 {
+		return nil
+	}
+	var incoming int64
+	if !session.IsPreloaded {
+		incoming = session.InputFileSize
+		_ = filepath.WalkDir(session.OutputDir, func(_ string, entry fs.DirEntry, err error) error {
+			if err != nil || !strings.HasSuffix(entry.Name(), ".ncap.gz") {
+				return nil
+			}
+			if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
+				incoming += info.Size()
+			}
+			return nil
+		})
+	}
+	if s.diskUsage(issuesDir)+incoming > limit {
 		return errStorageFull
 	}
 	return nil

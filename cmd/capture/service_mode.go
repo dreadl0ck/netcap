@@ -46,6 +46,7 @@ func runServiceMode(command *cli.Command) {
 		SessionExpiry:         flagServiceExpiry,
 		CleanupInterval:       flagServiceCleanup,
 		MaxStorageBytes:       flagServiceMaxStorage,
+		MaxIssueStorageBytes:  flagServiceMaxIssueStorage,
 		PreloadLargestN:       flagServicePreloadLargestN,
 		EnforceMaxSizePreload: flagServiceEnforceMaxSizePreload,
 		MaxActivePerVisitor:   flagServiceMaxActivePerVisitor,

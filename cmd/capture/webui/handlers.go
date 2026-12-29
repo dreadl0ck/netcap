@@ -2384,11 +2384,9 @@ func (s *Server) handleServiceModeIssueReport(w http.ResponseWriter, req ReportI
 		return
 	}
 
-	incoming := session.InputFileSize
-	if session.IsPreloaded {
-		incoming = 0
-	}
-	if err := s.checkStorage(incoming); err != nil {
+	s.issueStorageMu.Lock()
+	defer s.issueStorageMu.Unlock()
+	if err := s.checkIssueStorage(session); err != nil {
 		RespondJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "success": false})
 		return
 	}
