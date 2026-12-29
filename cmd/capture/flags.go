@@ -844,6 +844,12 @@ func GetFlags() []cli.Flag {
 			Usage:   "maximum total size of visitor files in bytes for service mode; 0 = unlimited",
 			Sources: cli.EnvVars("NC_SERVICE_MAX_STORAGE"),
 		},
+		&cli.Int64Flag{
+			Name:    "service-max-issue-storage",
+			Value:   2 * 1024 * 1024 * 1024,
+			Usage:   "maximum total size of issue reports in bytes for service mode, separate from service-max-storage; 0 = unlimited",
+			Sources: cli.EnvVars("NC_SERVICE_MAX_ISSUE_STORAGE"),
+		},
 		&cli.IntFlag{
 			Name:    "service-preload-largest-n",
 			Value:   20,

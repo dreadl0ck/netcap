@@ -189,6 +189,7 @@ var (
 	flagServiceExpiry                  int
 	flagServiceCleanup                 int
 	flagServiceMaxStorage              int64
+	flagServiceMaxIssueStorage         int64
 	flagServicePreloadLargestN         int
 	flagServiceEnforceMaxSizePreload   bool
 	flagFilter                         string
@@ -383,6 +384,7 @@ func setFlagsFromContext(c *cli.Command) {
 	flagServiceExpiry = c.Int("service-expiry")
 	flagServiceCleanup = c.Int("service-cleanup")
 	flagServiceMaxStorage = c.Int64("service-max-storage")
+	flagServiceMaxIssueStorage = c.Int64("service-max-issue-storage")
 	flagServicePreloadLargestN = c.Int("service-preload-largest-n")
 	flagServiceEnforceMaxSizePreload = c.Bool("service-enforce-max-size-preload")
 	flagFilter = c.String("filter")

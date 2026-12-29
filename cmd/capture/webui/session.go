@@ -310,6 +310,26 @@ func (sm *SessionManager) SetSessionCoverage(sessionID, coverage string) {
 	}
 }
 
+// expired reports whether a session may be removed. Preloaded captures never
+// expire; an unfinished analysis still uses its files and expires once it ends.
+func (s *SessionInfo) expired(cutoff time.Time) bool {
+	return !s.IsPreloaded && !s.unfinished() && s.UploadTimestamp.Before(cutoff)
+}
+
+// expiredUploads returns the upload times of the sessions that the next cleanup removes.
+func (sm *SessionManager) expiredUploads() []time.Time {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	cutoff := time.Now().Add(-time.Duration(sm.sessionExpiryMin) * time.Minute)
+	var uploads []time.Time
+	for _, session := range sm.sessions {
+		if session.expired(cutoff) {
+			uploads = append(uploads, session.UploadTimestamp)
+		}
+	}
+	return uploads
+}
+
 // CleanupExpiredSessions removes expired sessions and their data
 func (sm *SessionManager) CleanupExpiredSessions() []string {
 	sm.mu.Lock()
@@ -320,16 +340,7 @@ func (sm *SessionManager) CleanupExpiredSessions() []string {
 
 	// Find expired sessions
 	for sessionID, session := range sm.sessions {
-		// Skip preloaded system pcaps - they should never expire
-		if session.IsPreloaded {
-			continue
-		}
-		// An unfinished analysis still uses its files; it expires once it ends.
-		if session.unfinished() {
-			continue
-		}
-
-		if session.UploadTimestamp.Before(expiryTime) {
+		if session.expired(expiryTime) {
 			expiredSessions = append(expiredSessions, sessionID)
 			delete(sm.sessions, sessionID)
 		}

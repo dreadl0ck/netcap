@@ -28,7 +28,8 @@ The following flags control service mode behavior:
 | `--service-max-per-hour` | Maximum analyses per IP per hour | 10 |
 | `--service-expiry` | Session expiry time in minutes | 60 |
 | `--service-cleanup` | Cleanup check interval in minutes | 10 |
-| `--service-max-storage` | Maximum total storage in bytes | 10GB (0 = unlimited) |
+| `--service-max-storage` | Maximum total storage of visitor sessions in bytes | 10GB (0 = unlimited) |
+| `--service-max-issue-storage` | Maximum total storage of issue reports in bytes, separate from `--service-max-storage` | 2GB (0 = unlimited) |
 
 ### Usage Examples
 

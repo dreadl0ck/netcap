@@ -214,6 +214,7 @@ type Server struct {
 	// for post-analysis indexing; zero selects the default.
 	timelineMetadataBudget int64
 	processingStopping     bool
+	issueStorageMu         sync.Mutex // Held from the storage check until a report is stored
 	enqueueMu              sync.RWMutex
 	isLiveMode             bool                 // Whether in live capture mode
 	stopCapture            context.CancelFunc   // Function to stop live capture
@@ -2108,6 +2109,7 @@ func (s *Server) cleanupRoutine() {
 	ticker := time.NewTicker(time.Duration(s.serviceConfig.CleanupInterval) * time.Minute)
 	defer ticker.Stop()
 
+	s.logFirstCleanup()
 	for {
 		s.removeExpiredSessions()
 		s.removeStaleFiles()
@@ -2163,48 +2165,95 @@ func (s *Server) deleteSessionFiles(sessionID string) (removed, errs []string) {
 	return removed, errs
 }
 
-// removeStaleFiles removes stored entries that belong to no session, such as
-// those of earlier runs, once they are older than the retention time.
-func (s *Server) removeStaleFiles() {
+// storedDir is a directory whose entries are removed once older than cutoff.
+type storedDir struct {
+	name   string
+	cutoff time.Time
+}
+
+func (s *Server) storedDirs() []storedDir {
 	// An upload has files shortly before it has a session.
-	retention := max(time.Duration(s.serviceConfig.SessionExpiry)*time.Minute, time.Minute)
-	cutoff := time.Now().Add(-retention)
-	for _, dir := range serviceStorage {
-		root, err := os.OpenRoot(filepath.Join(s.serviceConfig.DataDir, dir))
-		if err != nil {
-			log.Printf("[WebUI] Cannot open %s for cleanup: %v", dir, err)
+	cutoff := time.Now().Add(-max(time.Duration(s.serviceConfig.SessionExpiry)*time.Minute, time.Minute))
+	issueRetention := s.serviceConfig.IssueRetention
+	if issueRetention <= 0 {
+		issueRetention = defaultIssueRetention
+	}
+	dirs := make([]storedDir, 0, len(serviceStorage)+1)
+	for _, name := range serviceStorage {
+		dirs = append(dirs, storedDir{name, cutoff})
+	}
+	return append(dirs, storedDir{issuesDir, time.Now().Add(-issueRetention)})
+}
+
+// openStored opens a storage directory; nil means there is nothing to clean up.
+func (s *Server) openStored(name string) *os.Root {
+	root, err := os.OpenRoot(filepath.Join(s.serviceConfig.DataDir, name))
+	if err != nil {
+		if name != issuesDir || !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("[WebUI] Cannot open %s for cleanup: %v", name, err)
+		}
+		return nil
+	}
+	return root
+}
+
+// logFirstCleanup records what the first cleanup after a start will remove, for
+// all directories, before any of it is removed.
+func (s *Server) logFirstCleanup() {
+	if s.sessionManager != nil {
+		logCleanup("expired sessions", s.sessionManager.expiredUploads())
+	}
+	for _, dir := range s.storedDirs() {
+		root := s.openStored(dir.name)
+		if root == nil {
 			continue
 		}
-		if removed := s.removeStaleEntries(root, cutoff); removed > 0 {
-			log.Printf("[WebUI] Cleaned up %d stale entries in %s", removed, dir)
+		var stored []time.Time
+		for _, entry := range s.staleEntries(root, dir.cutoff) {
+			stored = append(stored, entry.stored)
+		}
+		root.Close()
+		logCleanup("stale entries in "+dir.name, stored)
+	}
+}
+
+func logCleanup(what string, stored []time.Time) {
+	if len(stored) == 0 {
+		log.Printf("[WebUI] First cleanup: 0 %s", what)
+		return
+	}
+	age := func(t time.Time) time.Duration { return time.Since(t).Round(time.Minute) }
+	log.Printf("[WebUI] First cleanup: removing %d %s, age %s to %s", len(stored), what,
+		age(slices.MaxFunc(stored, time.Time.Compare)), age(slices.MinFunc(stored, time.Time.Compare)))
+}
+
+// removeStaleFiles removes stored entries that belong to no session, such as
+// those of earlier runs, and issue reports, once their retention time is over.
+func (s *Server) removeStaleFiles() {
+	for _, dir := range s.storedDirs() {
+		root := s.openStored(dir.name)
+		if root == nil {
+			continue
+		}
+		if removed := s.removeStaleEntries(root, dir.cutoff); removed > 0 {
+			log.Printf("[WebUI] Cleaned up %d stale entries in %s", removed, dir.name)
 		}
 		root.Close()
 	}
-	s.removeOldIssues()
 }
 
-func (s *Server) removeOldIssues() {
-	root, err := os.OpenRoot(filepath.Join(s.serviceConfig.DataDir, issuesDir))
-	if err != nil {
-		return // nothing was reported yet
-	}
-	defer root.Close()
-	retention := s.serviceConfig.IssueRetention
-	if retention <= 0 {
-		retention = defaultIssueRetention
-	}
-	if removed := s.removeStaleEntries(root, time.Now().Add(-retention)); removed > 0 {
-		log.Printf("[WebUI] Removed %d old issue reports", removed)
-	}
+type staleEntry struct {
+	name   string
+	stored time.Time
 }
 
-func (s *Server) removeStaleEntries(root *os.Root, cutoff time.Time) int {
+func (s *Server) staleEntries(root *os.Root, cutoff time.Time) []staleEntry {
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		log.Printf("[WebUI] Cannot list %s for cleanup: %v", root.Name(), err)
-		return 0
+		return nil
 	}
-	removed := 0
+	var stale []staleEntry
 	for _, entry := range entries {
 		if ruleReplayCanceled(s.shutdownChan, nil) {
 			break
@@ -2224,11 +2273,21 @@ func (s *Server) removeStaleEntries(root *os.Root, cutoff time.Time) int {
 		if info.IsDir() && readRootJSON(root, filepath.Join(name, "session.json"), &session) == nil {
 			stored = session.UploadTimestamp
 		}
-		if !stored.Before(cutoff) {
-			continue
+		if stored.Before(cutoff) {
+			stale = append(stale, staleEntry{name, stored})
 		}
-		if err := root.RemoveAll(name); err != nil {
-			log.Printf("[WebUI] Error removing stale entry %s: %v", name, err)
+	}
+	return stale
+}
+
+func (s *Server) removeStaleEntries(root *os.Root, cutoff time.Time) int {
+	removed := 0
+	for _, entry := range s.staleEntries(root, cutoff) {
+		if ruleReplayCanceled(s.shutdownChan, nil) {
+			break
+		}
+		if err := root.RemoveAll(entry.name); err != nil {
+			log.Printf("[WebUI] Error removing stale entry %s: %v", entry.name, err)
 			continue
 		}
 		removed++

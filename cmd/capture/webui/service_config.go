@@ -36,6 +36,7 @@ type ServiceConfig struct {
 	SessionExpiry         int
 	CleanupInterval       int
 	MaxStorageBytes       int64 // Total size of visitor files, without preloaded captures; 0 = unlimited
+	MaxIssueStorageBytes  int64 // Total size of issue reports, not part of MaxStorageBytes; 0 = unlimited
 	MaxIssueReportsPerDay int   // Maximum number of issue reports per IP per day
 	PreloadLargestN       int   // Load only the N largest files from pcaps folder (0 = all files)
 	EnforceMaxSizePreload bool  // Enforce service max file size for preloaded pcaps
@@ -59,6 +60,7 @@ func DefaultServiceConfig() *ServiceConfig {
 		SessionExpiry:         60,                      // 60 minutes
 		CleanupInterval:       10,                      // 10 minutes
 		MaxStorageBytes:       10 * 1024 * 1024 * 1024, // 10GB
+		MaxIssueStorageBytes:  2 * 1024 * 1024 * 1024,  // 2GB
 		MaxIssueReportsPerDay: 5,                       // 5 issue reports per IP per day
 		PreloadLargestN:       0,                       // 0 = load all files
 		EnforceMaxSizePreload: true,                    // enforce max size by default for preloaded pcaps
