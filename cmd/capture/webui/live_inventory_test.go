@@ -12,7 +12,17 @@ import (
 	"github.com/dreadl0ck/netcap/types"
 )
 
+// commitEveryFlush restores the live-capture default, which an offline collector
+// started by an earlier test changes for the whole process.
+func commitEveryFlush(t *testing.T) {
+	t.Helper()
+	previous := netio.CommitInterval()
+	netio.SetCommitInterval(0)
+	t.Cleanup(func() { netio.SetCommitInterval(previous) })
+}
+
 func TestLiveConnectionInventoryRefreshesWithoutLosingEvidenceSnapshots(t *testing.T) {
+	commitEveryFlush(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Connection", Type: types.Type_NC_Connection, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_Connection); err != nil {
@@ -50,6 +60,7 @@ func TestLiveConnectionInventoryRefreshesWithoutLosingEvidenceSnapshots(t *testi
 }
 
 func TestLiveHostInventoryKeepsLatestSnapshot(t *testing.T) {
+	commitEveryFlush(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "Host", Type: types.Type_NC_Host, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_Host); err != nil {

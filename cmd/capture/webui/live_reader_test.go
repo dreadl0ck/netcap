@@ -10,6 +10,7 @@ import (
 )
 
 func TestLiveAuditReaderPinsCommittedPrefix(t *testing.T) {
+	commitEveryFlush(t)
 	out := t.TempDir()
 	w := netio.NewAuditRecordWriter(&netio.WriterConfig{Name: "DNS", Type: types.Type_NC_DNS, Out: out, Compress: true, Buffer: true, CompressionBlockSize: 1 << 20})
 	if err := w.WriteHeader(types.Type_NC_DNS); err != nil {
