@@ -10,12 +10,13 @@ services:
     container_name: netcap-service
     restart: unless-stopped
     ports:
-      - "7070:7070"
+      - "127.0.0.1:7070:7070"   # no login: publish through a TLS reverse proxy only
     volumes:
       - netcap-service-data:/data
-    cap_add:
-      - NET_RAW
-      - NET_ADMIN
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - NC_DATA_DIR=/data/netcap-service
       - NC_HTTP=0.0.0.0:7070
