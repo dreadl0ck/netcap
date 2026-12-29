@@ -31,6 +31,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -246,6 +247,7 @@ type Server struct {
 	sessionManager       *SessionManager   // Session manager (nil in local mode)
 	serviceConfig        *ServiceConfig    // Service configuration (nil in local mode)
 	activeUploads        int               // Protected by mu
+	addressUploads       map[string]int    // Protected by mu
 	jobQueue             chan *AnalysisJob // Job queue (nil in local mode)
 	shutdownChan         chan struct{}     // Shutdown channel for graceful shutdown
 	shutdownOnce         sync.Once         // Ensure shutdown channel is only closed once
@@ -1492,13 +1494,13 @@ func (s *Server) getUserIP(r *http.Request) string {
 		// Take the first IP if there are multiple
 		ips := strings.Split(forwarded, ",")
 		if len(ips) > 0 {
-			return strings.TrimSpace(ips[0])
+			return addressGroup(strings.TrimSpace(ips[0]))
 		}
 	}
 
 	// Check X-Real-IP header
 	if realIP := r.Header.Get("X-Real-IP"); realIP != "" {
-		return realIP
+		return addressGroup(realIP)
 	}
 
 	// Fall back to RemoteAddr
@@ -1507,7 +1509,21 @@ func (s *Server) getUserIP(r *http.Request) string {
 	if idx := strings.LastIndex(ip, ":"); idx != -1 {
 		ip = ip[:idx]
 	}
-	return ip
+	return addressGroup(ip)
+}
+
+// addressGroup returns the /64 network of an IPv6 address: one client can use
+// every address in it, so limits apply to the network.
+func addressGroup(ip string) string {
+	addr, err := netip.ParseAddr(strings.Trim(ip, "[]"))
+	if err != nil || addr.Unmap().Is4() || addr.IsLoopback() {
+		return ip
+	}
+	prefix, err := addr.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return prefix.String()
 }
 
 // GetDPIPreferences retrieves DPI preferences for a user
@@ -2152,6 +2168,22 @@ func (s *Server) removeStaleFiles() {
 			log.Printf("[WebUI] Cleaned up %d stale entries in %s", removed, dir)
 		}
 		root.Close()
+	}
+	s.removeOldIssues()
+}
+
+func (s *Server) removeOldIssues() {
+	root, err := os.OpenRoot(filepath.Join(s.serviceConfig.DataDir, issuesDir))
+	if err != nil {
+		return // nothing was reported yet
+	}
+	defer root.Close()
+	retention := s.serviceConfig.IssueRetention
+	if retention <= 0 {
+		retention = defaultIssueRetention
+	}
+	if removed := s.removeStaleEntries(root, time.Now().Add(-retention)); removed > 0 {
+		log.Printf("[WebUI] Removed %d old issue reports", removed)
 	}
 }
 

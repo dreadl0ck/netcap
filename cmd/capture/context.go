@@ -175,6 +175,9 @@ var (
 	flagServiceMaxActivePerVisitor     int
 	flagServiceMaxActive               int
 	flagServiceAnalysisTimeout         time.Duration
+	flagServiceMaxExtractedBytes       int64
+	flagServiceMaxExtractedFiles       int
+	flagServiceIssueRetention          time.Duration
 	flagServiceExpiry                  int
 	flagServiceCleanup                 int
 	flagServiceMaxStorage              int64
@@ -353,6 +356,9 @@ func setFlagsFromContext(c *cli.Command) {
 	flagServiceMaxActivePerVisitor = c.Int("service-max-active-per-visitor")
 	flagServiceMaxActive = c.Int("service-max-active")
 	flagServiceAnalysisTimeout = c.Duration("service-analysis-timeout")
+	flagServiceMaxExtractedBytes = c.Int64("service-max-extracted-bytes")
+	flagServiceMaxExtractedFiles = c.Int("service-max-extracted-files")
+	flagServiceIssueRetention = c.Duration("service-issue-retention")
 	flagServiceExpiry = c.Int("service-expiry")
 	flagServiceCleanup = c.Int("service-cleanup")
 	flagServiceMaxStorage = c.Int64("service-max-storage")

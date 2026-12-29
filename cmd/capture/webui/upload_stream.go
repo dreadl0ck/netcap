@@ -14,18 +14,32 @@ const localUploadLimit = int64(10 << 30)
 const uploadFormOverhead = int64(64 << 10)
 const maxConcurrentCaptureUploads = 2
 
-func (s *Server) admitCaptureUpload(w http.ResponseWriter) func() {
+// A slow upload holds its slot until the body has arrived, so one address may
+// only hold a share of the hosted slots.
+const (
+	maxHostedUploads           = 16
+	maxHostedUploadsPerAddress = 2
+)
+
+func (s *Server) admitCaptureUpload(w http.ResponseWriter, address string, total int) func() {
 	s.mu.Lock()
-	if s.processingStopping || s.activeUploads >= maxConcurrentCaptureUploads {
+	if s.processingStopping || s.activeUploads >= total || s.addressUploads[address] >= maxHostedUploadsPerAddress {
 		s.mu.Unlock()
 		respondJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Capture upload temporarily unavailable", "success": false})
 		return nil
 	}
 	s.activeUploads++
+	if s.addressUploads == nil {
+		s.addressUploads = make(map[string]int)
+	}
+	s.addressUploads[address]++
 	s.mu.Unlock()
 	return func() {
 		s.mu.Lock()
 		s.activeUploads--
+		if s.addressUploads[address]--; s.addressUploads[address] == 0 {
+			delete(s.addressUploads, address)
+		}
 		s.mu.Unlock()
 	}
 }
