@@ -14,6 +14,7 @@ var extractionBudget struct {
 	sync.Mutex
 	used   int64
 	files  int
+	stored int64
 	active bool
 	limit  int64
 }
@@ -23,6 +24,7 @@ func resetExtractionBudget(active bool) {
 	defer extractionBudget.Unlock()
 	extractionBudget.used = 0
 	extractionBudget.files = 0
+	extractionBudget.stored = 0
 	extractionBudget.active = active
 	extractionBudget.limit = GetGlobalConfig().FileExtraction.SizeLimits.MaxInflightBytes
 }
@@ -196,5 +198,20 @@ func admitArtifact() error {
 		return fmt.Errorf("artifact count limit exceeded")
 	}
 	extractionBudget.files++
+	return nil
+}
+
+// admitStoredBytes charges a new artifact against the capture's total.
+func admitStoredBytes(n int64) error {
+	extractionBudget.Lock()
+	defer extractionBudget.Unlock()
+	if !extractionBudget.active {
+		return nil
+	}
+	maximum := GetGlobalConfig().FileExtraction.SizeLimits.MaxTotalBytes
+	if maximum > 0 && n > maximum-extractionBudget.stored {
+		return fmt.Errorf("%w: total %d", ErrArtifactLimit, maximum)
+	}
+	extractionBudget.stored += n
 	return nil
 }

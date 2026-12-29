@@ -342,6 +342,10 @@ func savePreparedFile(conv *core.ConversationInfo, source, name string, extracti
 
 	// If not a duplicate, save the file to disk
 	if !isDuplicate {
+		if err := admitStoredBytes(content.Size()); err != nil {
+			RecordExtractionIssue(err)
+			return err
+		}
 		// Handle duplicate filenames
 		target = base
 		n := 0

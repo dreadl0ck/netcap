@@ -131,9 +131,6 @@ RUN --mount=from=os-runtime,target=/runtime \
 
 FROM os-runtime AS service
 
-# Give tcpdump the necessary capabilities to read pcap files without root
-RUN setcap cap_net_raw,cap_net_admin=eip /usr/bin/tcpdump
-
 # Create netcap user and group (non-root)
 RUN addgroup -g 1000 netcap && \
     adduser -D -u 1000 -G netcap netcap

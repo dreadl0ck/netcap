@@ -246,7 +246,7 @@ func TestVisitorTokenIsAPrivateCookie(t *testing.T) {
 			t.Fatalf("%d %v", w.Code, cookies)
 		}
 		token := cookies[0]
-		if token.Name != visitorCookie || len(token.Value) != 64 || !token.HttpOnly || !token.Secure || token.SameSite != http.SameSiteLaxMode {
+		if token.Name != "__Host-"+visitorCookie || len(token.Value) != 64 || !token.HttpOnly || !token.Secure || token.SameSite != http.SameSiteLaxMode {
 			t.Fatalf("cookie %+v", token)
 		}
 		if seen[token.Value] || strings.Contains(w.Body.String(), token.Value) {
@@ -257,7 +257,7 @@ func TestVisitorTokenIsAPrivateCookie(t *testing.T) {
 		if w := send(h, http.MethodGet, "/api/try/sessions", "", fromAddress(hostedAddress)); strings.Contains(w.Body.String(), "sessionId") {
 			t.Fatalf("listed without a token: %s", w.Body)
 		}
-		if w := send(h, http.MethodGet, "/api/try/sessions", "", func(r *http.Request) { r.AddCookie(token) }); strings.Count(w.Body.String(), `"sessionId"`) != 1 {
+		if w := send(h, http.MethodGet, "/api/try/sessions", "", func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https"); r.AddCookie(token) }); strings.Count(w.Body.String(), `"sessionId"`) != 1 {
 			t.Fatalf("owner list: %s", w.Body)
 		}
 	}

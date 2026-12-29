@@ -46,11 +46,15 @@ func runServiceMode(command *cli.Command) {
 		SessionExpiry:         flagServiceExpiry,
 		CleanupInterval:       flagServiceCleanup,
 		MaxStorageBytes:       flagServiceMaxStorage,
+		MaxIssueStorageBytes:  flagServiceMaxIssueStorage,
 		PreloadLargestN:       flagServicePreloadLargestN,
 		EnforceMaxSizePreload: flagServiceEnforceMaxSizePreload,
 		MaxActivePerVisitor:   flagServiceMaxActivePerVisitor,
 		MaxActiveAnalyses:     flagServiceMaxActive,
 		AnalysisTimeout:       flagServiceAnalysisTimeout,
+		MaxExtractedBytes:     flagServiceMaxExtractedBytes,
+		MaxExtractedFiles:     flagServiceMaxExtractedFiles,
+		IssueRetention:        flagServiceIssueRetention,
 	}
 
 	// Set data directory from flag or use default
@@ -70,9 +74,9 @@ func runServiceMode(command *cli.Command) {
 	fmt.Printf("Analysis time limit: %s\n", serviceConfig.AnalysisTimeout)
 	fmt.Printf("Session expiry: %d minutes\n", serviceConfig.SessionExpiry)
 	if serviceConfig.MaxStorageBytes == 0 {
-		fmt.Printf("Max storage per IP: unlimited\n")
+		fmt.Printf("Max visitor storage: unlimited\n")
 	} else {
-		fmt.Printf("Max storage per IP: %d bytes (%.2f GB)\n", serviceConfig.MaxStorageBytes, float64(serviceConfig.MaxStorageBytes)/(1024*1024*1024))
+		fmt.Printf("Max visitor storage: %d bytes (%.2f GB)\n", serviceConfig.MaxStorageBytes, float64(serviceConfig.MaxStorageBytes)/(1024*1024*1024))
 	}
 	if serviceConfig.PreloadLargestN > 0 {
 		fmt.Printf("Preload largest N files: %d\n", serviceConfig.PreloadLargestN)

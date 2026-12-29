@@ -254,11 +254,21 @@ func (s *Server) handleUploadServiceMode(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	release := s.admitCaptureUpload(w)
+	release := s.admitCaptureUpload(w, clientIP, maxHostedUploads)
 	if release == nil {
 		return
 	}
 	defer release()
+
+	// The spooled body and its copy exist side by side for a moment.
+	incoming := s.serviceConfig.MaxFileSize
+	if r.ContentLength >= 0 {
+		incoming = min(incoming, r.ContentLength)
+	}
+	if err := s.checkStorage(2 * incoming); err != nil {
+		respondVisitorLimit(w, err)
+		return
+	}
 
 	// Spool below the data directory, where cleanup finds interrupted uploads.
 	spoolDir := filepath.Join(s.serviceConfig.DataDir, "uploads")
@@ -483,9 +493,13 @@ func visitorLimitStatus(err error) int {
 }
 
 func respondVisitorLimit(w http.ResponseWriter, err error) {
+	message := "Too many unfinished analyses; retry after one has finished"
+	if errors.Is(err, errStorageFull) {
+		message = err.Error()
+	}
 	respondJSON(w, visitorLimitStatus(err), map[string]any{
 		"error":   err.Error(),
-		"message": "Too many unfinished analyses; retry after one has finished",
+		"message": message,
 		"success": false,
 	})
 }

@@ -25,6 +25,8 @@ import (
 	"time"
 )
 
+const defaultIssueRetention = 30 * 24 * time.Hour
+
 // ServiceConfig holds the service mode configuration
 type ServiceConfig struct {
 	DataDir               string
@@ -33,15 +35,20 @@ type ServiceConfig struct {
 	MaxAnalysisHour       int
 	SessionExpiry         int
 	CleanupInterval       int
-	MaxStorageBytes       int64
-	MaxIssueReportsPerDay int  // Maximum number of issue reports per IP per day
-	PreloadLargestN       int  // Load only the N largest files from pcaps folder (0 = all files)
-	EnforceMaxSizePreload bool // Enforce service max file size for preloaded pcaps
+	MaxStorageBytes       int64 // Total size of visitor files, without preloaded captures; 0 = unlimited
+	MaxIssueStorageBytes  int64 // Total size of issue reports, not part of MaxStorageBytes; 0 = unlimited
+	MaxIssueReportsPerDay int   // Maximum number of issue reports per IP per day
+	PreloadLargestN       int   // Load only the N largest files from pcaps folder (0 = all files)
+	EnforceMaxSizePreload bool  // Enforce service max file size for preloaded pcaps
 
 	// Limits for visitor analyses; 0 disables one. Preloaded captures are exempt.
 	MaxActivePerVisitor int           // Queued or running analyses of one visitor
 	MaxActiveAnalyses   int           // Queued or running analyses of all visitors
 	AnalysisTimeout     time.Duration // Run time of capture decoding, and again of rule evaluation
+	MaxExtractedBytes   int64         // Bytes of files extracted from one capture
+	MaxExtractedFiles   int           // Number of files extracted from one capture
+
+	IssueRetention time.Duration // Lifetime of reported captures; 0 uses the default
 }
 
 // DefaultServiceConfig returns the default service configuration
@@ -53,12 +60,16 @@ func DefaultServiceConfig() *ServiceConfig {
 		SessionExpiry:         60,                      // 60 minutes
 		CleanupInterval:       10,                      // 10 minutes
 		MaxStorageBytes:       10 * 1024 * 1024 * 1024, // 10GB
+		MaxIssueStorageBytes:  2 * 1024 * 1024 * 1024,  // 2GB
 		MaxIssueReportsPerDay: 5,                       // 5 issue reports per IP per day
 		PreloadLargestN:       0,                       // 0 = load all files
 		EnforceMaxSizePreload: true,                    // enforce max size by default for preloaded pcaps
 		MaxActivePerVisitor:   5,
 		MaxActiveAnalyses:     50,
 		AnalysisTimeout:       30 * time.Minute,
+		MaxExtractedBytes:     512 << 20,
+		MaxExtractedFiles:     50000,
+		IssueRetention:        defaultIssueRetention,
 	}
 }
 
