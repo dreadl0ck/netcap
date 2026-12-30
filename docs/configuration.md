@@ -33,7 +33,7 @@ Set the same `NC_CONFIG_ROOT` when you capture. The second command installs into
 | `NC_CONFIG_ROOT`                               | Configuration parent; community data lives in its `dbs/` child          |
 | `NETCAP_DBS_URL`                               | Optional database publisher URL                                         |
 | `NC_DBS_APPROVALS` + `NC_DBS_APPROVALS_SHA256` | Set both together to use a private publisher                            |
-| `NC_GEO_PROVIDERS`                             | DB-IP/optional GeoLite2 provider order                                  |
+| `NC_GEO_PROVIDERS`                             | DB-IP, optional GeoLite2 and optional IP2Location LITE provider order                                  |
 | `NETCAP_MCP_ADMIN_TOKEN`                       | Authorizes the HTTP MCP endpoint. It does not protect the WebUI routes. |
 
 ## Feature-specific configuration

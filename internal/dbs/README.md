@@ -244,6 +244,8 @@ Python 3 for manifest/hash verification.
 | `geolite2,dbip` | Prefer user-installed GeoLite2, fall back to DB-IP |
 | `dbip` | Load DB-IP only |
 | `geolite2` | Load GeoLite2 only |
+| `ip2location` | Load user-installed IP2Location LITE DB11 and ASN LITE only |
+| `ip2location,dbip` | Prefer IP2Location LITE, fall back to DB-IP |
 
 `-geoDB=false` disables all geolocation. Location (country/city together) and
 ASN fall back independently; country, city and ASN output formats are unchanged.
@@ -283,6 +285,7 @@ Set `DBS_DIR` to the database directory reported by Netcap (normally
 | --- | --- |
 | Nmap service probes | Review [NPSL](https://nmap.org/npsl/), including §3's reader conditions. Copy `nmap-service-probes` from your Nmap installation (often `/usr/share/nmap/`), or use the command below. Separate downloading does not settle Netcap/NPSL compatibility. |
 | MaxMind GeoLite2 | Register at [MaxMind](https://www.maxmind.com/), accept its terms and download GeoLite2 ASN and City. Extract `GeoLite2-ASN.mmdb` and `GeoLite2-City.mmdb` into `DBS_DIR`. Alternatively, set `NETCAP_GEOLITE_API_KEY` to your own license key and run `net util -download-geolite`. Do not republish these downloads. |
+| IP2Location LITE | Download the DB11 and ASN LITE MMDB ZIP archives without an account from [download.ip2location.com/lite](https://download.ip2location.com/lite/). Extract `IP2LOCATION-LITE-DB11.MMDB` and `IP2LOCATION-LITE-ASN.MMDB` into `DBS_DIR`, then select `ip2location` with `-geoProviders` or `NC_GEO_PROVIDERS`. Netcap uses the IP2Location LITE database for IP geolocation. The data is licensed under CC BY-SA 4.0. |
 
 ```bash
 DBS_DIR="$HOME/.config/netcap/dbs" # replace with your configured directory

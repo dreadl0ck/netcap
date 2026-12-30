@@ -133,3 +133,34 @@ func TestGeoProviderSettingsValidationAndPrecedence(t *testing.T) {
 		t.Fatal(string(body))
 	}
 }
+
+func TestIP2LocationProviderLoadsLiteFiles(t *testing.T) {
+	dir := geoTestDir(t)
+	writeGeoProvider(t, dir, "ip2location", map[string]mmdbtype.Map{"8.8.8.0/24": testutil.City("US", "Mountain View")}, map[string]mmdbtype.Map{"8.8.8.0/24": testutil.ASN(15169, "Google LLC")})
+	CurrentConfig.GeoProviders = "ip2location"
+	if err := initGeolocationDB(); err != nil {
+		t.Fatal(err)
+	}
+	loc, asn := LookupGeolocation("8.8.8.8")
+	if loc != "US (Mountain View)" || asn != "ASN 15169 (Google LLC)" {
+		t.Fatalf("got (%s,%s)", loc, asn)
+	}
+	order, err := ParseGeoProviders("ip2location,dbip")
+	if err != nil || strings.Join(order, ",") != "ip2location,dbip" {
+		t.Fatal(order, err)
+	}
+	if _, err := ParseGeoProviders("ip2location,ip2location"); err == nil {
+		t.Fatal("accepted duplicate ip2location")
+	}
+}
+
+func TestIP2LocationProviderRejectsWrongDatabaseType(t *testing.T) {
+	dir := geoTestDir(t)
+	files := GeoFiles("ip2location")
+	testutil.WriteMMDB(t, filepath.Join(dir, files.City), "DBIP-City-Lite", time.Now(), nil)
+	testutil.WriteMMDB(t, filepath.Join(dir, files.ASN), "GeoLite2-ASN", time.Now(), nil)
+	CurrentConfig.GeoProviders = "ip2location"
+	if err := initGeolocationDB(); err == nil || !strings.Contains(err.Error(), "DBIP-City-Lite") {
+		t.Fatalf("wrong city type accepted: %v", err)
+	}
+}
