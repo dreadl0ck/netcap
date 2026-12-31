@@ -65,17 +65,18 @@ func ApproveCandidate(dir, policyPath, policyPin, registryPath string, previousC
 	if err != nil || count < policy.MinimumNVDCount || count < previousCount*95/100 {
 		return fmt.Errorf("NVD count below policy baseline or decreased more than 5%%")
 	}
-	if meta["nvd_end_year"] != strconv.Itoa(time.Now().Year()) || meta["nvd_start_year"] != "2002" {
+	endYear, err := strconv.Atoi(meta["nvd_end_year"])
+	if err != nil || !nvdMayEndWith(endYear) || meta["nvd_start_year"] != "2002" {
 		return fmt.Errorf("incomplete annual NVD coverage")
 	}
 	var yearCounts map[string]int
 	if err := json.Unmarshal([]byte(meta["nvd_year_counts"]), &yearCounts); err != nil {
 		return fmt.Errorf("missing per-year NVD counts: %w", err)
 	}
-	if len(yearCounts) != time.Now().Year()-2002+1 {
+	if len(yearCounts) != endYear-2002+1 {
 		return fmt.Errorf("incomplete per-year counts")
 	}
-	for year := 2002; year <= time.Now().Year(); year++ {
+	for year := 2002; year <= endYear; year++ {
 		if yearCounts[strconv.Itoa(year)] <= 0 {
 			return fmt.Errorf("empty required NVD year %d", year)
 		}

@@ -53,7 +53,7 @@ func buildCandidatePinned(root string, startYear int, approvalsPath, registrySHA
 	if startYear == 0 {
 		startYear = 2002
 	}
-	if startYear < 2002 || startYear > time.Now().Year() {
+	if startYear < 2002 || startYear > clock().Year() {
 		return "", fmt.Errorf("invalid NVD start year")
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -102,12 +102,8 @@ func buildCandidatePinned(root string, startYear int, approvalsPath, registrySHA
 		}
 		evidence = append(evidence, SourceEvidence{ID: CandidateFiles()[s.name], Origin: s.url, Revision: sum, SHA256: outputSum, Transformation: transformation})
 	}
-	for _, year := range yearRange(startYear, time.Now().Year()) {
-		url := "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-" + year + ".json.gz"
-		path := filepath.Join(build, "nvdcve-2.0-"+year+".json.gz")
-		if err := fetchResource(makeSource(url, "", nil), path); err != nil {
-			return "", fmt.Errorf("required NVD year %s: %w", year, err)
-		}
+	if err := fetchNVD(build, startYear); err != nil {
+		return "", err
 	}
 	if err := BuildVulnDB(build, dir, startYear, false); err != nil {
 		return "", err

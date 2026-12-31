@@ -376,7 +376,7 @@ func verifyCandidateWithTrust(dir string, trust approvalTrust) (ReleaseManifest,
 		return ReleaseManifest{}, err
 	}
 	for _, source := range c.Sources {
-		if source.ID == "nvd" && (len(source.NVDInputs) == 0 || source.NVDInputs[len(source.NVDInputs)-1].Year != time.Now().Year()) {
+		if source.ID == "nvd" && (len(source.NVDInputs) == 0 || !nvdMayEndWith(source.NVDInputs[len(source.NVDInputs)-1].Year)) {
 			return ReleaseManifest{}, fmt.Errorf("publication requires every NVD year through the current year")
 		}
 	}

@@ -177,17 +177,7 @@ func unzipAndMoveToDbs(in string, d *datasource, base string) error {
 }
 
 func downloadNVD(_ string, _ *datasource, base string) error {
-
-	for _, year := range yearRange(nvdStartYear, time.Now().Year()) {
-
-		s := makeSource(fmt.Sprintf("https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-%s.json.gz", year), "", nil)
-		err := fetchResource(s, filepath.Join(base, "build", s.name))
-		if err != nil {
-			return fmt.Errorf("required NVD year %s unavailable: %w", year, err)
-		}
-	}
-
-	return nil
+	return fetchNVD(filepath.Join(base, "build"), nvdStartYear)
 }
 
 func moveToDbs(in string, d *datasource, base string) error {
@@ -306,6 +296,9 @@ func processSource(s *datasource, base string) bool {
 	return true
 }
 
+// errNotFound means that the server has no such file, rather than a problem of its own.
+var errNotFound = errors.New("HTTP 404")
+
 // fetchResource will attempt to download a resource.
 //
 // Returns an error instead of log.Fatal so other downloads can continue. A
@@ -367,6 +360,9 @@ func fetchResource(s *datasource, outFilePath string) error {
 		if resp.StatusCode != http.StatusOK {
 			// drain body so the underlying connection can be reused for the retry
 			httputil.DrainAndClose(resp.Body)
+			if resp.StatusCode == http.StatusNotFound {
+				return fmt.Errorf("failed to retrieve data from %s: %w", s.name, errNotFound)
+			}
 			lastErr = fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
 			numRetries++
 			if numRetries <= maxRetries {

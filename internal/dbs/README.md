@@ -38,19 +38,30 @@ publisher-side source policies instead of requiring a binary per snapshot.
 | --- | --- |
 | Serving image | `docker/dbs-server/Dockerfile.publisher`; non-root, digest-pinned; data mounts only |
 | Public signed objects | `/srv/netcap-dbs-signed/v3`; `signed-latest.json` is the atomic pointer |
-| Signer | Host `/usr/local/bin/netcap-dbs-server`; `/root/netcap-db-publisher/publisher.env` selects policy, certificate and private signer |
+| Signer | Host `/usr/local/bin/netcap-dbs-server`; `/root/netcap-db-publisher/publisher.env` selects policy, certificate and private signer. Built from branch `dbs-publisher`, which also holds the live policy: it predates the NetAPI source that master adds |
 | Offline root | Operator workstation `../server/secrets/netcap-db-signing/root.key`; never deployed or committed |
 | Schedule | `../server/schedules/netcap-db-refresh.{service,timer}`; daily 00:30 UTC plus up to 15 minutes jitter |
 | Refresh | `scripts/refresh-databases.sh`; `flock` prevents overlap; failures retain the previous signed pointer and failed acquisition |
 | Previous count | `scripts/db-previous-count.py` authenticates the prior signed release/archive/reviewed SQLite and recounts NVD; missing/stale caches cannot reset the baseline. Requires Python 3.11+ and `cryptography`. Explicit `NC_DBS_BOOTSTRAP_PREVIOUS_COUNT=0` is accepted only for an empty channel. |
-| Policy | Explicit source origins, transformations, filenames, static pins, full notices and 60-day expiry; nonempty annual feeds, declared/indexed count agreement, 48-hour current-feed age, minimum 400,000 CVEs and no decrease exceeding 5% |
+| Policy | Explicit source origins, transformations, filenames, static pins, full notices and 60-day expiry; nonempty annual feeds, declared/indexed count agreement, 48-hour current-feed age, minimum 400,000 CVEs and no decrease exceeding 5%. In January a release may end with the previous year: the NVD opens the feed of a new year some days late |
 
 `scripts/prepare-db-policy.py` prepares operator-reviewable policy from existing
 rights records and pinned BSD HASSH upstream. Independently pin its SHA-256 in
 `publisher.env`. New sources, transformations or terms require policy review.
 `-mode approve` emits automation-labelled exact-output records after policy/data
 validation; `-mode sign` verifies the complete archive before publishing. Keep
-policy and signer outside serving mounts; review renewal before policy expiry.
+policy and signer outside serving mounts.
+
+Signing stops 72 hours before the policy or the certificate expires, because a release
+may not outlive either. `/freshness` turns 503 fourteen days before and names the reason
+in its body; the monitor only shows the 503. To renew the policy on `dbs-publisher`:
+
+1. Compare today's terms at every `grant_origin` with the approved `grant_text`. A new
+   condition is a new review, not a renewal.
+2. Move `expires_at` at most 60 days ahead and commit.
+3. Copy it to `/root/netcap-db-publisher/` under a new name, change `NC_DBS_POLICY` and
+   `NC_DBS_POLICY_SHA256` in `publisher.env`, start `netcap-db-refresh.service`, and check
+   `/freshness` and a download.
 
 Rotate on the workstation: `netcap-dbs-server -mode rotate-key -key
 /offline/root.key -output /new/key-directory -epoch N`, with N greater than the
