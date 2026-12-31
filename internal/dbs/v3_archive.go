@@ -284,7 +284,7 @@ func validateV3Metadata(m *DBMetadata) error {
 	if m.Layout != V3Layout || m.VulnDBSchema != VulnDBSchema || !validDigest(m.SHA256) || m.Version != m.SHA256 || m.Tarball != m.SHA256+".tar.gz" || !validDigest(m.ManifestSHA256) || !validDigest(m.ApprovalRegistrySHA256) || m.Size <= 0 || m.Size > maxReleaseBytes {
 		return fmt.Errorf("invalid v3 metadata or digest identity")
 	}
-	if m.NVDStartYear < 2002 || m.NVDStartYear > m.NVDEndYear || m.NVDEndYear > time.Now().Year() {
+	if m.NVDStartYear < 2002 || m.NVDStartYear > m.NVDEndYear || m.NVDEndYear > clock().Year() {
 		return fmt.Errorf("invalid v3 NVD coverage metadata")
 	}
 	return nil

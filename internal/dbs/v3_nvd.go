@@ -3,15 +3,60 @@ package dbs
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
+// clock is the wall clock. Tests replace it.
+var clock = time.Now
+
+// nvdMayEndWith reports whether a complete release can end with this year. The NVD opens
+// the feed of a new year some days into January; until then the previous one is the last.
+func nvdMayEndWith(year int) bool {
+	now := clock()
+	return year == now.Year() || now.Month() == time.January && year == now.Year()-1
+}
+
+func nvdInputName(year int) string { return fmt.Sprintf("nvdcve-2.0-%d.json.gz", year) }
+
 func nvdInputURL(year int) string {
-	return fmt.Sprintf("https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-%d.json.gz", year)
+	return "https://nvd.nist.gov/feeds/json/cve/2.0/" + nvdInputName(year)
+}
+
+// fetchNVD downloads every yearly feed from startYear on into build.
+func fetchNVD(build string, startYear int) error {
+	endYear := clock().Year()
+	for year := startYear; year <= endYear; year++ {
+		path := filepath.Join(build, nvdInputName(year))
+		err := fetchResource(makeSource(nvdInputURL(year), "", nil), path)
+		if year == endYear && year > startYear && nvdMayEndWith(year-1) {
+			total := 0
+			if err == nil {
+				_, total, err = nvdHeader(path)
+			}
+			if errors.Is(err, errNotFound) || err == nil && total == 0 {
+				log.Printf("NVD has no entries for %d yet; the feeds end with %d", year, year-1)
+				return removeIfExists(path)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("required NVD year %d: %w", year, err)
+		}
+	}
+	return nil
+}
+
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func validateNVDInputs(inputs []NVDInput) error {
@@ -45,7 +90,7 @@ func freezeNVDInputs(from, to string, start, end int) ([]NVDInput, error) {
 	}
 	var inputs []NVDInput
 	for year := start; year <= end; year++ {
-		name := fmt.Sprintf("nvdcve-2.0-%d.json.gz", year)
+		name := nvdInputName(year)
 		input, err := freezeInput(filepath.Join(from, name), filepath.Join(to, name))
 		if err != nil {
 			return nil, fmt.Errorf("required NVD year %d: %w", year, err)

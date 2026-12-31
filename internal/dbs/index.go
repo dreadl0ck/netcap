@@ -91,10 +91,15 @@ func intermediatePatchVersions(from string, until string) []string {
 // Exploit-DB input. Normalized metadata makes identical inputs reproducible.
 // Only a completed, normalized database replaces a prior output.
 func BuildVulnDB(buildPath, outDir string, nvdStart int, verbose bool) error {
-	if nvdStart < 2002 || nvdStart > time.Now().Year() {
+	start, end := time.Now(), clock().Year()
+	if nvdStart < 2002 || nvdStart > end {
 		return fmt.Errorf("invalid NVD start year %d", nvdStart)
 	}
-	start := time.Now()
+	if nvdStart < end && nvdMayEndWith(end-1) {
+		if _, err := os.Lstat(filepath.Join(buildPath, nvdInputName(end))); os.IsNotExist(err) {
+			end--
+		}
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -104,7 +109,7 @@ func BuildVulnDB(buildPath, outDir string, nvdStart int, verbose bool) error {
 	}
 	defer os.RemoveAll(private)
 	frozen := filepath.Join(private, "inputs")
-	inputs, err := freezeNVDInputs(buildPath, frozen, nvdStart, start.Year())
+	inputs, err := freezeNVDInputs(buildPath, frozen, nvdStart, end)
 	if err != nil {
 		return err
 	}
@@ -125,7 +130,7 @@ func BuildVulnDB(buildPath, outDir string, nvdStart int, verbose bool) error {
 		return err
 	}
 	b.SetMeta("nvd_inputs", string(inputJSON))
-	b.SetMeta("nvd_end_year", strconv.Itoa(start.Year()))
+	b.SetMeta("nvd_end_year", strconv.Itoa(end))
 	b.SetMeta("nvd_start_year", strconv.Itoa(nvdStart))
 	b.SetMeta("publication_profile", "nvd-only-v3")
 
