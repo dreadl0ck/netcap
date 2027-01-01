@@ -55,7 +55,7 @@
     "concurrently": "^9.2.5",
     "jsdom": "^26.1.0",
     "typescript": "^5.9.3",
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12"
   },
   "pnpm": {
