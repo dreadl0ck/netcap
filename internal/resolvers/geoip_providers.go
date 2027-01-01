@@ -22,6 +22,7 @@ type GeoProviderFiles struct {
 var geoProviderFiles = []GeoProviderFiles{
 	{"dbip", "dbip-city-lite.mmdb", "dbip-asn-lite.mmdb"},
 	{"geolite2", "GeoLite2-City.mmdb", "GeoLite2-ASN.mmdb"},
+	{"ip2location", "IP2LOCATION-LITE-DB11.MMDB", "IP2LOCATION-LITE-ASN.MMDB"},
 }
 
 func GeoFiles(name string) GeoProviderFiles {
@@ -39,7 +40,7 @@ func ParseGeoProviders(raw string) ([]string, error) {
 	for _, name := range strings.Split(raw, ",") {
 		name = strings.TrimSpace(name)
 		if GeoFiles(name).Name == "" || seen[name] {
-			return nil, fmt.Errorf("invalid geolocation provider order %q: use dbip and/or geolite2 once each", raw)
+			return nil, fmt.Errorf("invalid geolocation provider order %q: use dbip, geolite2 and/or ip2location once each", raw)
 		}
 		seen[name] = true
 		result = append(result, name)

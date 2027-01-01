@@ -378,7 +378,7 @@ func GetFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:    "geoProviders",
-			Usage:   "ordered GeoIP providers: dbip,geolite2 (default), dbip, geolite2, or geolite2,dbip",
+			Usage:   "ordered GeoIP providers: dbip, geolite2, ip2location, or a comma-separated order (default dbip,geolite2)",
 			Sources: cli.EnvVars("NC_GEO_PROVIDERS"),
 			Action: func(_ context.Context, _ *cli.Command, value string) error {
 				if value == "" {
